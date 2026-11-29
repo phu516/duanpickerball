@@ -19,6 +19,10 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
@@ -38,13 +42,15 @@ public class PlayerAccountService {
     private final SessionRegistry sessions;
     private final String mailFrom;
     private final String mailHost;
+    private final RestClient resend;
     private final byte[] otpSecret;
     private final Map<String, long[]> requestCounts = new ConcurrentHashMap<>();
 
     public PlayerAccountService(UserAccountRepository users, JdbcTemplate jdbc, PasswordEncoder passwords,
             ObjectProvider<JavaMailSender> mailProvider, SessionRegistry sessions,
             @Value("${app.mail-from:}") String mailFrom,
-            @Value("${spring.mail.host:}") String mailHost, @Value("${app.otp-secret:}") String otpSecret) {
+            @Value("${spring.mail.host:}") String mailHost, @Value("${app.otp-secret:}") String otpSecret,
+            @Value("${RESEND_API_KEY:}") String resendApiKey) {
         this.users = users;
         this.jdbc = jdbc;
         this.passwords = passwords;
@@ -52,6 +58,12 @@ public class PlayerAccountService {
         this.sessions = sessions;
         this.mailFrom = mailFrom;
         this.mailHost = mailHost;
+        var transport = new SimpleClientHttpRequestFactory();
+        transport.setConnectTimeout(5000);
+        transport.setReadTimeout(5000);
+        this.resend = resendApiKey.isBlank() ? null : RestClient.builder()
+                .baseUrl("https://api.resend.com").requestFactory(transport)
+                .defaultHeader("Authorization", "Bearer " + resendApiKey.trim()).build();
         this.otpSecret = otpSecret.isBlank() ? randomBytes(32) : otpSecret.getBytes(StandardCharsets.UTF_8);
         if (this.otpSecret.length < 32) throw new IllegalArgumentException("PICKLE_OTP_SECRET must be at least 32 bytes");
     }
@@ -199,7 +211,19 @@ public class PlayerAccountService {
     }
 
     private void send(String to, String subject, String body) {
-        JavaMailSender mail = requireMail();
+        requireMail();
+        if (resend != null) {
+            try {
+                resend.post().uri("/emails").contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of("from", mailFrom, "to", to, "subject", subject, "text", body))
+                        .retrieve().toBodilessEntity();
+                return;
+            } catch (RestClientException ex) {
+                throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "MAIL_UNAVAILABLE",
+                        "Chưa gửi được email. Vui lòng thử lại sau.");
+            }
+        }
+        JavaMailSender mail = mailProvider.getObject();
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(mailFrom);
         message.setTo(to);
@@ -209,11 +233,9 @@ public class PlayerAccountService {
         catch (MailException ex) { throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "MAIL_UNAVAILABLE", "Chưa gửi được email. Vui lòng thử lại sau."); }
     }
 
-    private JavaMailSender requireMail() {
-        JavaMailSender mail = mailProvider.getIfAvailable();
-        if (mail == null || mailHost.isBlank() || mailFrom.isBlank())
+    private void requireMail() {
+        if (mailFrom.isBlank() || (resend == null && (mailHost.isBlank() || mailProvider.getIfAvailable() == null)))
             throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "MAIL_UNAVAILABLE", "Dịch vụ email chưa được cấu hình.");
-        return mail;
     }
 
     private void limit(String key, int maximum) {

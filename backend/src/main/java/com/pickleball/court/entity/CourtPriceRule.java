@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "court_price_rules")
@@ -12,7 +14,9 @@ public class CourtPriceRule {
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "court_id") private Court court;
     @Column(nullable = false) private int dayOfWeek;
+    @JdbcTypeCode(SqlTypes.LOCAL_TIME)
     @Column(nullable = false) private LocalTime startTime;
+    @JdbcTypeCode(SqlTypes.LOCAL_TIME)
     @Column(nullable = false) private LocalTime endTime;
     @Column(nullable = false) private BigDecimal hourlyPrice;
     @Column(nullable = false) private LocalDate validFrom;
