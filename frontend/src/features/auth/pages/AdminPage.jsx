@@ -64,7 +64,7 @@ export default function AdminPage() {
       .then(items => { if (active) setPayments(items); })
       .catch(error => { if (active) setMessage(error.message); });
     loadPayments();
-    const timer = window.setInterval(loadPayments, 10_000);
+    const timer = window.setInterval(loadPayments, 20_000);
     return () => { active = false; window.clearInterval(timer); };
   }, [admin, tab]);
   useEffect(() => {
@@ -78,7 +78,7 @@ export default function AdminPage() {
         }
       }).catch(error => { if (active) setMessage(error.message); });
     loadBookings();
-    const timer = window.setInterval(loadBookings, 5000);
+    const timer = window.setInterval(loadBookings, 15_000);
     window.addEventListener('focus', loadBookings);
     return () => {
       active = false;

@@ -4,6 +4,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -55,18 +56,18 @@ public class HeroBannerController {
         LocalDateTime now = LocalDateTime.now(LOCAL_ZONE);
         if (banner == null || !banner.enabled() || now.isBefore(parseTime(banner.visibleFrom()))
                 || now.isAfter(parseTime(banner.visibleUntil()))) return ResponseEntity.notFound().build();
-        return savedImage();
+        return savedImage(CacheControl.maxAge(Duration.ofDays(7)).cachePublic());
     }
 
     @GetMapping("/admin/hero/banner/image")
-    public ResponseEntity<byte[]> adminImage() { return savedImage(); }
+    public ResponseEntity<byte[]> adminImage() { return savedImage(CacheControl.noStore()); }
 
-    private ResponseEntity<byte[]> savedImage() {
+    private ResponseEntity<byte[]> savedImage(CacheControl cacheControl) {
         List<Image> images = jdbc.query("select image_content_type, image_data from hero_banner where id=1",
                 (rs, row) -> new Image(rs.getString(1), rs.getBytes(2)));
         if (images.isEmpty()) return ResponseEntity.notFound().build();
         Image image = images.getFirst();
-        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+        return ResponseEntity.ok().cacheControl(cacheControl)
                 .contentType(MediaType.parseMediaType(image.contentType())).body(image.bytes());
     }
 

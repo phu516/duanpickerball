@@ -1,6 +1,7 @@
 import secrets
 import logging
 from time import monotonic
+from contextlib import asynccontextmanager
 from functools import lru_cache
 import os
 
@@ -9,7 +10,17 @@ import numpy as np
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    try:
+        models()
+    except HTTPException:
+        logger.warning("Chưa thể nạp sẵn mô hình ONNX khi khởi động")
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 logger = logging.getLogger("face-service")
 app.add_middleware(CORSMiddleware, allow_origins=[os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")], allow_methods=["POST"], allow_headers=["*"], allow_credentials=True)
 

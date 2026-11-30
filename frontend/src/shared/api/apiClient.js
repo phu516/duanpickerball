@@ -11,9 +11,9 @@ async function loadCsrf() {
 }
 
 export async function api(path, { method = 'GET', body, token, form = false, requestKey, csrfRetry = true } = {}) {
-  // Fetch a fresh token for each write. Login/session rotation can invalidate a
-  // cached token even though the user's authentication cookie is still valid.
-  if (method !== 'GET') await loadCsrf();
+  // Reuse the cached CSRF token for writes; if session rotation invalidates it,
+  // the 403 CSRF_INVALID retry below fetches a fresh token and replays once.
+  if (method !== 'GET' && !csrf) await loadCsrf();
   const headers = {};
   if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
   if (csrf && method !== 'GET') headers[csrf.headerName] = csrf.token;

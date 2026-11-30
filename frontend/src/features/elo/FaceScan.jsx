@@ -91,7 +91,7 @@ export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
       canvas.width = Math.min(480, preview.videoWidth);
       canvas.height = Math.round(preview.videoHeight * canvas.width / preview.videoWidth);
       while (!signal.aborted) {
-        await new Promise(resolve => setTimeout(resolve, 120));
+        await new Promise(resolve => setTimeout(resolve, 250));
         if (signal.aborted) return;
         canvas.getContext('2d').drawImage(preview, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .72));

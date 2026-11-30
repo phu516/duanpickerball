@@ -34,7 +34,7 @@ function HomePage() {
       if (document.visibilityState === 'visible') { loadBanner(); loadRegistrationStatus(); }
     };
     loadBanner(); loadRegistrationStatus();
-    const timer = window.setInterval(refreshVisibleBanner, 15_000);
+    const timer = window.setInterval(refreshVisibleBanner, 60_000);
     window.addEventListener('focus', refreshVisibleBanner);
     document.addEventListener('visibilitychange', refreshVisibleBanner);
     return () => {
