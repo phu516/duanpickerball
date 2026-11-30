@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MapPin, X } from 'lucide-react';
-import { api } from '../../../shared/api/apiClient';
+import { cachedApi, getCached, invalidateCache } from '../../../shared/api/apiClient';
 import { localDate, money } from '../../../shared/utils/format';
-import { guestBookingApi } from '../../bookings/api/guestBookingApi';
 import { bookingTimes } from '../../bookings/bookingTimes';
 import BookingFormPage from '../../bookings/pages/BookingFormPage';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
@@ -96,43 +95,61 @@ function BookingDialog({ court, date, from, to, calendar, onClose }) {
 }
 
 export default function CourtsPage() {
-  const [courts, setCourts] = useState([]);
+  const [date, setDate] = useState(() => localDate(Date.now() + 86_400_000));
+  const [courts, setCourts] = useState(() => getCached('/courts') ?? []);
   const [court, setCourt] = useState(null);
   const [error, setError] = useState('');
-  const [date, setDate] = useState(() => localDate(Date.now() + 86_400_000));
   const [defaultBookingTimes] = useState(getDefaultBookingTimes);
   const [from, setFrom] = useState(defaultBookingTimes.from);
   const [to, setTo] = useState(defaultBookingTimes.to);
-  const [availability, setAvailability] = useState([]);
-  const [availabilityLoading, setAvailabilityLoading] = useState(true);
+  const [availability, setAvailability] = useState(() => getCached(`/court-availability?date=${localDate(Date.now() + 86_400_000)}`) ?? []);
   const [availabilityError, setAvailabilityError] = useState('');
   const [availabilityRefresh, setAvailabilityRefresh] = useState(0);
-  const [tournamentSchedule, setTournamentSchedule] = useState(null);
+  const [tournamentSchedule, setTournamentSchedule] = useState(() => getCached('/tournament/schedule') ?? null);
   const closeDialog = useCallback(() => {
     setCourt(null);
+    invalidateCache('/court-availability');
     setAvailabilityRefresh(value => value + 1);
   }, []);
 
-  useEffect(() => { api('/courts').then(setCourts).catch(e => setError(e.message)); }, []);
+  useEffect(() => {
+    let active = true;
+    cachedApi('/courts', {
+      ttlMs: 60_000,
+      onUpdate: data => { if (active) setCourts(data); },
+    }).then(data => {
+      if (active) setCourts(data);
+    }).catch(e => {
+      if (active) setError(e.message);
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
-    setAvailability([]);
-    setAvailabilityLoading(true);
+    const path = `/court-availability?date=${date}`;
+    const cached = getCached(path);
+    if (cached) setAvailability(cached);
     setAvailabilityError('');
-    guestBookingApi.availability(date).then(slots => {
+    cachedApi(path, {
+      ttlMs: 20_000,
+      force: availabilityRefresh > 0,
+      onUpdate: slots => { if (active) setAvailability(slots); },
+    }).then(slots => {
       if (active) setAvailability(slots);
     }).catch(e => {
       if (active) setAvailabilityError(e.message);
-    }).finally(() => {
-      if (active) setAvailabilityLoading(false);
     });
     return () => { active = false; };
   }, [date, availabilityRefresh]);
 
   useEffect(() => {
     let active = true;
-    api('/tournament/schedule').then(schedule => {
+    cachedApi('/tournament/schedule', {
+      ttlMs: 60_000,
+      force: availabilityRefresh > 0,
+      onUpdate: schedule => { if (active) setTournamentSchedule(schedule); },
+    }).then(schedule => {
       if (active) setTournamentSchedule(schedule);
     }).catch(() => {
       if (active) setTournamentSchedule(null);
@@ -142,7 +159,8 @@ export default function CourtsPage() {
 
   useEffect(() => {
     function refreshWhenFocused() {
-      api('/courts').then(setCourts).catch(e => setError(e.message));
+      cachedApi('/courts', { force: true }).then(setCourts).catch(e => setError(e.message));
+      invalidateCache('/court-availability');
       setAvailabilityRefresh(value => value + 1);
     }
     window.addEventListener('focus', refreshWhenFocused);
@@ -174,7 +192,6 @@ export default function CourtsPage() {
       <strong>Đang có giải đấu Pickleball</strong>
       <p>Giải diễn ra từ {tournamentMoment(tournamentSchedule.startsOn, tournamentSchedule.startsTime)} đến {tournamentMoment(tournamentSchedule.endsOn, tournamentSchedule.endsTime)}. Toàn bộ sân tạm khóa trong thời gian này; vui lòng chọn khung giờ khác.</p>
     </div>}
-    {availabilityLoading && <p className="inline-message" role="status">Đang kiểm tra lịch sân...</p>}
     {availabilityError && <p className="inline-message error" role="alert">Không tải được lịch sân: {availabilityError} <button type="button" className="btn text" onClick={() => setAvailabilityRefresh(value => value + 1)}>Thử lại</button></p>}
     <div className="court-grid">{courts.map(item => {
       const overlaps = availability.filter(slot => slot.courtId === item.id && new Date(slot.startAt).getTime() < endAt && new Date(slot.endAt).getTime() > startAt);

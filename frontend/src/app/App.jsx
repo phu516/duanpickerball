@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import MainLayout from '../layouts/MainLayout';
-import { api, apiUrl } from '../shared/api/apiClient';
+import { apiUrl, cachedApi, getCached, prefetchApi } from '../shared/api/apiClient';
+import { localDate } from '../shared/utils/format';
 import { useRoute } from './router';
 import ProductsPage from '../features/products/pages/ProductsPage';
 import ProductDetailPage from '../features/products/pages/ProductDetailPage';
@@ -19,21 +20,29 @@ import PlayerProfilePage from '../features/auth/pages/PlayerProfilePage';
 import './hero-banner.css';
 
 function HomePage() {
-  const [banner, setBanner] = useState(null);
-  const [registrationOpen, setRegistrationOpen] = useState(false);
+  const [banner, setBanner] = useState(() => getCached('/hero/banner') ?? null);
+  const [registrationOpen, setRegistrationOpen] = useState(() => getCached('/tournament/registration-status')?.open ?? false);
   const [registrationDialogOpen, setRegistrationDialogOpen] = useState(false);
   useEffect(() => {
     let active = true;
-    const loadBanner = () => api('/hero/banner')
-      .then(data => { if (active) setBanner(data); })
+    const loadBanner = (force = false) => cachedApi('/hero/banner', {
+      ttlMs: 60_000, force,
+      onUpdate: data => { if (active) setBanner(data); },
+    }).then(data => { if (active) setBanner(data); })
       .catch(() => { if (active) setBanner(null); });
-    const loadRegistrationStatus = () => api('/tournament/registration-status')
-      .then(data => { if (active) setRegistrationOpen(data.open); })
+    const loadRegistrationStatus = (force = false) => cachedApi('/tournament/registration-status', {
+      ttlMs: 60_000, force,
+      onUpdate: data => { if (active) setRegistrationOpen(data.open); },
+    }).then(data => { if (active) setRegistrationOpen(data.open); })
       .catch(() => { if (active) setRegistrationOpen(false); });
     const refreshVisibleBanner = () => {
-      if (document.visibilityState === 'visible') { loadBanner(); loadRegistrationStatus(); }
+      if (document.visibilityState === 'visible') { loadBanner(true); loadRegistrationStatus(true); }
     };
     loadBanner(); loadRegistrationStatus();
+    const defaultDate = localDate(Date.now() + 86_400_000);
+    prefetchApi('/courts', 60_000);
+    prefetchApi(`/court-availability?date=${defaultDate}`, 20_000);
+    prefetchApi('/tournament/schedule', 60_000);
     const timer = window.setInterval(refreshVisibleBanner, 60_000);
     window.addEventListener('focus', refreshVisibleBanner);
     document.addEventListener('visibilitychange', refreshVisibleBanner);

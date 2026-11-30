@@ -1,7 +1,19 @@
 const baseUrl = import.meta.env.VITE_API_URL || '/api/v1';
 let csrf;
+const responseCache = new Map();
+const inflightGets = new Map();
 
 export const apiUrl = path => `${baseUrl}${path}`;
+
+export function getCached(path) {
+  return responseCache.get(path)?.data;
+}
+
+export function invalidateCache(prefix) {
+  for (const key of responseCache.keys()) {
+    if (key.startsWith(prefix)) responseCache.delete(key);
+  }
+}
 
 async function loadCsrf() {
   const response = await fetch(`${baseUrl}/auth/csrf`, { credentials: 'include' });
@@ -37,7 +49,49 @@ export async function api(path, { method = 'GET', body, token, form = false, req
     error.code = data?.code;
     throw error;
   }
+  if (method !== 'GET') {
+    if (path.includes('booking') || path.includes('court') || path.includes('tournament')) {
+      invalidateCache('/court');
+      invalidateCache('/tournament');
+    }
+    if (path.includes('product') || path.includes('order')) {
+      invalidateCache('/products');
+    }
+    if (path.includes('hero') || path.includes('tournament')) {
+      invalidateCache('/hero');
+      invalidateCache('/tournament');
+    }
+  }
   return data;
+}
+
+function fetchAndCache(path) {
+  if (inflightGets.has(path)) return inflightGets.get(path);
+  const promise = api(path).then(data => {
+    responseCache.set(path, { data, fetchedAt: Date.now() });
+    return data;
+  }).finally(() => {
+    inflightGets.delete(path);
+  });
+  inflightGets.set(path, promise);
+  return promise;
+}
+
+export function cachedApi(path, { ttlMs = 30_000, force = false, onUpdate } = {}) {
+  const entry = responseCache.get(path);
+  if (entry && !force) {
+    if (Date.now() - entry.fetchedAt > ttlMs) {
+      fetchAndCache(path).then(fresh => onUpdate?.(fresh)).catch(() => {});
+    }
+    return Promise.resolve(entry.data);
+  }
+  return fetchAndCache(path);
+}
+
+export function prefetchApi(path, ttlMs = 30_000) {
+  const entry = responseCache.get(path);
+  if (entry && Date.now() - entry.fetchedAt <= ttlMs) return;
+  fetchAndCache(path).catch(() => {});
 }
 
 export function resetCsrf() { csrf = undefined; }

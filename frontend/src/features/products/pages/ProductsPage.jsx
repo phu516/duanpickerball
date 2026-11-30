@@ -1,21 +1,24 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ShoppingBag } from 'lucide-react';
-import { productApi } from '../api/productApi';
+import { cachedApi, getCached } from '../../../shared/api/apiClient';
 import { useCart } from '../../../app/providers';
 import { money } from '../../../shared/utils/format';
 import ProductPhoto from '../components/ProductPhoto';
 import './ProductsPage.css';
 
 export default function ProductsPage({ featured = false }) {
-  const [products, setProducts] = useState([]);
+  const [products, setProducts] = useState(() => getCached('/products') ?? []);
   const [category, setCategory] = useState('Tất cả');
   const [keyword, setKeyword] = useState('');
   const [message, setMessage] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !getCached('/products'));
   const { add } = useCart();
   useEffect(() => {
     let active = true;
-    productApi.list()
+    cachedApi('/products', {
+      ttlMs: 60_000,
+      onUpdate: data => { if (active) setProducts(data); },
+    })
       .then(data => { if (active) setProducts(data); })
       .catch(error => { if (active) setMessage(error.message); })
       .finally(() => { if (active) setLoading(false); });
