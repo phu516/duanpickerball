@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 import { api, cachedApi, getCached, prefetchApi } from '../../../shared/api/apiClient';
 import { localDate, localDateTime, localTime, money } from '../../../shared/utils/format';
 import './CourtManagementPanel.css';
@@ -53,7 +53,8 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     courtDialogRef.current?.focus();
     function closeOnEscape(event) {
       if (event.key === 'Escape') {
-        if (lockConfirmationOpen) setLockConfirmationOpen(false);
+        if (priceEdit) setPriceEdit(null);
+        else if (lockConfirmationOpen) setLockConfirmationOpen(false);
         else setSelectedCourt(null);
       }
     }
@@ -63,7 +64,7 @@ export default function CourtManagementPanel({ courts, onChanged }) {
       document.body.style.overflow = previousOverflow;
       previouslyFocused?.focus?.();
     };
-  }, [selectedCourt, lockConfirmationOpen]);
+  }, [selectedCourt, lockConfirmationOpen, priceEdit]);
 
   useEffect(() => {
     if (lockConfirmationOpen) lockConfirmationRef.current?.focus();
@@ -221,7 +222,9 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     }}>
       <section ref={courtDialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="court-detail-title" className="table-card court-detail-panel">
       <div className="section-heading court-detail-heading"><div><span className="eyebrow">CHI TIẾT SÂN</span><h2 id="court-detail-title">{selectedCourt.code} · {selectedCourt.name}</h2></div><button type="button" className="court-modal-close" aria-label="Đóng cửa sổ nổi" onClick={() => setSelectedCourt(null)}><X size={19} strokeWidth={2.25} aria-hidden="true"/></button></div>
-      {message && <p className="inline-message error" role="alert">{message}</p>}
+      {message && (message === 'Đã cập nhật.'
+        ? <div className="court-success-banner" role="status"><CheckCircle2 size={20} strokeWidth={2.3} aria-hidden="true"/><span>{message}</span></div>
+        : <p className="inline-message error" role="alert">{message}</p>)}
       {detailsLoading ? <p role="status">Đang tải chi tiết sân...</p> : <>
         <div className="court-detail-section">
           <div className="section-heading"><div><h3>Lịch đặt sân</h3><p>Thông tin khách, ngày giờ và trạng thái phiếu.</p></div><div className="court-detail-filters"><button type="button" className={bookingFilter === 'upcoming' ? 'active' : ''} onClick={() => setBookingFilter('upcoming')}>Sắp tới</button><button type="button" className={bookingFilter === 'all' ? 'active' : ''} onClick={() => setBookingFilter('all')}>Tất cả</button></div></div>
@@ -231,7 +234,6 @@ export default function CourtManagementPanel({ courts, onChanged }) {
         <div className="court-detail-section">
           <div className="section-heading"><div><h3>Giá theo ngày và khung giờ</h3><p>Đổi giá từ ngày hiệu lực; giá của các phiếu đã tạo được giữ nguyên.</p></div></div>
           {priceRules.length === 0 ? <div className="empty-card">Sân này chưa có quy tắc giá.</div> : <div className="table-scroll"><table className="court-detail-table"><thead><tr><th>Ngày</th><th>Khung giờ</th><th>Giá/giờ</th><th>Hiệu lực</th><th></th></tr></thead><tbody>{priceRules.map(rule => <tr key={rule.id}><td>{weekdayNames[rule.dayOfWeek]}</td><td>{String(rule.startTime).slice(0, 5)}–{String(rule.endTime).slice(0, 5)}</td><td>{money(rule.hourlyPrice)}</td><td>{rule.validFrom}{rule.validTo ? ` đến ${rule.validTo}` : ' trở đi'}</td><td><button type="button" className="court-action-button" onClick={() => startPriceEdit(rule)} disabled={rule.validTo && rule.validTo < localDate(new Date())}>Đổi giá</button></td></tr>)}</tbody></table></div>}
-          {priceEdit && <form className="court-inline-form" onSubmit={changePrice}><h4>Đổi giá · {weekdayNames[priceEdit.rule.dayOfWeek]} {String(priceEdit.rule.startTime).slice(0, 5)}–{String(priceEdit.rule.endTime).slice(0, 5)}</h4><label>Giá mới/giờ<input required type="number" min="1" value={priceEdit.hourlyPrice} onChange={event => setPriceEdit({ ...priceEdit, hourlyPrice: event.target.value })}/></label><label>Áp dụng từ ngày<input required type="date" min={priceEdit.rule.validFrom} max={priceEdit.rule.validTo || undefined} value={priceEdit.effectiveFrom} onChange={event => setPriceEdit({ ...priceEdit, effectiveFrom: event.target.value })}/></label><div className="button-row"><button className="btn primary">Lưu giá</button><button type="button" className="btn outline" onClick={() => setPriceEdit(null)}>Hủy</button></div></form>}
         </div>
 
         <div className="court-detail-section">
@@ -246,6 +248,43 @@ export default function CourtManagementPanel({ courts, onChanged }) {
       </>}
       </section>
     </div>}
+    {message === 'Đã cập nhật.' && selectedCourt && createPortal(
+      <div className="court-success-toast" role="status">
+        <CheckCircle2 size={20} strokeWidth={2.4} aria-hidden="true"/>
+        <span>{message}</span>
+      </div>,
+      document.body,
+    )}
+    {priceEdit && selectedCourt && createPortal(
+      <div className="court-price-modal-backdrop" onMouseDown={event => {
+        if (event.target === event.currentTarget) setPriceEdit(null);
+      }}>
+        <section className="court-price-modal" role="dialog" aria-modal="true" aria-labelledby="court-price-modal-title">
+          <div className="court-price-modal-head">
+            <div>
+              <span className="eyebrow">{selectedCourt.code} · {selectedCourt.name}</span>
+              <h3 id="court-price-modal-title">Đổi giá · {weekdayNames[priceEdit.rule.dayOfWeek]} {String(priceEdit.rule.startTime).slice(0, 5)}–{String(priceEdit.rule.endTime).slice(0, 5)}</h3>
+            </div>
+            <button type="button" className="court-modal-close" aria-label="Đóng cửa sổ đổi giá" onClick={() => setPriceEdit(null)}>
+              <X size={18} strokeWidth={2.25} aria-hidden="true"/>
+            </button>
+          </div>
+          <form className="court-price-modal-form" onSubmit={changePrice}>
+            <label>Giá mới/giờ (VNĐ)
+              <input autoFocus required type="number" min="1" value={priceEdit.hourlyPrice} onChange={event => setPriceEdit({ ...priceEdit, hourlyPrice: event.target.value })}/>
+            </label>
+            <label>Áp dụng từ ngày
+              <input required type="date" min={priceEdit.rule.validFrom} max={priceEdit.rule.validTo || undefined} value={priceEdit.effectiveFrom} onChange={event => setPriceEdit({ ...priceEdit, effectiveFrom: event.target.value })}/>
+            </label>
+            <div className="court-price-modal-actions">
+              <button type="button" className="btn outline" onClick={() => setPriceEdit(null)}>Hủy</button>
+              <button className="btn primary">Lưu giá</button>
+            </div>
+          </form>
+        </section>
+      </div>,
+      document.body,
+    )}
     {lockConfirmationOpen && selectedCourt && createPortal(
       <div className="court-lock-confirmation-backdrop" onMouseDown={event => {
         if (event.target === event.currentTarget) setLockConfirmationOpen(false);

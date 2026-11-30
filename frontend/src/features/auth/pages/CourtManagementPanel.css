@@ -171,28 +171,6 @@
   opacity: 0.65;
 }
 
-.court-inline-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: end;
-  gap: 14px;
-  margin-top: 16px;
-  padding: 18px;
-  border: 1px solid #d7e3ee;
-  border-radius: 12px;
-  background: #f7fbff;
-}
-
-.court-inline-form h4 {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: #003a5d;
-}
-
-.court-inline-form .button-row {
-  grid-column: 1 / -1;
-}
-
 @media (max-width: 900px) {
   .court-detail-section .section-heading {
     align-items: start;
@@ -211,16 +189,46 @@
     padding: 16px;
   }
 
-  .court-inline-form {
-    grid-template-columns: 1fr;
-  }
-
   .court-lock-panel {
     align-items: stretch;
     flex-direction: column;
   }
 }
 
+.court-success-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 2px solid #16a34a;
+  border-radius: 12px;
+  background: #ecfdf3;
+  color: #15803d;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 6px 18px rgba(22, 163, 74, 0.14);
+}
+
+.court-success-toast {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 20px;
+  border: 2px solid #16a34a;
+  border-radius: 12px;
+  background: #15803d;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 14px 36px rgba(21, 128, 61, 0.32);
+}
+
+.court-price-modal-backdrop,
 .court-lock-confirmation-backdrop {
   position: fixed;
   inset: 0;
@@ -229,6 +237,56 @@
   place-items: center;
   padding: 20px;
   background: #09223599;
+}
+
+.court-price-modal {
+  width: min(460px, calc(100vw - 32px));
+  padding: 24px;
+  border: 1px solid #d7e3ee;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 24px 80px #001c2e66;
+}
+
+.court-price-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.court-price-modal-head h3 {
+  margin: 4px 0 0;
+  color: #003a5d;
+  font-size: 19px;
+}
+
+.court-price-modal-form {
+  display: grid;
+  gap: 14px;
+}
+
+.court-price-modal-form label {
+  display: grid;
+  gap: 6px;
+  color: #1e3a52;
+  font-weight: 600;
+}
+
+.court-price-modal-form input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #c7d8e8;
+  border-radius: 10px;
+  font-size: 15px;
+}
+
+.court-price-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 6px;
 }
 
 .court-lock-confirmation {
