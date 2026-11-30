@@ -199,10 +199,10 @@ export default function CourtsPage() {
       return <button key={item.id} type="button" className={`court-card${status ? ' court-card--occupied' : ''}`} disabled={!!status} onClick={() => setCourt(item)}>
         <div className="court-card-title"><b className="court-code">{item.code}</b><div><h2>{item.name}</h2><p><MapPin size={16}/> {item.indoor ? 'Trong nhà' : 'Ngoài trời'} · {item.surface}</p></div></div>
         <div className="mini-court-art"><div className="mini-court-lines"><i/><i/><i/><i/></div><span>🟡</span></div>
-        <div className="court-card-foot"><strong>Từ {money(item.startingPrice)} / giờ</strong><span className="court-select">{status === 'BOOKED' ? 'Đã đặt' : status === 'BLOCKED' ? 'Tạm khóa' : availabilityLoading ? 'Đang kiểm tra · Điền thông tin →' : 'Chọn sân →'}</span></div>
+        <div className="court-card-foot"><strong>Từ {money(item.startingPrice)} / giờ</strong><span className="court-select">{status === 'BOOKED' ? 'Đã đặt' : status === 'BLOCKED' ? 'Tạm khóa' : 'Chọn sân →'}</span></div>
         {status && <p className="court-occupied-message">{status === 'BOOKED' ? 'Khung giờ này đã có phiếu đặt.' : 'Sân tạm khóa trong khung giờ đã chọn.'}</p>}
       </button>;
     })}</div>
-    {court && <BookingDialog court={court} date={date} from={from} to={to} calendar={{ date, slots: availability, loading: availabilityLoading, error: availabilityError, retry: () => setAvailabilityRefresh(value => value + 1) }} onClose={closeDialog}/>}
+    {court && <BookingDialog court={court} date={date} from={from} to={to} calendar={{ date, slots: availability, loading: false, error: availabilityError, retry: () => setAvailabilityRefresh(value => value + 1) }} onClose={closeDialog}/>}
   </div>;
 }
