@@ -45,6 +45,13 @@ class PayosWebhookIntegrationTest {
     @Autowired PayosPaymentProvider provider;
 
     @Test
+    void bookingCanBeLockedWithNativeSql() {
+        BookingResponse booking = booking();
+
+        assertEquals(booking.id(), bookings.lockById(booking.id()).getId());
+    }
+
+    @Test
     void webhookSignatureIsCheckedBeforePaymentIsAccepted() {
         BookingResponse booking = booking();
         Payment payment = pendingDeposit(booking, LocalDateTime.now(ZoneOffset.UTC).plusMinutes(15));

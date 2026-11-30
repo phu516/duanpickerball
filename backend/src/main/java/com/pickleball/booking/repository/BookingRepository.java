@@ -6,8 +6,12 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
+    @Query(value = "select * from bookings where id = :id for update", nativeQuery = true)
+    Optional<Booking> findLockedById(@Param("id") Long id);
+
     List<Booking> findAllByOrderByCreatedAtDescIdDesc();
     @Query("select b from Booking b where exists (select p.id from Payment p where p.booking = b and p.purpose = 'DEPOSIT' and p.status = 'SUCCEEDED') order by b.createdAt desc, b.id desc")
     List<Booking> findAllWithSuccessfulDeposit();

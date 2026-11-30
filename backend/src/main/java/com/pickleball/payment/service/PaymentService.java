@@ -64,7 +64,7 @@ public class PaymentService {
     public PaymentResponse createBookingPayment(String code, String token, String purpose) {
         Booking booking = bookings.byCode(code);
         access.require(token, "BOOKING", booking.getId());
-        entityManager.lock(booking, LockModeType.PESSIMISTIC_WRITE);
+        booking = bookings.lockById(booking.getId());
         BigDecimal amount;
         if ("DEPOSIT".equals(purpose) && "HOLD".equals(booking.getStatus())
                 && booking.getHoldExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))) {
