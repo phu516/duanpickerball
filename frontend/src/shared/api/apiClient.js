@@ -53,6 +53,8 @@ export async function api(path, { method = 'GET', body, token, form = false, req
     if (path.includes('booking') || path.includes('court') || path.includes('tournament')) {
       invalidateCache('/court');
       invalidateCache('/tournament');
+      invalidateCache('/admin/bookings');
+      invalidateCache('/admin/courts');
     }
     if (path.includes('product') || path.includes('order')) {
       invalidateCache('/products');

@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
-import { api } from '../../../shared/api/apiClient';
-import { adminBookingApi } from '../../bookings/api/adminBookingApi';
+import { api, cachedApi, getCached, prefetchApi } from '../../../shared/api/apiClient';
 import { localDate, localDateTime, localTime, money } from '../../../shared/utils/format';
 import './CourtManagementPanel.css';
 
@@ -13,10 +12,9 @@ const tomorrow = () => localDate(Date.now() + 86_400_000);
 
 export default function CourtManagementPanel({ courts, onChanged }) {
   const [selectedCourt, setSelectedCourt] = useState(null);
-  const [bookings, setBookings] = useState([]);
+  const [bookings, setBookings] = useState(() => getCached('/admin/bookings') ?? []);
   const [priceRules, setPriceRules] = useState([]);
-  const [availability, setAvailability] = useState([]);
-  const [availabilityLoading, setAvailabilityLoading] = useState(true);
+  const [availability, setAvailability] = useState(() => getCached(`/court-availability?date=${localDate(Date.now() + 86_400_000)}`) ?? []);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [mapDate, setMapDate] = useState(() => localDate(Date.now() + 86_400_000));
@@ -30,16 +28,19 @@ export default function CourtManagementPanel({ courts, onChanged }) {
   const courtDialogRef = useRef(null);
   const lockConfirmationRef = useRef(null);
 
+  // Prefetch bookings on mount so openCourt is instant
+  useEffect(() => {
+    prefetchApi('/admin/bookings', 15_000);
+  }, []);
+
   useEffect(() => {
     let active = true;
-    setAvailabilityLoading(true);
-    api(`/court-availability?date=${mapDate}`).then(result => {
-      if (active) setAvailability(result);
-    }).catch(error => {
-      if (active) setMessage(error.message);
-    }).finally(() => {
-      if (active) setAvailabilityLoading(false);
-    });
+    const path = `/court-availability?date=${mapDate}`;
+    const cached = getCached(path);
+    if (cached) setAvailability(cached);
+    cachedApi(path, { ttlMs: 30_000, force: !cached, onUpdate(fresh) { if (active) setAvailability(fresh); } })
+      .then(result => { if (active) setAvailability(result); })
+      .catch(error => { if (active) setMessage(error.message); });
     return () => { active = false; };
   }, [mapDate]);
 
@@ -99,8 +100,11 @@ export default function CourtManagementPanel({ courts, onChanged }) {
   }
 
   async function reloadPanelData(courtId = selectedCourt?.id) {
-    const tasks = [adminBookingApi.list(), api(`/court-availability?date=${mapDate}`)];
-    if (courtId) tasks.push(api(`/admin/courts/${courtId}/price-rules`));
+    const tasks = [
+      cachedApi('/admin/bookings', { force: true }),
+      cachedApi(`/court-availability?date=${mapDate}`, { force: true }),
+    ];
+    if (courtId) tasks.push(cachedApi(`/admin/courts/${courtId}/price-rules`, { force: true }));
     const [freshBookings, freshAvailability, freshRules] = await Promise.all(tasks);
     setBookings(freshBookings);
     setAvailability(freshAvailability);
@@ -111,11 +115,19 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     setSelectedCourt(item);
     setPriceEdit(null);
     setLockConfirmationOpen(false);
-    setDetailsLoading(true);
     setMessage('');
+    const cachedBookings = getCached('/admin/bookings');
+    const rulesPath = `/admin/courts/${item.id}/price-rules`;
+    const cachedRules = getCached(rulesPath);
+    // Show cached data instantly — skip the loading spinner entirely
+    if (cachedBookings) setBookings(cachedBookings);
+    if (cachedRules) setPriceRules(cachedRules);
+    const hasCache = cachedBookings && cachedRules;
+    if (!hasCache) setDetailsLoading(true);
     try {
       const [freshBookings, freshRules] = await Promise.all([
-        adminBookingApi.list(), api(`/admin/courts/${item.id}/price-rules`),
+        cachedApi('/admin/bookings', { ttlMs: 15_000, force: !cachedBookings }),
+        cachedApi(rulesPath, { ttlMs: 30_000, force: !cachedRules }),
       ]);
       setBookings(freshBookings);
       setPriceRules(freshRules);
@@ -187,7 +199,6 @@ export default function CourtManagementPanel({ courts, onChanged }) {
           <label>Đến<select aria-label="Giờ kết thúc" value={mapTo} onChange={event => setMapTo(event.target.value)}>{mapEndTimes.map(time => <option key={time}>{time}</option>)}</select></label>
         </div>
       </div>
-      {availabilityLoading && <p className="inline-message" role="status">Đang tải lịch sân...</p>}
       <div className="court-grid">{courts.map(item => {
         const status = courtStatus(item);
         const selected = selectedCourt?.id === item.id;
