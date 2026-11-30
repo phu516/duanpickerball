@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api, resetCsrf } from '../../../shared/api/apiClient';
+import { api, cachedApi, prefetchApi, resetCsrf } from '../../../shared/api/apiClient';
 import { adminBookingApi } from '../../bookings/api/adminBookingApi';
 import { productApi } from '../../products/api/productApi';
 import { localTime, money } from '../../../shared/utils/format';
@@ -70,7 +70,7 @@ export default function AdminPage() {
   useEffect(() => {
     if (!admin || tab !== 'bookings') return undefined;
     let active = true;
-    const loadBookings = () => Promise.all([adminBookingApi.list(), api('/admin/payments')])
+    const loadBookings = () => Promise.all([cachedApi('/admin/bookings', { ttlMs: 10_000 }), api('/admin/payments')])
       .then(([items, transactions]) => {
         if (active) {
           setBookings(paidBookings(items, transactions));
@@ -88,9 +88,10 @@ export default function AdminPage() {
   }, [admin, tab]);
   useEffect(() => () => window.clearTimeout(noShowNoticeTimerRef.current), []);
   async function refresh() {
+    prefetchApi('/admin/courts/price-rules', 30_000);
     try {
       const [c, b, o, p, cats, pay] = await Promise.all([
-        api('/admin/courts'), adminBookingApi.list(), api('/admin/orders'),
+        api('/admin/courts'), cachedApi('/admin/bookings', { force: true }), api('/admin/orders'),
         api('/admin/products'), productApi.categories(), api('/admin/payments'),
       ]);
       setCourts(c); setBookings(paidBookings(b, pay)); setOrders(o); setProducts(p); setCategories(cats); setPayments(pay);

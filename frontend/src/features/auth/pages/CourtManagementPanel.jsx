@@ -13,7 +13,7 @@ const tomorrow = () => localDate(Date.now() + 86_400_000);
 export default function CourtManagementPanel({ courts, onChanged }) {
   const [selectedCourt, setSelectedCourt] = useState(null);
   const [bookings, setBookings] = useState(() => getCached('/admin/bookings') ?? []);
-  const [priceRules, setPriceRules] = useState([]);
+  const [allPriceRules, setAllPriceRules] = useState(() => getCached('/admin/courts/price-rules') ?? []);
   const [availability, setAvailability] = useState(() => getCached(`/court-availability?date=${localDate(Date.now() + 86_400_000)}`) ?? []);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [message, setMessage] = useState('');
@@ -28,9 +28,10 @@ export default function CourtManagementPanel({ courts, onChanged }) {
   const courtDialogRef = useRef(null);
   const lockConfirmationRef = useRef(null);
 
-  // Prefetch bookings on mount so openCourt is instant
+  // Prefetch bookings and all court price rules on mount so opening any court is instant
   useEffect(() => {
     prefetchApi('/admin/bookings', 15_000);
+    prefetchApi('/admin/courts/price-rules', 30_000);
   }, []);
 
   useEffect(() => {
@@ -68,6 +69,10 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     if (lockConfirmationOpen) lockConfirmationRef.current?.focus();
   }, [lockConfirmationOpen]);
 
+  const priceRules = useMemo(() => (
+    selectedCourt ? allPriceRules.filter(rule => rule.courtId === selectedCourt.id) : []
+  ), [allPriceRules, selectedCourt]);
+
   const selectedBookings = useMemo(() => {
     if (!selectedCourt) return [];
     const result = bookings.filter(item => item.courtId === selectedCourt.id);
@@ -99,16 +104,15 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     return 'FREE';
   }
 
-  async function reloadPanelData(courtId = selectedCourt?.id) {
-    const tasks = [
+  async function reloadPanelData() {
+    const [freshBookings, freshAvailability, freshRules] = await Promise.all([
       cachedApi('/admin/bookings', { force: true }),
       cachedApi(`/court-availability?date=${mapDate}`, { force: true }),
-    ];
-    if (courtId) tasks.push(cachedApi(`/admin/courts/${courtId}/price-rules`, { force: true }));
-    const [freshBookings, freshAvailability, freshRules] = await Promise.all(tasks);
+      cachedApi('/admin/courts/price-rules', { force: true }),
+    ]);
     setBookings(freshBookings);
     setAvailability(freshAvailability);
-    if (freshRules) setPriceRules(freshRules);
+    setAllPriceRules(freshRules);
   }
 
   async function openCourt(item) {
@@ -117,20 +121,19 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     setLockConfirmationOpen(false);
     setMessage('');
     const cachedBookings = getCached('/admin/bookings');
-    const rulesPath = `/admin/courts/${item.id}/price-rules`;
-    const cachedRules = getCached(rulesPath);
+    const cachedRules = getCached('/admin/courts/price-rules');
     // Show cached data instantly — skip the loading spinner entirely
     if (cachedBookings) setBookings(cachedBookings);
-    if (cachedRules) setPriceRules(cachedRules);
-    const hasCache = cachedBookings && cachedRules;
+    if (cachedRules) setAllPriceRules(cachedRules);
+    const hasCache = Boolean(cachedBookings && cachedRules);
     if (!hasCache) setDetailsLoading(true);
     try {
       const [freshBookings, freshRules] = await Promise.all([
         cachedApi('/admin/bookings', { ttlMs: 15_000, force: !cachedBookings }),
-        cachedApi(rulesPath, { ttlMs: 30_000, force: !cachedRules }),
+        cachedApi('/admin/courts/price-rules', { ttlMs: 30_000, force: !cachedRules }),
       ]);
       setBookings(freshBookings);
-      setPriceRules(freshRules);
+      setAllPriceRules(freshRules);
     } catch (error) {
       setMessage(error.message);
     } finally {

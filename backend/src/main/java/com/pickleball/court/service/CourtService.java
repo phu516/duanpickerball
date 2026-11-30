@@ -239,6 +239,15 @@ public class CourtService {
                 .map(CourtService::priceRuleResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<PriceRuleResponse> allPriceRules() {
+        return prices.findAll().stream()
+                .sorted(Comparator.comparing(CourtPriceRule::getCourtId)
+                        .thenComparingInt(CourtPriceRule::getDayOfWeek)
+                        .thenComparing(CourtPriceRule::getStartTime))
+                .map(CourtService::priceRuleResponse).toList();
+    }
+
     @Transactional
     public PriceRuleResponse changePriceRule(Long courtId, Long ruleId, PriceChange request) {
         Court court = lock(courtId);

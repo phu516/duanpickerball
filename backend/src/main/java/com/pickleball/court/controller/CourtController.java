@@ -53,6 +53,9 @@ public class CourtController {
     @PostMapping("/admin/courts/{id}/unlock")
     public CourtResponse unlock(@PathVariable("id") Long id) { return courts.unlockCourt(id); }
 
+    @GetMapping("/admin/courts/price-rules")
+    public List<CourtService.PriceRuleResponse> allRules() { return courts.allPriceRules(); }
+
     @GetMapping("/admin/courts/{id}/price-rules")
     public List<CourtService.PriceRuleResponse> rules(@PathVariable("id") Long id) { return courts.priceRules(id); }
 
