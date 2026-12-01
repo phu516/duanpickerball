@@ -274,12 +274,71 @@
   font-weight: 600;
 }
 
-.court-price-modal-form input {
+.court-price-modal-form input,
+.court-price-modal-form select {
   width: 100%;
   padding: 10px 12px;
   border: 1px solid #c7d8e8;
   border-radius: 10px;
+  background: #fff;
   font-size: 15px;
+}
+
+.court-price-slot-list {
+  margin-bottom: 16px;
+}
+
+.court-price-slot-title {
+  display: block;
+  margin-bottom: 8px;
+  color: #4a6173;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.court-price-slot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.court-price-slot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #c7d8e8;
+  border-radius: 9px;
+  background: #f6fafe;
+  color: #0b3c60;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.court-price-slot-chip.active {
+  border-color: #0074b7;
+  background: #e3f2fd;
+}
+
+.court-price-time-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.court-price-modal-form label.court-price-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.court-price-checkbox input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex: 0 0 auto;
 }
 
 .court-price-modal-actions {

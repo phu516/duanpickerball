@@ -285,6 +285,106 @@ public class CourtService {
                 .toList();
     }
 
+    @Transactional
+    public List<PriceRuleResponse> setSlotPrice(Long courtId, SlotPriceChange request) {
+        Court court = lock(courtId);
+        if (request.hourlyPrice() == null || request.hourlyPrice().signum() <= 0
+                || request.effectiveFrom() == null
+                || request.startTime() == null || request.endTime() == null
+                || !request.startTime().isBefore(request.endTime())) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PRICE_CHANGE",
+                    "Khung giờ, giá và ngày áp dụng không hợp lệ");
+        }
+        if (!request.applyAllDays() && (request.dayOfWeek() < 1 || request.dayOfWeek() > 7)) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PRICE_CHANGE",
+                    "Ngày trong tuần không hợp lệ");
+        }
+        int slotMinutes = policies.get("booking.slot_minutes");
+        if (request.startTime().isBefore(LocalTime.of(6, 0))
+                || request.endTime().isAfter(LocalTime.of(23, 0))
+                || request.startTime().getMinute() % slotMinutes != 0
+                || request.startTime().getSecond() != 0
+                || request.endTime().getMinute() % slotMinutes != 0
+                || request.endTime().getSecond() != 0) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PRICE_CHANGE",
+                    "Khung giờ phải nằm trong 06:00–23:00 và theo bước " + slotMinutes + " phút");
+        }
+
+        List<Integer> targetDays = request.applyAllDays()
+                ? List.of(1, 2, 3, 4, 5, 6, 7)
+                : List.of(request.dayOfWeek());
+        LocalDate effectiveFrom = request.effectiveFrom();
+
+        for (int day : targetDays) {
+            List<CourtPriceRule> overlapping = prices.findByCourtId(courtId).stream()
+                    .filter(rule -> rule.getDayOfWeek() == day
+                            && !rule.getValidFrom().isAfter(effectiveFrom)
+                            && (rule.getValidTo() == null || !rule.getValidTo().isBefore(effectiveFrom))
+                            && rule.getStartTime().isBefore(request.endTime())
+                            && rule.getEndTime().isAfter(request.startTime()))
+                    .sorted(Comparator.comparing(CourtPriceRule::getStartTime))
+                    .toList();
+
+            LocalDate targetValidTo = null;
+            for (CourtPriceRule rule : overlapping) {
+                LocalDate previousValidTo = rule.getValidTo();
+                if (previousValidTo != null && (targetValidTo == null || previousValidTo.isBefore(targetValidTo))) {
+                    targetValidTo = previousValidTo;
+                }
+                if (effectiveFrom.isAfter(rule.getValidFrom())) {
+                    rule.closeOn(effectiveFrom.minusDays(1));
+                    prices.save(rule);
+                } else {
+                    prices.delete(rule);
+                }
+                if (rule.getStartTime().isBefore(request.startTime())) {
+                    prices.save(new CourtPriceRule(court, day, rule.getStartTime(), request.startTime(),
+                            rule.getHourlyPrice(), effectiveFrom, previousValidTo));
+                }
+                if (rule.getEndTime().isAfter(request.endTime())) {
+                    prices.save(new CourtPriceRule(court, day, request.endTime(), rule.getEndTime(),
+                            rule.getHourlyPrice(), effectiveFrom, previousValidTo));
+                }
+            }
+            prices.save(new CourtPriceRule(court, day, request.startTime(), request.endTime(),
+                    request.hourlyPrice(), effectiveFrom, targetValidTo));
+            mergeAdjacentRules(courtId, court, day, effectiveFrom);
+        }
+
+        return priceRules(courtId);
+    }
+
+    private void mergeAdjacentRules(Long courtId, Court court, int day, LocalDate effectiveFrom) {
+        List<CourtPriceRule> active = prices.findByCourtId(courtId).stream()
+                .filter(rule -> rule.getDayOfWeek() == day
+                        && !rule.getValidFrom().isAfter(effectiveFrom)
+                        && (rule.getValidTo() == null || !rule.getValidTo().isBefore(effectiveFrom)))
+                .sorted(Comparator.comparing(CourtPriceRule::getStartTime))
+                .toList();
+        if (active.size() < 2) return;
+
+        CourtPriceRule prev = active.getFirst();
+        for (int i = 1; i < active.size(); i++) {
+            CourtPriceRule curr = active.get(i);
+            boolean samePeriod = prev.getValidFrom().equals(curr.getValidFrom())
+                    && java.util.Objects.equals(prev.getValidTo(), curr.getValidTo());
+            if (prev.getEndTime().equals(curr.getStartTime())
+                    && prev.getHourlyPrice().compareTo(curr.getHourlyPrice()) == 0
+                    && samePeriod) {
+                LocalTime mergedStart = prev.getStartTime();
+                LocalTime mergedEnd = curr.getEndTime();
+                BigDecimal price = curr.getHourlyPrice();
+                LocalDate validFrom = curr.getValidFrom();
+                LocalDate validTo = curr.getValidTo();
+                prices.delete(prev);
+                prices.delete(curr);
+                prev = prices.save(new CourtPriceRule(court, day, mergedStart, mergedEnd, price, validFrom, validTo));
+            } else {
+                prev = curr;
+            }
+        }
+    }
+
     private static void validatePriceChange(PriceChange request) {
         if (request.hourlyPrice() == null || request.hourlyPrice().signum() <= 0
                 || request.effectiveFrom() == null) {
@@ -344,6 +444,8 @@ public class CourtService {
     public record NewPriceRule(int dayOfWeek, LocalTime startTime, LocalTime endTime,
                                BigDecimal hourlyPrice, LocalDate validFrom, LocalDate validTo) {}
     public record PriceChange(BigDecimal hourlyPrice, LocalDate effectiveFrom) {}
+    public record SlotPriceChange(int dayOfWeek, LocalTime startTime, LocalTime endTime,
+                                  BigDecimal hourlyPrice, LocalDate effectiveFrom, boolean applyAllDays) {}
     public record PriceRuleResponse(Long id, Long courtId, int dayOfWeek, LocalTime startTime,
                                     LocalTime endTime, BigDecimal hourlyPrice,
                                     LocalDate validFrom, LocalDate validTo) {}

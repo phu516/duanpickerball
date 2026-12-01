@@ -82,4 +82,68 @@ class CourtServiceTest {
         assertTrue(updated.stream().allMatch(r -> BigDecimal.valueOf(12_000).compareTo(r.hourlyPrice()) == 0));
         assertTrue(existing.stream().allMatch(r -> today.minusDays(1).equals(r.getValidTo())));
     }
+
+    @Test
+    void setSlotPriceSplitsFullDayRuleWithoutGapsAndMergesSamePrice() {
+        LocalDate today = LocalDate.now(CourtService.LOCAL_ZONE);
+        LocalDate yesterday = today.minusDays(1);
+        List<CourtPriceRule> store = new ArrayList<>();
+        store.add(new CourtPriceRule(court, 1, LocalTime.of(6, 0), LocalTime.of(23, 0),
+                BigDecimal.valueOf(100_000), yesterday, null));
+
+        when(courts.lockById(2L)).thenReturn(court);
+        when(courts.findById(2L)).thenReturn(Optional.of(court));
+        when(policies.get("booking.slot_minutes")).thenReturn(30);
+        when(prices.findByCourtId(2L)).thenAnswer(inv -> new ArrayList<>(store));
+        when(prices.save(any(CourtPriceRule.class))).thenAnswer(inv -> {
+            CourtPriceRule rule = inv.getArgument(0);
+            if (!store.contains(rule)) store.add(rule);
+            return rule;
+        });
+        doAnswer(inv -> {
+            store.remove((CourtPriceRule) inv.getArgument(0));
+            return null;
+        }).when(prices).delete(any(CourtPriceRule.class));
+
+        // 1) Set 08:00-16:00 = 120k, effective today -> splits into 06:00-08:00 (100k), 08:00-16:00 (120k), 16:00-23:00 (100k)
+        courtService.setSlotPrice(2L, new CourtService.SlotPriceChange(
+                1, LocalTime.of(8, 0), LocalTime.of(16, 0), BigDecimal.valueOf(120_000), today, false));
+        List<CourtPriceRule> activeAfterFirst = store.stream()
+                .filter(r -> r.getValidTo() == null)
+                .sorted(java.util.Comparator.comparing(CourtPriceRule::getStartTime))
+                .toList();
+        assertEquals(3, activeAfterFirst.size());
+        assertEquals(LocalTime.of(6, 0), activeAfterFirst.get(0).getStartTime());
+        assertEquals(LocalTime.of(8, 0), activeAfterFirst.get(0).getEndTime());
+        assertEquals(0, BigDecimal.valueOf(100_000).compareTo(activeAfterFirst.get(0).getHourlyPrice()));
+        assertEquals(LocalTime.of(8, 0), activeAfterFirst.get(1).getStartTime());
+        assertEquals(LocalTime.of(16, 0), activeAfterFirst.get(1).getEndTime());
+        assertEquals(0, BigDecimal.valueOf(120_000).compareTo(activeAfterFirst.get(1).getHourlyPrice()));
+        assertEquals(LocalTime.of(16, 0), activeAfterFirst.get(2).getStartTime());
+        assertEquals(LocalTime.of(23, 0), activeAfterFirst.get(2).getEndTime());
+        assertEquals(0, BigDecimal.valueOf(100_000).compareTo(activeAfterFirst.get(2).getHourlyPrice()));
+
+        // 2) Set 16:00-17:00 = 140k, effective today -> 16:00-17:00 (140k) + 17:00-23:00 (100k)
+        courtService.setSlotPrice(2L, new CourtService.SlotPriceChange(
+                1, LocalTime.of(16, 0), LocalTime.of(17, 0), BigDecimal.valueOf(140_000), today, false));
+        List<CourtPriceRule> activeAfterSecond = store.stream()
+                .filter(r -> r.getValidTo() == null)
+                .sorted(java.util.Comparator.comparing(CourtPriceRule::getStartTime))
+                .toList();
+        assertEquals(4, activeAfterSecond.size());
+        assertEquals(LocalTime.of(16, 0), activeAfterSecond.get(2).getStartTime());
+        assertEquals(LocalTime.of(17, 0), activeAfterSecond.get(2).getEndTime());
+        assertEquals(0, BigDecimal.valueOf(140_000).compareTo(activeAfterSecond.get(2).getHourlyPrice()));
+
+        // 3) Set 16:00-17:00 back to 100k -> merges with 17:00-23:00 (100k) into 16:00-23:00 (100k)
+        courtService.setSlotPrice(2L, new CourtService.SlotPriceChange(
+                1, LocalTime.of(16, 0), LocalTime.of(17, 0), BigDecimal.valueOf(100_000), today, false));
+        List<CourtPriceRule> activeAfterMerge = store.stream()
+                .filter(r -> r.getValidTo() == null)
+                .sorted(java.util.Comparator.comparing(CourtPriceRule::getStartTime))
+                .toList();
+        assertEquals(3, activeAfterMerge.size());
+        assertEquals(LocalTime.of(16, 0), activeAfterMerge.get(2).getStartTime());
+        assertEquals(LocalTime.of(23, 0), activeAfterMerge.get(2).getEndTime());
+    }
 }
