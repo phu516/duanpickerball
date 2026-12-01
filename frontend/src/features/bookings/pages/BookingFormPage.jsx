@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { guestBookingApi } from '../api/guestBookingApi';
 import { bookingTimes } from '../bookingTimes';
-import { bookingTokenKey, localDate } from '../../../shared/utils/format';
+import { bookingTokenKey, localDate, money } from '../../../shared/utils/format';
 import { navigate } from '../../../app/router';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
 import './BookingFormPage.css';
@@ -16,6 +16,9 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [quote, setQuote] = useState(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState('');
   const inputRefs = useRef({});
   const requestKey = useRef(crypto.randomUUID());
 
@@ -39,6 +42,41 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
     Date.parse(slot.endAt) > Date.parse(offsetDate(date, from)));
   const pending = !day || day.loading;
   const unavailable = pending || !!day.error || occupied;
+
+  useEffect(() => {
+    if (!date || !from || !to || unavailable) {
+      setQuote(null);
+      setQuoteError('');
+      setQuoteLoading(false);
+      return undefined;
+    }
+    const start = new Date(offsetDate(date, from)).getTime();
+    const end = new Date(offsetDate(date, to)).getTime();
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start <= Date.now() || end - start < 120 * 60 * 1000) {
+      setQuote(null);
+      setQuoteError('');
+      setQuoteLoading(false);
+      return undefined;
+    }
+    let active = true;
+    setQuoteLoading(true);
+    setQuoteError('');
+    guestBookingApi.quote({
+      courtId: court.id,
+      startAt: offsetDate(date, from),
+      endAt: offsetDate(date, to),
+    }).then(data => {
+      if (active) setQuote(data);
+    }).catch(e => {
+      if (active) {
+        setQuote(null);
+        setQuoteError(e.message);
+      }
+    }).finally(() => {
+      if (active) setQuoteLoading(false);
+    });
+    return () => { active = false; };
+  }, [court.id, date, from, to, unavailable]);
 
   function clearErrors(...fields) {
     setFieldErrors(current => {
@@ -107,6 +145,21 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
       {error && <p className="inline-message error" role="alert">{error}</p>}
       {day?.error && <p role="alert">Không tải được lịch sân. <button type="button" onClick={usePageCalendar ? calendar.retry : () => setAttempt(value => value + 1)}>Thử lại</button></p>}
       {occupied && <p role="status">Sân không còn trống trong khung giờ này. Vui lòng chọn giờ khác.</p>}
+      {quoteLoading && <p className="booking-quote-note" role="status">Đang tính giá sân...</p>}
+      {quoteError && <p className="inline-message error" role="alert">{quoteError}</p>}
+      {quote && (() => {
+        const rates = [...new Set((quote.segments || []).map(segment => Number(segment.hourlyPrice)))];
+        const rateLabel = rates.length === 1
+          ? `${money(rates[0])} / giờ`
+          : rates.length > 1
+            ? `${money(Math.min(...rates))} – ${money(Math.max(...rates))} / giờ`
+            : `${money(court.startingPrice)} / giờ`;
+        return <div className="booking-quote-summary" aria-live="polite">
+          <div><span>Đơn giá khung giờ đã chọn</span><b>{rateLabel}</b></div>
+          <div><span>Tổng tiền sân</span><b>{money(quote.totalAmount)}</b></div>
+          <div className="booking-quote-deposit"><span>Tiền cọc thanh toán QR</span><strong>{money(quote.depositRequired)}</strong></div>
+        </div>;
+      })()}
       <div className="form-actions"><p>Khách đến muộn quá 30 phút sau giờ bắt đầu có thể bị ghi nhận không đến và mất cọc.</p><button className="btn primary" disabled={busy || unavailable}>{busy ? 'Đang giữ sân…' : 'Tiếp tục thanh toán cọc'}</button></div>
     </form>
   </section>;

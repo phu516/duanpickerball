@@ -172,13 +172,17 @@ export default function CourtManagementPanel({ courts, onChanged }) {
       rule,
       hourlyPrice: rule.hourlyPrice,
       effectiveFrom: rule.validFrom > today ? rule.validFrom : today,
+      applyAllDays: false,
     });
   }
 
   async function changePrice(event) {
     event.preventDefault();
     if (!selectedCourt || !priceEdit) return;
-    await run(() => api(`/admin/courts/${selectedCourt.id}/price-rules/${priceEdit.rule.id}/change`, {
+    const endpoint = priceEdit.applyAllDays
+      ? `/admin/courts/${selectedCourt.id}/price-rules/bulk-change`
+      : `/admin/courts/${selectedCourt.id}/price-rules/${priceEdit.rule.id}/change`;
+    await run(() => api(endpoint, {
       method: 'POST', body: { hourlyPrice: Number(priceEdit.hourlyPrice), effectiveFrom: priceEdit.effectiveFrom },
     }), () => setPriceEdit(null));
   }
@@ -233,7 +237,13 @@ export default function CourtManagementPanel({ courts, onChanged }) {
 
         <div className="court-detail-section">
           <div className="section-heading"><div><h3>Giá theo ngày và khung giờ</h3><p>Đổi giá từ ngày hiệu lực; giá của các phiếu đã tạo được giữ nguyên.</p></div></div>
-          {priceRules.length === 0 ? <div className="empty-card">Sân này chưa có quy tắc giá.</div> : <div className="table-scroll"><table className="court-detail-table"><thead><tr><th>Ngày</th><th>Khung giờ</th><th>Giá/giờ</th><th>Hiệu lực</th><th></th></tr></thead><tbody>{priceRules.map(rule => <tr key={rule.id}><td>{weekdayNames[rule.dayOfWeek]}</td><td>{String(rule.startTime).slice(0, 5)}–{String(rule.endTime).slice(0, 5)}</td><td>{money(rule.hourlyPrice)}</td><td>{rule.validFrom}{rule.validTo ? ` đến ${rule.validTo}` : ' trở đi'}</td><td><button type="button" className="court-action-button" onClick={() => startPriceEdit(rule)} disabled={rule.validTo && rule.validTo < localDate(new Date())}>Đổi giá</button></td></tr>)}</tbody></table></div>}
+          {priceRules.length === 0 ? <div className="empty-card">Sân này chưa có quy tắc giá.</div> : <div className="table-scroll"><table className="court-detail-table"><thead><tr><th>Ngày</th><th>Khung giờ</th><th>Giá/giờ</th><th>Hiệu lực</th><th></th></tr></thead><tbody>{priceRules.map(rule => {
+            const today = localDate(new Date());
+            const expired = rule.validTo && rule.validTo < today;
+            const upcoming = rule.validFrom > today;
+            const statusText = expired ? 'Đã hết hạn' : upcoming ? 'Sắp áp dụng' : 'Đang áp dụng';
+            return <tr key={rule.id}><td>{weekdayNames[rule.dayOfWeek]}</td><td>{String(rule.startTime).slice(0, 5)}–{String(rule.endTime).slice(0, 5)}</td><td>{money(rule.hourlyPrice)}</td><td>{rule.validFrom}{rule.validTo ? ` đến ${rule.validTo}` : ' trở đi'} <small>({statusText})</small></td><td><button type="button" className="court-action-button" onClick={() => startPriceEdit(rule)} disabled={expired}>Đổi giá</button></td></tr>;
+          })}</tbody></table></div>}
         </div>
 
         <div className="court-detail-section">
@@ -275,6 +285,10 @@ export default function CourtManagementPanel({ courts, onChanged }) {
             </label>
             <label>Áp dụng từ ngày
               <input required type="date" min={priceEdit.rule.validFrom} max={priceEdit.rule.validTo || undefined} value={priceEdit.effectiveFrom} onChange={event => setPriceEdit({ ...priceEdit, effectiveFrom: event.target.value })}/>
+            </label>
+            <label style={{ flexDirection: 'row', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
+              <input type="checkbox" checked={priceEdit.applyAllDays} onChange={event => setPriceEdit({ ...priceEdit, applyAllDays: event.target.checked })} style={{ width: 'auto', margin: 0 }}/>
+              <span>Áp dụng mức giá này cho tất cả các ngày của sân</span>
             </label>
             <div className="court-price-modal-actions">
               <button type="button" className="btn outline" onClick={() => setPriceEdit(null)}>Hủy</button>

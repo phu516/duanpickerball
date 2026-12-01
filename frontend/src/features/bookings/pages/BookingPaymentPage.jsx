@@ -124,6 +124,7 @@ export default function BookingPaymentPage({ code }) {
     {loading && <p className="inline-message" role="status">Đang chuẩn bị mã QR thanh toán...</p>}
     {booking?.status === 'HOLD' && <div className="detail-card">
       <div className="detail-row"><span>Sân</span><b>{booking.courtName}</b></div>
+      <div className="detail-row"><span>Tổng tiền sân</span><b>{money(booking.totalAmount)}</b></div>
       <div className="detail-row"><span>Tiền cọc cần thanh toán</span><b>{money(booking.depositRequired)}</b></div>
       {payment?.status === 'PENDING' && !modalOpen && <button type="button" className="btn primary" onClick={() => setModalOpen(true)}>Mở lại mã QR cọc</button>}
       {payment?.status === 'FAILED' && <button type="button" className="btn primary" disabled={busy} onClick={retryPayment}>{busy ? 'Đang tạo mã QR…' : 'Tạo mã QR mới'}</button>}

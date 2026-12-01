@@ -22,3 +22,43 @@
   border-color: #aa4b20;
   box-shadow: 0 0 0 3px #aa4b2022;
 }
+
+.booking-quote-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: 13px;
+  color: #55616b;
+}
+
+.booking-quote-summary {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f5f9fc;
+  border: 1px solid #d7e5f0;
+  font-size: 14px;
+}
+
+.booking-quote-summary > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.booking-quote-summary span {
+  color: #4a5763;
+}
+
+.booking-quote-deposit {
+  padding-top: 8px;
+  border-top: 1px dashed #c8dae8;
+}
+
+.booking-quote-deposit strong {
+  color: #0b5d9e;
+  font-size: 16px;
+}
+

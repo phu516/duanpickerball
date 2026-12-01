@@ -115,7 +115,7 @@ export default function CourtsPage() {
   useEffect(() => {
     let active = true;
     cachedApi('/courts', {
-      ttlMs: 60_000,
+      force: true,
       onUpdate: data => { if (active) setCourts(data); },
     }).then(data => {
       if (active) setCourts(data);

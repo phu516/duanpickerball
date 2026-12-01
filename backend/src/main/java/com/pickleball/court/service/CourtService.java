@@ -255,11 +255,7 @@ public class CourtService {
                 HttpStatus.NOT_FOUND, "PRICE_RULE_NOT_FOUND", "Không tìm thấy quy tắc giá"));
         if (!rule.getCourtId().equals(courtId)) throw new BusinessException(HttpStatus.NOT_FOUND,
                 "PRICE_RULE_NOT_FOUND", "Quy tắc giá không thuộc sân này");
-        if (request.hourlyPrice() == null || request.hourlyPrice().signum() <= 0
-                || request.effectiveFrom() == null) {
-            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PRICE_CHANGE",
-                    "Giá và ngày áp dụng không hợp lệ");
-        }
+        validatePriceChange(request);
         if (request.effectiveFrom().isBefore(rule.getValidFrom())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "PRICE_CHANGE_BEFORE_RULE",
                     "Ngày áp dụng không được trước ngày bắt đầu của giá hiện tại");
@@ -268,19 +264,47 @@ public class CourtService {
             throw new BusinessException(HttpStatus.CONFLICT, "PRICE_RULE_EXPIRED",
                     "Ngày áp dụng nằm ngoài thời hạn của quy tắc giá đã chọn");
         }
+        return priceRuleResponse(applyPriceChange(court, rule, request.hourlyPrice(), request.effectiveFrom()));
+    }
 
-        if (request.effectiveFrom().equals(rule.getValidFrom())) {
-            rule.changePrice(request.hourlyPrice());
-            return priceRuleResponse(prices.save(rule));
+    @Transactional
+    public List<PriceRuleResponse> bulkChangePriceRules(Long courtId, PriceChange request) {
+        Court court = lock(courtId);
+        validatePriceChange(request);
+        LocalDate effectiveFrom = request.effectiveFrom();
+        List<CourtPriceRule> targets = prices.findByCourtId(courtId).stream()
+                .filter(rule -> !rule.getValidFrom().isAfter(effectiveFrom)
+                        && (rule.getValidTo() == null || !rule.getValidTo().isBefore(effectiveFrom)))
+                .toList();
+        if (targets.isEmpty()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "PRICE_RULE_EXPIRED",
+                    "Không có quy tắc giá nào còn hiệu lực tại ngày áp dụng đã chọn");
         }
+        return targets.stream()
+                .map(rule -> priceRuleResponse(applyPriceChange(court, rule, request.hourlyPrice(), effectiveFrom)))
+                .toList();
+    }
 
+    private static void validatePriceChange(PriceChange request) {
+        if (request.hourlyPrice() == null || request.hourlyPrice().signum() <= 0
+                || request.effectiveFrom() == null) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_PRICE_CHANGE",
+                    "Giá và ngày áp dụng không hợp lệ");
+        }
+    }
+
+    private CourtPriceRule applyPriceChange(Court court, CourtPriceRule rule,
+                                            BigDecimal hourlyPrice, LocalDate effectiveFrom) {
+        if (effectiveFrom.equals(rule.getValidFrom())) {
+            rule.changePrice(hourlyPrice);
+            return prices.save(rule);
+        }
         LocalDate previousValidTo = rule.getValidTo();
-        rule.closeOn(request.effectiveFrom().minusDays(1));
+        rule.closeOn(effectiveFrom.minusDays(1));
         prices.save(rule);
-        CourtPriceRule revised = prices.save(new CourtPriceRule(court, rule.getDayOfWeek(),
-                rule.getStartTime(), rule.getEndTime(), request.hourlyPrice(),
-                request.effectiveFrom(), previousValidTo));
-        return priceRuleResponse(revised);
+        return prices.save(new CourtPriceRule(court, rule.getDayOfWeek(),
+                rule.getStartTime(), rule.getEndTime(), hourlyPrice,
+                effectiveFrom, previousValidTo));
     }
 
     private static PriceRuleResponse priceRuleResponse(CourtPriceRule rule) {
@@ -295,8 +319,18 @@ public class CourtService {
     }
 
     private CourtResponse map(Court court) {
-        BigDecimal starting = prices.findByCourtId(court.getId()).stream()
-                .map(CourtPriceRule::getHourlyPrice).min(BigDecimal::compareTo).orElse(BigDecimal.ZERO);
+        LocalDate today = LocalDate.now(LOCAL_ZONE);
+        List<CourtPriceRule> allRules = prices.findByCourtId(court.getId());
+        BigDecimal starting = allRules.stream()
+                .filter(rule -> !rule.getValidFrom().isAfter(today)
+                        && (rule.getValidTo() == null || !rule.getValidTo().isBefore(today)))
+                .map(CourtPriceRule::getHourlyPrice)
+                .min(BigDecimal::compareTo)
+                .orElseGet(() -> allRules.stream()
+                        .filter(rule -> rule.getValidTo() == null || !rule.getValidTo().isBefore(today))
+                        .map(CourtPriceRule::getHourlyPrice)
+                        .min(BigDecimal::compareTo)
+                        .orElse(BigDecimal.ZERO));
         return new CourtResponse(court.getId(), court.getCode(), court.getName(), court.getSurface(),
                 court.isIndoor(), court.getDescription(), court.getStatus(), starting, court.isLocked());
     }

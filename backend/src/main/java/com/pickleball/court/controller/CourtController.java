@@ -65,6 +65,12 @@ public class CourtController {
         return courts.changePriceRule(id, ruleId, request);
     }
 
+    @PostMapping("/admin/courts/{id}/price-rules/bulk-change")
+    public List<CourtService.PriceRuleResponse> bulkChangePrice(@PathVariable("id") Long id,
+            @RequestBody CourtService.PriceChange request) {
+        return courts.bulkChangePriceRules(id, request);
+    }
+
     @PostMapping("/admin/courts/{id}/price-rules")
     @ResponseStatus(HttpStatus.CREATED)
     public CourtPriceRule addRule(@PathVariable("id") Long id,
