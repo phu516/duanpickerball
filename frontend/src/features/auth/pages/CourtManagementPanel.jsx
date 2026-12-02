@@ -34,7 +34,6 @@ export default function CourtManagementPanel({ courts, onChanged }) {
   const [courtDraft, setCourtDraft] = useState(emptyCourtDraft);
   const [newCourtPrice, setNewCourtPrice] = useState(120000);
   const [priceEdit, setPriceEdit] = useState(null);
-  const [showExpiredRules, setShowExpiredRules] = useState(false);
   const [nowTime, setNowTime] = useState(currentVietnamTime);
   const [lockConfirmationOpen, setLockConfirmationOpen] = useState(false);
   const courtDialogRef = useRef(null);
@@ -317,7 +316,6 @@ export default function CourtManagementPanel({ courts, onChanged }) {
         {(() => {
           const today = localDate(new Date());
           const activeOrUpcoming = priceRules.filter(rule => !rule.validTo || rule.validTo >= today);
-          const expiredRules = priceRules.filter(rule => rule.validTo && rule.validTo < today);
           const dayGroups = [1, 2, 3, 4, 5, 6, 7]
             .map(day => {
               const dayRules = activeOrUpcoming
@@ -338,9 +336,6 @@ export default function CourtManagementPanel({ courts, onChanged }) {
           return <div className="court-detail-section">
             <div className="section-heading">
               <div><h3>Giá theo ngày và khung giờ</h3><p>Hiển thị giá đang áp dụng theo giờ hiện tại; bấm Chi tiết để xem và chỉnh từng khung giờ.</p></div>
-              {expiredRules.length > 0 && <button type="button" className="court-action-button" onClick={() => setShowExpiredRules(value => !value)}>
-                {showExpiredRules ? 'Ẩn lịch sử giá cũ' : `Hiện lịch sử giá cũ (${expiredRules.length})`}
-              </button>}
             </div>
             {dayGroups.length === 0 ? <div className="empty-card">Sân này chưa có quy tắc giá đang áp dụng.</div> : <div className="table-scroll"><table className="court-detail-table"><thead><tr><th>Ngày</th><th>Khung giờ</th><th>Giá/giờ</th><th>Hiệu lực</th><th></th></tr></thead><tbody>{dayGroups.map(({ day, dayRules, currentSlot }) => {
               const upcoming = currentSlot.validFrom > today;
@@ -353,18 +348,6 @@ export default function CourtManagementPanel({ courts, onChanged }) {
                 <td><button type="button" className="court-action-button" onClick={() => startPriceEdit(dayRules, currentSlot)}>Chi tiết</button></td>
               </tr>;
             })}</tbody></table></div>}
-            {showExpiredRules && expiredRules.length > 0 && <div className="table-scroll" style={{ marginTop: '12px' }}>
-              <table className="court-detail-table"><thead><tr><th>Lịch sử (đã hết hạn)</th><th>Khung giờ</th><th>Giá/giờ</th><th>Hiệu lực</th><th></th></tr></thead><tbody>{expiredRules.map(rule => {
-                const dayActive = activeOrUpcoming.filter(item => item.dayOfWeek === rule.dayOfWeek);
-                return <tr key={rule.id}>
-                  <td>{weekdayNames[rule.dayOfWeek]}</td>
-                  <td>{String(rule.startTime).slice(0, 5)}–{String(rule.endTime).slice(0, 5)}</td>
-                  <td>{money(rule.hourlyPrice)}</td>
-                  <td>{rule.validFrom} đến {rule.validTo} <small>(Đã hết hạn)</small></td>
-                  <td><button type="button" className="court-action-button" onClick={() => startPriceEdit(dayActive.length > 0 ? dayActive : [rule], dayActive[0] ?? rule)}>Chi tiết</button></td>
-                </tr>;
-              })}</tbody></table>
-            </div>}
           </div>;
         })()}
 
