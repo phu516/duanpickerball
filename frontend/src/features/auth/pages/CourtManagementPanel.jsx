@@ -28,9 +28,16 @@ export default function CourtManagementPanel({ courts, onChanged }) {
   const [courtDraft, setCourtDraft] = useState(emptyCourtDraft);
   const [newCourtPrice, setNewCourtPrice] = useState(120000);
   const [priceEdit, setPriceEdit] = useState(null);
+  const [showExpiredRules, setShowExpiredRules] = useState(false);
   const [lockConfirmationOpen, setLockConfirmationOpen] = useState(false);
   const courtDialogRef = useRef(null);
   const lockConfirmationRef = useRef(null);
+
+  useEffect(() => {
+    if (message !== 'Đã cập nhật.') return undefined;
+    const timer = window.setTimeout(() => setMessage(''), 3000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
 
   // Prefetch bookings and all court price rules on mount so opening any court is instant
   useEffect(() => {
@@ -291,16 +298,27 @@ export default function CourtManagementPanel({ courts, onChanged }) {
           {selectedBookings.length === 0 ? <div className="empty-card">{bookingFilter === 'upcoming' ? 'Sân này chưa có lượt đặt sắp tới.' : 'Sân này chưa có phiếu đặt nào.'}</div> : <div className="table-scroll"><table className="court-detail-table"><thead><tr><th>Mã phiếu</th><th>Khách đặt</th><th>Ngày khách đặt</th><th>Ngày, giờ bắt đầu</th><th>Giờ kết thúc</th><th>Trạng thái</th></tr></thead><tbody>{selectedBookings.slice().sort((a, b) => new Date(a.startAt) - new Date(b.startAt)).map(item => <tr key={item.id}><td><b>{item.bookingCode}</b></td><td>{item.guestName}<small>{item.guestPhone}</small></td><td>{localDateTime(item.createdAt)}</td><td>{localDateTime(item.startAt)}</td><td>{new Date(item.endAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })}</td><td><span className="badge">{item.status}</span></td></tr>)}</tbody></table></div>}
         </div>
 
-        <div className="court-detail-section">
-          <div className="section-heading"><div><h3>Giá theo ngày và khung giờ</h3><p>Đổi giá từ ngày hiệu lực; giá của các phiếu đã tạo được giữ nguyên.</p></div></div>
-          {priceRules.length === 0 ? <div className="empty-card">Sân này chưa có quy tắc giá.</div> : <div className="table-scroll"><table className="court-detail-table"><thead><tr><th>Ngày</th><th>Khung giờ</th><th>Giá/giờ</th><th>Hiệu lực</th><th></th></tr></thead><tbody>{priceRules.map(rule => {
-            const today = localDate(new Date());
-            const expired = rule.validTo && rule.validTo < today;
-            const upcoming = rule.validFrom > today;
-            const statusText = expired ? 'Đã hết hạn' : upcoming ? 'Sắp áp dụng' : 'Đang áp dụng';
-            return <tr key={rule.id}><td>{weekdayNames[rule.dayOfWeek]}</td><td>{String(rule.startTime).slice(0, 5)}–{String(rule.endTime).slice(0, 5)}</td><td>{money(rule.hourlyPrice)}</td><td>{rule.validFrom}{rule.validTo ? ` đến ${rule.validTo}` : ' trở đi'} <small>({statusText})</small></td><td><button type="button" className="court-action-button" onClick={() => startPriceEdit(rule)} disabled={expired}>Chi tiết</button></td></tr>;
-          })}</tbody></table></div>}
-        </div>
+        {(() => {
+          const today = localDate(new Date());
+          const expiredCount = priceRules.filter(rule => rule.validTo && rule.validTo < today).length;
+          const visibleRules = showExpiredRules
+            ? priceRules
+            : priceRules.filter(rule => !rule.validTo || rule.validTo >= today);
+          return <div className="court-detail-section">
+            <div className="section-heading">
+              <div><h3>Giá theo ngày và khung giờ</h3><p>Đổi giá từ ngày hiệu lực; giá của các phiếu đã tạo được giữ nguyên.</p></div>
+              {expiredCount > 0 && <button type="button" className="court-action-button" onClick={() => setShowExpiredRules(value => !value)}>
+                {showExpiredRules ? 'Ẩn lịch sử giá cũ' : `Hiện lịch sử giá cũ (${expiredCount})`}
+              </button>}
+            </div>
+            {visibleRules.length === 0 ? <div className="empty-card">Sân này chưa có quy tắc giá đang áp dụng.</div> : <div className="table-scroll"><table className="court-detail-table"><thead><tr><th>Ngày</th><th>Khung giờ</th><th>Giá/giờ</th><th>Hiệu lực</th><th></th></tr></thead><tbody>{visibleRules.map(rule => {
+              const expired = Boolean(rule.validTo && rule.validTo < today);
+              const upcoming = rule.validFrom > today;
+              const statusText = expired ? 'Đã hết hạn' : upcoming ? 'Sắp áp dụng' : 'Đang áp dụng';
+              return <tr key={rule.id}><td>{weekdayNames[rule.dayOfWeek]}</td><td>{String(rule.startTime).slice(0, 5)}–{String(rule.endTime).slice(0, 5)}</td><td>{money(rule.hourlyPrice)}</td><td>{rule.validFrom}{rule.validTo ? ` đến ${rule.validTo}` : ' trở đi'} <small>({statusText})</small></td><td><button type="button" className="court-action-button" onClick={() => startPriceEdit(rule)}>Chi tiết</button></td></tr>;
+            })}</tbody></table></div>}
+          </div>;
+        })()}
 
         <div className="court-detail-section">
           <div className="section-heading"><div><h3>Khóa sân</h3><p>{selectedCourt.locked ? 'Sân đang bị khóa và khách không thể đặt sân này.' : 'Khóa sân sẽ tạm ngừng nhận mọi lượt đặt mới cho đến khi admin mở lại.'}</p></div></div>
