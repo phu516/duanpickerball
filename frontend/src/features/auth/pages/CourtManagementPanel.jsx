@@ -175,28 +175,72 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     setPriceEdit({
       rule,
       dayOfWeek: rule.dayOfWeek,
-      startTime: String(rule.startTime).slice(0, 5),
-      endTime: String(rule.endTime).slice(0, 5),
-      hourlyPrice: rule.hourlyPrice,
+      rows: [{
+        startTime: String(rule.startTime).slice(0, 5),
+        endTime: String(rule.endTime).slice(0, 5),
+        hourlyPrice: rule.hourlyPrice,
+      }],
       effectiveFrom: rule.validFrom > today ? rule.validFrom : today,
       applyAllDays: false,
+      formError: '',
     });
+  }
+
+  function updatePriceRow(index, patch) {
+    setPriceEdit(current => current ? {
+      ...current,
+      formError: '',
+      rows: current.rows.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
+    } : current);
+  }
+
+  function addPriceRow() {
+    setPriceEdit(current => {
+      if (!current) return current;
+      const last = current.rows[current.rows.length - 1];
+      const nextStart = last && last.endTime < '23:00' ? last.endTime : '06:00';
+      const nextEnd = nextStart < '23:00' ? '23:00' : slotTimes.find(t => t > nextStart) || '23:00';
+      return {
+        ...current,
+        formError: '',
+        rows: [...current.rows, { startTime: nextStart, endTime: nextEnd, hourlyPrice: last?.hourlyPrice ?? 120000 }],
+      };
+    });
+  }
+
+  function removePriceRow(index) {
+    setPriceEdit(current => current && current.rows.length > 1 ? {
+      ...current,
+      formError: '',
+      rows: current.rows.filter((_, idx) => idx !== index),
+    } : current);
   }
 
   async function changePrice(event) {
     event.preventDefault();
     if (!selectedCourt || !priceEdit) return;
-    await run(() => api(`/admin/courts/${selectedCourt.id}/price-rules/slot-price`, {
-      method: 'POST',
-      body: {
-        dayOfWeek: priceEdit.dayOfWeek,
-        startTime: `${priceEdit.startTime}:00`,
-        endTime: `${priceEdit.endTime}:00`,
-        hourlyPrice: Number(priceEdit.hourlyPrice),
-        effectiveFrom: priceEdit.effectiveFrom,
-        applyAllDays: priceEdit.applyAllDays,
-      },
-    }), () => setPriceEdit(null));
+    const sorted = [...priceEdit.rows].sort((a, b) => a.startTime.localeCompare(b.startTime));
+    for (let i = 1; i < sorted.length; i++) {
+      if (sorted[i].startTime < sorted[i - 1].endTime) {
+        setPriceEdit(current => current ? { ...current, formError: 'Các khung giờ bạn nhập đang bị trùng nhau. Vui lòng kiểm tra lại.' } : current);
+        return;
+      }
+    }
+    await run(async () => {
+      for (const row of sorted) {
+        await api(`/admin/courts/${selectedCourt.id}/price-rules/slot-price`, {
+          method: 'POST',
+          body: {
+            dayOfWeek: priceEdit.dayOfWeek,
+            startTime: `${row.startTime}:00`,
+            endTime: `${row.endTime}:00`,
+            hourlyPrice: Number(row.hourlyPrice),
+            effectiveFrom: priceEdit.effectiveFrom,
+            applyAllDays: priceEdit.applyAllDays,
+          },
+        });
+      }
+    }, () => setPriceEdit(null));
   }
 
   async function toggleCourtLock() {
@@ -300,8 +344,8 @@ export default function CourtManagementPanel({ courts, onChanged }) {
                 {dayRules.map(rule => {
                   const start = String(rule.startTime).slice(0, 5);
                   const end = String(rule.endTime).slice(0, 5);
-                  const active = priceEdit.startTime === start && priceEdit.endTime === end;
-                  return <button key={rule.id} type="button" className={`court-price-slot-chip${active ? ' active' : ''}`} onClick={() => setPriceEdit({ ...priceEdit, startTime: start, endTime: end, hourlyPrice: rule.hourlyPrice })}>
+                  const active = priceEdit.rows.some(row => row.startTime === start && row.endTime === end);
+                  return <button key={rule.id} type="button" className={`court-price-slot-chip${active ? ' active' : ''}`} onClick={() => updatePriceRow(0, { startTime: start, endTime: end, hourlyPrice: rule.hourlyPrice })}>
                     <span>{start}–{end}</span>
                     <b>{money(rule.hourlyPrice)}</b>
                   </button>;
@@ -310,32 +354,42 @@ export default function CourtManagementPanel({ courts, onChanged }) {
             </div>;
           })()}
           <form className="court-price-modal-form" onSubmit={changePrice}>
-            <div className="court-price-time-row">
-              <label>Từ giờ
-                <select value={priceEdit.startTime} onChange={event => {
-                  const nextStart = event.target.value;
-                  const nextEnd = priceEdit.endTime <= nextStart ? slotTimes.find(t => t > nextStart) : priceEdit.endTime;
-                  setPriceEdit({ ...priceEdit, startTime: nextStart, endTime: nextEnd });
-                }}>
-                  {slotTimes.slice(0, -1).map(time => <option key={time} value={time}>{time}</option>)}
-                </select>
-              </label>
-              <label>Đến giờ
-                <select value={priceEdit.endTime} onChange={event => setPriceEdit({ ...priceEdit, endTime: event.target.value })}>
-                  {slotTimes.filter(time => time > priceEdit.startTime).map(time => <option key={time} value={time}>{time}</option>)}
-                </select>
-              </label>
+            <div className="court-price-rows">
+              {priceEdit.rows.map((row, index) => <div key={index} className="court-price-row-card">
+                <div className="court-price-row-head">
+                  <span>Khung giờ {index + 1}</span>
+                  {priceEdit.rows.length > 1 && <button type="button" className="court-price-row-remove" onClick={() => removePriceRow(index)}>Xóa</button>}
+                </div>
+                <div className="court-price-time-row">
+                  <label>Từ giờ
+                    <select value={row.startTime} onChange={event => {
+                      const nextStart = event.target.value;
+                      const nextEnd = row.endTime <= nextStart ? slotTimes.find(t => t > nextStart) : row.endTime;
+                      updatePriceRow(index, { startTime: nextStart, endTime: nextEnd });
+                    }}>
+                      {slotTimes.slice(0, -1).map(time => <option key={time} value={time}>{time}</option>)}
+                    </select>
+                  </label>
+                  <label>Đến giờ
+                    <select value={row.endTime} onChange={event => updatePriceRow(index, { endTime: event.target.value })}>
+                      {slotTimes.filter(time => time > row.startTime).map(time => <option key={time} value={time}>{time}</option>)}
+                    </select>
+                  </label>
+                </div>
+                <label>Giá mới/giờ (VNĐ)
+                  <input autoFocus={index === 0} required type="number" min="1" value={row.hourlyPrice} onChange={event => updatePriceRow(index, { hourlyPrice: event.target.value })}/>
+                </label>
+              </div>)}
             </div>
-            <label>Giá mới/giờ (VNĐ)
-              <input autoFocus required type="number" min="1" value={priceEdit.hourlyPrice} onChange={event => setPriceEdit({ ...priceEdit, hourlyPrice: event.target.value })}/>
-            </label>
+            <button type="button" className="btn outline court-price-add-row" onClick={addPriceRow}>+ Thêm khung giờ</button>
             <label>Áp dụng từ ngày
               <input required type="date" min={localDate(new Date())} value={priceEdit.effectiveFrom} onChange={event => setPriceEdit({ ...priceEdit, effectiveFrom: event.target.value })}/>
             </label>
-            <label className="court-price-checkbox">
-              <input type="checkbox" checked={priceEdit.applyAllDays} onChange={event => setPriceEdit({ ...priceEdit, applyAllDays: event.target.checked })}/>
-              <span>Áp dụng khung giờ và mức giá này cho tất cả các ngày của sân</span>
-            </label>
+            <div className="court-price-checkbox">
+              <input id="court-price-apply-all" type="checkbox" checked={priceEdit.applyAllDays} onChange={event => setPriceEdit({ ...priceEdit, applyAllDays: event.target.checked })}/>
+              <label htmlFor="court-price-apply-all">Áp dụng các khung giờ và mức giá này cho tất cả các ngày của sân</label>
+            </div>
+            {priceEdit.formError && <p className="inline-message error" role="alert">{priceEdit.formError}</p>}
             <div className="court-price-modal-actions">
               <button type="button" className="btn outline" onClick={() => setPriceEdit(null)}>Hủy</button>
               <button className="btn primary">Lưu giá</button>
