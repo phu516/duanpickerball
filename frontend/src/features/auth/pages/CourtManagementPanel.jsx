@@ -13,6 +13,12 @@ const slotTimes = Array.from({ length: 35 }, (_, idx) => {
 });
 const emptyCourtDraft = { code: '', name: '', surface: 'Acrylic', indoor: false, description: '' };
 const tomorrow = () => localDate(Date.now() + 86_400_000);
+const currentVietnamTime = () => new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+}).format(new Date());
 
 export default function CourtManagementPanel({ courts, onChanged }) {
   const [selectedCourt, setSelectedCourt] = useState(null);
@@ -29,9 +35,17 @@ export default function CourtManagementPanel({ courts, onChanged }) {
   const [newCourtPrice, setNewCourtPrice] = useState(120000);
   const [priceEdit, setPriceEdit] = useState(null);
   const [showExpiredRules, setShowExpiredRules] = useState(false);
+  const [nowTime, setNowTime] = useState(currentVietnamTime);
   const [lockConfirmationOpen, setLockConfirmationOpen] = useState(false);
   const courtDialogRef = useRef(null);
   const lockConfirmationRef = useRef(null);
+
+  useEffect(() => {
+    if (!selectedCourt) return undefined;
+    setNowTime(currentVietnamTime());
+    const timer = window.setInterval(() => setNowTime(currentVietnamTime()), 30_000);
+    return () => window.clearInterval(timer);
+  }, [selectedCourt]);
 
   useEffect(() => {
     if (message !== 'Đã cập nhật.') return undefined;
@@ -158,9 +172,8 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     try {
       await action();
       if (afterSuccess) afterSuccess();
-      await reloadPanelData();
-      await onChanged();
       setMessage('Đã cập nhật.');
+      await Promise.all([reloadPanelData(), onChanged()]);
     } catch (error) {
       setMessage(error.message);
     }
@@ -177,17 +190,20 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     }, () => setCourtDraft(emptyCourtDraft));
   }
 
-  function startPriceEdit(rule) {
+  function startPriceEdit(dayRules, preferredRule) {
+    const list = Array.isArray(dayRules) ? dayRules : [dayRules];
+    const base = preferredRule ?? list[0];
     const today = localDate(new Date());
+    const minValidFrom = list.reduce((min, item) => (item.validFrom > min ? item.validFrom : min), today);
     setPriceEdit({
-      rule,
-      dayOfWeek: rule.dayOfWeek,
-      rows: [{
-        startTime: String(rule.startTime).slice(0, 5),
-        endTime: String(rule.endTime).slice(0, 5),
-        hourlyPrice: rule.hourlyPrice,
-      }],
-      effectiveFrom: rule.validFrom > today ? rule.validFrom : today,
+      rule: base,
+      dayOfWeek: base.dayOfWeek,
+      rows: list.map(item => ({
+        startTime: String(item.startTime).slice(0, 5),
+        endTime: String(item.endTime).slice(0, 5),
+        hourlyPrice: item.hourlyPrice,
+      })),
+      effectiveFrom: minValidFrom,
       applyAllDays: false,
       formError: '',
     });
@@ -300,23 +316,55 @@ export default function CourtManagementPanel({ courts, onChanged }) {
 
         {(() => {
           const today = localDate(new Date());
-          const expiredCount = priceRules.filter(rule => rule.validTo && rule.validTo < today).length;
-          const visibleRules = showExpiredRules
-            ? priceRules
-            : priceRules.filter(rule => !rule.validTo || rule.validTo >= today);
+          const activeOrUpcoming = priceRules.filter(rule => !rule.validTo || rule.validTo >= today);
+          const expiredRules = priceRules.filter(rule => rule.validTo && rule.validTo < today);
+          const dayGroups = [1, 2, 3, 4, 5, 6, 7]
+            .map(day => {
+              const dayRules = activeOrUpcoming
+                .filter(rule => rule.dayOfWeek === day)
+                .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
+              if (dayRules.length === 0) return null;
+              const currentRules = dayRules.filter(rule => rule.validFrom <= today);
+              const pool = currentRules.length > 0 ? currentRules : dayRules;
+              const currentSlot = pool.find(rule => {
+                const start = String(rule.startTime).slice(0, 5);
+                const end = String(rule.endTime).slice(0, 5);
+                return start <= nowTime && nowTime < end;
+              }) ?? pool[0];
+              return { day, dayRules, currentSlot };
+            })
+            .filter(Boolean);
+
           return <div className="court-detail-section">
             <div className="section-heading">
-              <div><h3>Giá theo ngày và khung giờ</h3><p>Đổi giá từ ngày hiệu lực; giá của các phiếu đã tạo được giữ nguyên.</p></div>
-              {expiredCount > 0 && <button type="button" className="court-action-button" onClick={() => setShowExpiredRules(value => !value)}>
-                {showExpiredRules ? 'Ẩn lịch sử giá cũ' : `Hiện lịch sử giá cũ (${expiredCount})`}
+              <div><h3>Giá theo ngày và khung giờ</h3><p>Hiển thị giá đang áp dụng theo giờ hiện tại; bấm Chi tiết để xem và chỉnh từng khung giờ.</p></div>
+              {expiredRules.length > 0 && <button type="button" className="court-action-button" onClick={() => setShowExpiredRules(value => !value)}>
+                {showExpiredRules ? 'Ẩn lịch sử giá cũ' : `Hiện lịch sử giá cũ (${expiredRules.length})`}
               </button>}
             </div>
-            {visibleRules.length === 0 ? <div className="empty-card">Sân này chưa có quy tắc giá đang áp dụng.</div> : <div className="table-scroll"><table className="court-detail-table"><thead><tr><th>Ngày</th><th>Khung giờ</th><th>Giá/giờ</th><th>Hiệu lực</th><th></th></tr></thead><tbody>{visibleRules.map(rule => {
-              const expired = Boolean(rule.validTo && rule.validTo < today);
-              const upcoming = rule.validFrom > today;
-              const statusText = expired ? 'Đã hết hạn' : upcoming ? 'Sắp áp dụng' : 'Đang áp dụng';
-              return <tr key={rule.id}><td>{weekdayNames[rule.dayOfWeek]}</td><td>{String(rule.startTime).slice(0, 5)}–{String(rule.endTime).slice(0, 5)}</td><td>{money(rule.hourlyPrice)}</td><td>{rule.validFrom}{rule.validTo ? ` đến ${rule.validTo}` : ' trở đi'} <small>({statusText})</small></td><td><button type="button" className="court-action-button" onClick={() => startPriceEdit(rule)}>Chi tiết</button></td></tr>;
+            {dayGroups.length === 0 ? <div className="empty-card">Sân này chưa có quy tắc giá đang áp dụng.</div> : <div className="table-scroll"><table className="court-detail-table"><thead><tr><th>Ngày</th><th>Khung giờ</th><th>Giá/giờ</th><th>Hiệu lực</th><th></th></tr></thead><tbody>{dayGroups.map(({ day, dayRules, currentSlot }) => {
+              const upcoming = currentSlot.validFrom > today;
+              const statusText = upcoming ? 'Sắp áp dụng' : 'Đang áp dụng';
+              return <tr key={day}>
+                <td>{weekdayNames[day]}</td>
+                <td>{String(currentSlot.startTime).slice(0, 5)}–{String(currentSlot.endTime).slice(0, 5)}{dayRules.length > 1 && <small> ({dayRules.length} khung giờ)</small>}</td>
+                <td>{money(currentSlot.hourlyPrice)}</td>
+                <td>{currentSlot.validFrom}{currentSlot.validTo ? ` đến ${currentSlot.validTo}` : ' trở đi'} <small>({statusText})</small></td>
+                <td><button type="button" className="court-action-button" onClick={() => startPriceEdit(dayRules, currentSlot)}>Chi tiết</button></td>
+              </tr>;
             })}</tbody></table></div>}
+            {showExpiredRules && expiredRules.length > 0 && <div className="table-scroll" style={{ marginTop: '12px' }}>
+              <table className="court-detail-table"><thead><tr><th>Lịch sử (đã hết hạn)</th><th>Khung giờ</th><th>Giá/giờ</th><th>Hiệu lực</th><th></th></tr></thead><tbody>{expiredRules.map(rule => {
+                const dayActive = activeOrUpcoming.filter(item => item.dayOfWeek === rule.dayOfWeek);
+                return <tr key={rule.id}>
+                  <td>{weekdayNames[rule.dayOfWeek]}</td>
+                  <td>{String(rule.startTime).slice(0, 5)}–{String(rule.endTime).slice(0, 5)}</td>
+                  <td>{money(rule.hourlyPrice)}</td>
+                  <td>{rule.validFrom} đến {rule.validTo} <small>(Đã hết hạn)</small></td>
+                  <td><button type="button" className="court-action-button" onClick={() => startPriceEdit(dayActive.length > 0 ? dayActive : [rule], dayActive[0] ?? rule)}>Chi tiết</button></td>
+                </tr>;
+              })}</tbody></table>
+            </div>}
           </div>;
         })()}
 
