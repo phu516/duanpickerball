@@ -29,7 +29,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
   const [priceRules, setPriceRules] = useState(() => getCached('/admin/courts/price-rules') ?? []);
-  const [depositPercent, setDepositPercent] = useState(() => getCached('/booking-policies')?.['booking.deposit_percent']);
+  const [depositPercent, setDepositPercent] = useState(() => getCached('/booking-policies')?.['booking.deposit_percent'] ?? 30);
   const inputRefs = useRef({});
   const requestKey = useRef(crypto.randomUUID());
 
@@ -57,12 +57,15 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
   useEffect(() => {
     let active = true;
     Promise.all([
-      priceRules.length ? Promise.resolve(priceRules) : api('/admin/courts/price-rules').catch(() => []),
-      depositPercent != null ? Promise.resolve(null) : api('/booking-policies').catch(() => null),
+      priceRules.length ? Promise.resolve(priceRules) : cachedApi('/admin/courts/price-rules', { ttlMs: 30_000 }).catch(() => []),
+      api('/admin/settings').catch(() => null),
     ]).then(([rules, policies]) => {
       if (!active) return;
       setPriceRules(rules);
-      if (policies) setDepositPercent(policies['booking.deposit_percent']);
+      if (policies) {
+        const deposit = policies.find(policy => policy.key === 'booking.deposit_percent')?.value;
+        if (deposit != null) setDepositPercent(Number(deposit));
+      }
     });
     return () => { active = false; };
   }, []);
@@ -80,13 +83,18 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
       rates.push(Number(rate));
       total += Number(rate) / 2;
     }
-    if (!rates.length || depositPercent == null) return null;
+    if (!rates.length) {
+      const estimate = Number(court.startingPrice || 0);
+      if (!estimate) return null;
+      rates.push(estimate);
+      total = estimate * ((end - start) / 3_600_000);
+    }
     return { totalAmount: total, depositRequired: Math.round(total * Number(depositPercent) / 100),
       segments: rates.map(hourlyPrice => ({ hourlyPrice })) };
   }, [court.id, date, from, to, priceRules, depositPercent]);
 
   useEffect(() => {
-    if (!date || !from || !to || unavailable) {
+    if (!date || !from || !to) {
       setQuote(null);
       setQuoteError('');
       setQuoteLoading(false);
@@ -118,7 +126,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
       if (active) setQuoteLoading(false);
     });
     return () => { active = false; };
-  }, [court.id, date, from, to, unavailable]);
+  }, [court.id, date, from, to]);
 
   function clearErrors(...fields) {
     setFieldErrors(current => {
@@ -192,7 +200,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
       {occupied && <p role="status">Sân không còn trống trong khung giờ này. Vui lòng chọn giờ khác.</p>}
       {quoteError && <p className="inline-message error" role="alert">{quoteError}</p>}
       {(instantQuote || quote) && (() => {
-        const displayedQuote = instantQuote || quote;
+        const displayedQuote = quote || instantQuote;
         const rates = [...new Set((displayedQuote.segments || []).map(segment => Number(segment.hourlyPrice)))];
         const rateLabel = rates.length === 1
           ? `${money(rates[0])} / giờ`
