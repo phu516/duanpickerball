@@ -9,6 +9,10 @@ const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
 
 export default function PlayerAuthPage({ mode }) {
   const { user, login } = usePlayerAuth();
+  const requestedNext = params().get('next') || '/';
+  const next = /^\/(?!\/)/.test(requestedNext) && !/[#\\\r\n]/.test(requestedNext)
+    && !['/login', '/register', '/verify-email', '/forgot-password', '/reset-password', '/admin', '/staff'].includes(requestedNext.split('?')[0]) ? requestedNext : '/';
+  const authPath = path => `${path}?next=${encodeURIComponent(next)}`;
   const [form, setForm] = useState({ username: '', fullName: '', phone: '', email: mode === 'verify' ? (sessionStorage.getItem('pendingVerificationEmail') || '') : '', otp: '', password: '', confirm: '' });
   const [recoveryStep, setRecoveryStep] = useState('email');
   const [resetToken, setResetToken] = useState('');
@@ -47,7 +51,7 @@ export default function PlayerAuthPage({ mode }) {
     try {
       if (mode === 'login') {
         await login(form.username.trim(), form.password);
-        navigate(params().get('next') === '/elo' ? '/elo' : '/');
+        navigate(next);
       } else if (mode === 'register') {
         await api('/auth/register', { method: 'POST', body: {
           username: form.username.trim(), fullName: form.fullName.trim(), phone: form.phone.trim(),
@@ -55,7 +59,7 @@ export default function PlayerAuthPage({ mode }) {
         } });
         sessionStorage.setItem('pendingVerificationEmail', form.email.trim());
         sessionStorage.setItem('verificationSentAt', String(Date.now()));
-        navigate('/verify-email');
+        navigate(authPath('/verify-email'));
       } else if (mode === 'verify') {
         const result = await api('/auth/verify-email', { method: 'POST', body: { email: form.email.trim(), otp: form.otp } });
         sessionStorage.removeItem('pendingVerificationEmail');
@@ -101,7 +105,7 @@ export default function PlayerAuthPage({ mode }) {
 
   const title = mode === 'forgot' ? ({ email: 'Quên mật khẩu', otp: 'Nhập mã xác minh', password: 'Đặt lại mật khẩu', done: 'Đổi mật khẩu thành công' })[recoveryStep] : ({ login: 'Đăng nhập người chơi', register: 'Tạo tài khoản người chơi', verify: verificationDone ? 'Xác minh thành công' : 'Xác minh tài khoản' })[mode];
   const intro = {
-    login: 'Đăng nhập để tìm đối thủ phù hợp và tiếp tục hành trình trên sân.',
+    login: 'Vui lòng đăng nhập để vào website, đặt sân và tìm đối thủ phù hợp.',
     register: 'Tạo tài khoản của bạn để tham gia cộng đồng người chơi PickleZone.',
     forgot: ({ email: 'Nhập email đã đăng ký để nhận mã xác minh.', otp: `Nhập mã gồm 8 chữ số đã gửi đến ${form.email}. Mã có hiệu lực 10 phút.`, password: 'Chọn mật khẩu mới để tiếp tục sử dụng tài khoản của bạn.', done: 'Bạn có thể đăng nhập bằng mật khẩu mới.' })[recoveryStep],
     verify: verificationDone ? 'Tài khoản của bạn đã sẵn sàng để đăng nhập.' : 'Nhập mã 6 chữ số đã gửi đến email của bạn. Mã có hiệu lực 10 phút.',
@@ -139,14 +143,13 @@ export default function PlayerAuthPage({ mode }) {
           {mode === 'forgot' && recoveryStep === 'otp' && <label className="player-auth-field">Mã OTP<span className="player-auth-input"><LockKeyhole size={19} aria-hidden="true"/><input autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{8}" maxLength="8" required value={form.otp} onChange={event => change('otp', event.target.value.replace(/\D/g, '').slice(0, 8))} placeholder="8 chữ số"/></span></label>}
           {(mode === 'login' || mode === 'register' || (mode === 'forgot' && recoveryStep === 'password')) && passwordField('password', mode === 'forgot' ? 'Mật khẩu mới' : 'Mật khẩu', mode === 'login' ? 'current-password' : 'new-password')}
           {(mode === 'register' || (mode === 'forgot' && recoveryStep === 'password')) && passwordField('confirm', 'Xác nhận mật khẩu', 'new-password')}
-          {mode === 'login' && <a className="player-auth-forgot" href="#/forgot-password">Quên mật khẩu?</a>}
+          {mode === 'login' && <a className="player-auth-forgot" href={`#${authPath('/forgot-password')}`}>Quên mật khẩu?</a>}
           <button className="player-auth-submit" disabled={busy}>{busy ? 'Đang xử lý…' : mode === 'forgot' ? ({ email: 'Gửi mã xác minh', otp: 'Xác minh mã', password: 'Đổi mật khẩu' })[recoveryStep] : ({ login: 'Đăng nhập', register: 'Tạo tài khoản', verify: 'Xác minh tài khoản' })[mode]}<ArrowRight size={19}/></button>
         </form>}
         {mode === 'forgot' && recoveryStep === 'otp' && <div className="player-auth-recovery-actions"><button type="button" className="btn outline" disabled={busy || resendSeconds > 0} onClick={resendOtp}>{resendSeconds > 0 ? `Gửi lại mã sau ${resendSeconds}s` : 'Gửi lại mã'}</button><button type="button" className="btn outline" onClick={() => { setRecoveryStep('email'); setMessage(''); setError(''); setResendSeconds(0); }}>Đổi email</button></div>}
         {mode === 'forgot' && recoveryStep === 'password' && error && <div className="player-auth-recovery-actions"><button type="button" className="btn outline" onClick={() => { setRecoveryStep('email'); setResetToken(''); setForm(current => ({ ...current, password: '', confirm: '' })); setError(''); }}>Yêu cầu mã mới</button></div>}
         {mode === 'verify' && !verificationDone && <div className="player-auth-recovery-actions"><button type="button" className="btn outline" disabled={busy || resendSeconds > 0 || !form.email.trim()} onClick={resend}>{resendSeconds > 0 ? `Gửi lại mã sau ${resendSeconds}s` : 'Gửi mã / gửi lại mã'}</button></div>}
-        <div className="player-auth-links">{mode === 'login' ? <span>Chưa có tài khoản? <a href="#/register">Đăng ký ngay <ArrowRight size={16}/></a></span> : <a href="#/login"><ArrowLeft size={16}/> Quay lại đăng nhập</a>}</div>
-        {mode === 'login' && <p className="player-auth-guest">Chỉ muốn đặt sân? <a href="#/courts">Tiếp tục mà không cần đăng nhập</a></p>}
+        <div className="player-auth-links">{mode === 'login' ? <span>Chưa có tài khoản? <a href={`#${authPath('/register')}`}>Đăng ký ngay <ArrowRight size={16}/></a></span> : <a href={`#${authPath('/login')}`}><ArrowLeft size={16}/> Quay lại đăng nhập</a>}</div>
       </div>
     </div>
   </section>;

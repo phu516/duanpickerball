@@ -7,6 +7,9 @@ import com.pickleball.auth.repository.UserAccountRepository;
 import com.pickleball.auth.service.PlayerAccountService;
 import com.pickleball.common.exception.GlobalExceptionHandler;
 import com.pickleball.config.SecurityConfig;
+import com.pickleball.booking.controller.GuestBookingController;
+import com.pickleball.booking.dto.BookingRequest;
+import com.pickleball.booking.service.BookingService;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.URI;
@@ -51,22 +54,28 @@ class PlayerAuthHttpIntegrationTest {
     @EntityScan(basePackageClasses = UserAccount.class)
     @EnableJpaRepositories(basePackageClasses = UserAccountRepository.class)
     @Import({SecurityConfig.class, AuthController.class, PlayerAuthController.class,
-            PlayerAccountService.class, GlobalExceptionHandler.class})
+            PlayerAccountService.class, GlobalExceptionHandler.class, GuestBookingController.class})
     static class TestApplication {
         @Bean JavaMailSender mailSender() { return mock(JavaMailSender.class); }
+        @Bean BookingService bookingService() { return mock(BookingService.class); }
     }
 
     @LocalServerPort int port;
     @Autowired JavaMailSender mail;
     @Autowired ObjectMapper mapper;
+    @Autowired BookingService bookings;
+    @Autowired UserAccountRepository users;
+    @Autowired org.springframework.security.crypto.password.PasswordEncoder passwords;
 
     @Test
-    void guestBookingStaysPublicWhileMatchSearchRequiresVerifiedPlayerLogin() throws Exception {
+    void bookingAndMatchSearchRequireVerifiedPlayerLogin() throws Exception {
         try (var browser = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
             assertEquals(401, send(browser, request("/elo/queue/missing").GET().build()).statusCode());
-            assertEquals(404, send(browser, request("/guest/bookings/missing").GET().build()).statusCode());
-
             var csrf = mapper.readTree(send(browser, request("/auth/csrf").GET().build()).body());
+            var anonymousBooking = send(browser, bookingRequest(csrf));
+            assertEquals(401, anonymousBooking.statusCode(), anonymousBooking.body());
+            assertEquals("LOGIN_REQUIRED", mapper.readTree(anonymousBooking.body()).get("code").asString());
+            verifyNoInteractions(bookings);
             var registered = send(browser, request("/auth/register")
                     .header(csrf.get("headerName").asString(), csrf.get("token").asString())
                     .header("Content-Type", "application/json")
@@ -100,6 +109,38 @@ class PlayerAuthHttpIntegrationTest {
             assertEquals(404, send(browser, request("/elo/queue/missing").GET().build()).statusCode());
 
             csrf = mapper.readTree(send(browser, request("/auth/csrf").GET().build()).body());
+            var playerBooking = send(browser, bookingRequest(csrf));
+            assertEquals(201, playerBooking.statusCode(), playerBooking.body());
+            verify(bookings).create(any(BookingRequest.class), eq("player-http-booking"));
+
+            csrf = mapper.readTree(send(browser, request("/auth/csrf").GET().build()).body());
+            var logout = send(browser, request("/auth/logout")
+                    .header(csrf.get("headerName").asString(), csrf.get("token").asString())
+                    .POST(HttpRequest.BodyPublishers.noBody()).build());
+            assertEquals(204, logout.statusCode(), logout.body());
+            csrf = mapper.readTree(send(browser, request("/auth/csrf").GET().build()).body());
+            assertEquals(401, send(browser, bookingRequest(csrf)).statusCode());
+
+            for (String role : java.util.List.of("STAFF", "ADMIN")) {
+                String username = "booking_" + role.toLowerCase(java.util.Locale.ROOT);
+                users.save(new UserAccount(username, passwords.encode("Password123"), role));
+                csrf = mapper.readTree(send(browser, request("/auth/csrf").GET().build()).body());
+                var roleLogin = send(browser, request("/auth/login")
+                        .header(csrf.get("headerName").asString(), csrf.get("token").asString())
+                        .header("Content-Type", "application/x-www-form-urlencoded")
+                        .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=Password123")).build());
+                assertEquals(200, roleLogin.statusCode(), roleLogin.body());
+                csrf = mapper.readTree(send(browser, request("/auth/csrf").GET().build()).body());
+                var forbidden = send(browser, bookingRequest(csrf));
+                assertEquals(403, forbidden.statusCode(), forbidden.body());
+                assertEquals("ACCESS_DENIED", mapper.readTree(forbidden.body()).get("code").asString());
+                assertEquals(204, send(browser, request("/auth/logout")
+                        .header(csrf.get("headerName").asString(), csrf.get("token").asString())
+                        .POST(HttpRequest.BodyPublishers.noBody()).build()).statusCode());
+            }
+            verifyNoMoreInteractions(bookings);
+
+            csrf = mapper.readTree(send(browser, request("/auth/csrf").GET().build()).body());
             var forgot = send(browser, request("/auth/forgot-password")
                     .header(csrf.get("headerName").asString(), csrf.get("token").asString())
                     .header("Content-Type", "application/json")
@@ -125,7 +166,19 @@ class PlayerAuthHttpIntegrationTest {
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString("{\"resetToken\":\"" + resetToken + "\",\"password\":\"ChangedPassword123\"}")).build());
             assertEquals(200, reset.statusCode(), reset.body());
+
         }
+    }
+
+    private HttpRequest bookingRequest(tools.jackson.databind.JsonNode csrf) {
+        return request("/guest/bookings")
+                .header(csrf.get("headerName").asString(), csrf.get("token").asString())
+                .header("Content-Type", "application/json")
+                .header("Idempotency-Key", "player-http-booking")
+                .POST(HttpRequest.BodyPublishers.ofString("""
+                        {"courtId":1,"name":"Nguyễn Văn A","phone":"0900000001",
+                         "startAt":"2030-01-01T17:00:00+07:00","endAt":"2030-01-01T19:00:00+07:00"}
+                        """)).build();
     }
 
     private HttpRequest.Builder request(String path) {

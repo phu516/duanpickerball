@@ -4,15 +4,17 @@ import { bookingTimes } from '../bookingTimes';
 import { bookingTokenKey, localDate, money } from '../../../shared/utils/format';
 import { navigate } from '../../../app/router';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
+import { usePlayerAuth } from '../../auth/PlayerAuthContext';
 import './BookingFormPage.css';
 
 const offsetDate = (date, time) => `${date}T${time}:00+07:00`;
 
 export default function BookingFormPage({ court, initialDate, initialFrom = '17:00', initialTo = '19:00', calendar }) {
+  const { user } = usePlayerAuth();
   const [date, setDate] = useState(() => initialDate ?? localDate(Date.now() + 86_400_000));
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState(initialTo);
-  const [form, setForm] = useState({ name: '', phone: '', email: '', note: '' });
+  const [form, setForm] = useState({ name: user?.fullName || '', phone: user?.phone || '', email: '', note: '' });
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -128,7 +130,10 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
         name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim() || null, note: form.note.trim() || null }, requestKey.current);
       sessionStorage.setItem(bookingTokenKey(booking.bookingCode), booking.guestAccessToken);
       navigate(`/booking-payments/${booking.bookingCode}`);
-    } catch (e) { setError(e.message); }
+    } catch (e) {
+      if (e.status === 401) navigate('/login?next=%2Fcourts');
+      else setError(e.message);
+    }
     finally { setBusy(false); }
   }
   return <section className="booking-panel"><div className="panel-heading"><span className="eyebrow">ĐẶT {court.name.toUpperCase()}</span><h2 id="booking-dialog-title">Chọn lịch và điền thông tin</h2><p>Giữ sân 30 phút để thanh toán cọc. Thời lượng tối thiểu 2 giờ.</p></div>

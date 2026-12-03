@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import MainLayout from '../layouts/MainLayout';
 import { apiUrl, cachedApi, getCached, prefetchApi } from '../shared/api/apiClient';
 import { localDate } from '../shared/utils/format';
-import { useRoute } from './router';
+import { navigate, useRoute } from './router';
+import { usePlayerAuth } from '../features/auth/PlayerAuthContext';
 import ProductsPage from '../features/products/pages/ProductsPage';
 import ProductDetailPage from '../features/products/pages/ProductDetailPage';
 import CourtsPage from '../features/courts/pages/CourtsPage';
@@ -65,7 +66,7 @@ function HomePage() {
         <div className="hero-event-info"><span className="hero-event-label">GIẢI ĐẤU TẠI PICKLEZONE</span><h2>{banner.title}</h2><time dateTime={`${banner.eventStartAt}+07:00`}>{eventTime}</time>{registrationOpen && <button type="button" className="hero-event-register" onClick={() => setRegistrationDialogOpen(true)}>Đăng ký tham gia</button>}<p>{banner.summary}</p>{banner.linkUrl && <a href={banner.linkUrl} target="_blank" rel="noopener noreferrer">Xem chi tiết →</a>}</div>
       </article> : <div className="hero-court"><div className="court-marking"><i/><i/><i/></div><div className="hero-ball">🏓</div><div className="hero-note"><b>PickleZone Court</b><small>06:00–23:00 · Mỗi ngày</small></div></div>}
     </div></section>
-    <div className="container perks"><div><b>01 / Đặt sân nhanh</b><p>Kiểm tra lịch trống và giá trực tiếp, không cần tài khoản.</p></div><div><b>02 / Cửa hàng chung</b><p>Vợt, quần áo, phụ kiện và nước uống trong cùng giỏ hàng.</p></div><div><b>03 / Giao đến sân</b><p>Nhân viên mang sản phẩm đến sân khi bạn đang chơi.</p></div></div>
+    <div className="container perks"><div><b>01 / Đặt sân nhanh</b><p>Đăng nhập để kiểm tra lịch trống, xem giá và đặt sân.</p></div><div><b>02 / Cửa hàng chung</b><p>Vợt, quần áo, phụ kiện và nước uống trong cùng giỏ hàng.</p></div><div><b>03 / Giao đến sân</b><p>Nhân viên mang sản phẩm đến sân khi bạn đang chơi.</p></div></div>
     <ProductsPage featured/>
     <section className="container callout"><div><span className="eyebrow">ĐÃ CÓ LỊCH CHƠI?</span><h2>Chọn thêm sân cho đồng đội.</h2><p>Một khách có thể tạo nhiều phiếu. Mỗi phiếu đặt một sân và khung giờ riêng.</p></div><a className="btn light" href="#/courts">Xem lịch sân →</a></section>
     {registrationDialogOpen && <RegistrationDialog onClose={() => setRegistrationDialogOpen(false)}/>}
@@ -109,6 +110,16 @@ function RegistrationDialog({ onClose }) {
 export default function App() {
   const routeWithQuery = useRoute();
   const route = routeWithQuery.split('?')[0];
+  const { user } = usePlayerAuth();
+  const publicRoute = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/admin', '/staff'].includes(route);
+  useEffect(() => {
+    if (!publicRoute && user === null) {
+      navigate(`/login?next=${encodeURIComponent(routeWithQuery)}`);
+    }
+  }, [publicRoute, user, routeWithQuery]);
+  if (!publicRoute && !user) {
+    return <MainLayout><section className="container section" role="status">{user === undefined ? 'Đang kiểm tra đăng nhập…' : 'Vui lòng đăng nhập để sử dụng website và đặt sân.'}</section></MainLayout>;
+  }
   let page;
   if (route === '/') page = <HomePage/>;
   else if (route === '/products') page = <ProductsPage/>;

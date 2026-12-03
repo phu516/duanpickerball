@@ -1,5 +1,9 @@
 # Luồng đặt sân
 
+Người chơi phải đăng nhập để vào website và đặt sân. Khi chưa đăng nhập, giao diện chuyển đến trang đăng nhập và giữ trang đích để quay lại sau khi đăng nhập (kể cả qua đăng ký, xác minh email hoặc quên mật khẩu). Trang đăng nhập/đăng ký/khôi phục tài khoản và trang quản trị/nhân viên vẫn có thể truy cập để đăng nhập theo vai trò tương ứng.
+
+POST `/api/v1/guest/bookings` yêu cầu phiên đăng nhập có vai trò `PLAYER`: chưa đăng nhập trả 401, tài khoản khác vai trò trả 403. Các endpoint đọc phiếu/thanh toán vẫn sử dụng token riêng của phiếu như trước để giữ hoạt động của các phiếu đã tạo và luồng thanh toán.
+
 1. GET `/api/v1/courts` và `/api/v1/court-availability?date=YYYY-MM-DD`.
 2. POST `/api/v1/booking-quotes` với `courtId`, `startAt`, `endAt` dạng ISO có offset. Backend từ chối giờ quá khứ, dưới 2 tiếng, lệch mốc 30 phút, giá chưa cấu hình và lịch trùng.
 3. POST `/api/v1/guest/bookings` với lựa chọn và `name`, `phone`. Backend khóa hàng `courts` trong transaction, kiểm tra lại lịch và tạo HOLD. Response có `bookingCode`, `guestAccessToken`, `holdExpiresAt`, `depositRequired`.

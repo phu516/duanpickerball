@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -83,6 +84,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_admin")
                         .requestMatchers("/api/v1/staff/**").hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers("/api/v1/auth/me", "/api/v1/elo/**").hasRole("PLAYER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/guest/bookings").hasRole("PLAYER")
                         .requestMatchers("/api/v1/**").permitAll()
                         .anyRequest().denyAll())
                 .formLogin(form -> form.loginProcessingUrl("/api/v1/auth/login")
