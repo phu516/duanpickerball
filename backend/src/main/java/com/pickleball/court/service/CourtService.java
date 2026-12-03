@@ -160,7 +160,7 @@ public class CourtService {
                     .stream().filter(booking -> booking.blocks(now))
                     .forEach(booking -> result.add(new AvailabilitySlot(booking.getCourt().getId(),
                             booking.getStartAt().atOffset(ZoneOffset.UTC),
-                            booking.getEndAt().atOffset(ZoneOffset.UTC), "BOOKED")));
+                            booking.getEndAt().atOffset(ZoneOffset.UTC), "HOLD".equals(booking.getStatus()) ? "HOLD" : "BOOKED")));
         blocks.findByCourtIdInAndActiveTrueAndStartAtLessThanAndEndAtGreaterThan(ids, to, from)
                     .forEach(block -> result.add(new AvailabilitySlot(block.getCourt().getId(),
                             block.getStartAt().atOffset(ZoneOffset.UTC),

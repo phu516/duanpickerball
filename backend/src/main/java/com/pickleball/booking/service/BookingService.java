@@ -85,6 +85,21 @@ public class BookingService {
                 booking.getEndAt().plusDays(30)));
     }
 
+    @Transactional
+    public BookingResponse releaseUnpaidHold(String code, String token) {
+        Booking candidate = byCode(code);
+        guestAccess.require(token, "BOOKING", candidate.getId());
+        Booking booking = lockById(candidate.getId());
+        if ("HOLD".equals(booking.getStatus())) {
+            if (paymentLinks.hasReceivedBookingPayment(booking.getId())) {
+                throw conflict("PAYMENT_RECEIVED", "Giao dịch đã nhận tiền hoặc đang đối soát. Vui lòng liên hệ quản lý.");
+            }
+            booking.expire();
+            paymentLinks.cancelForBooking(booking.getId());
+        }
+        return BookingResponse.from(booking, null);
+    }
+
     @Transactional(readOnly = true)
     public BookingResponse getGuest(String code, String token) {
         Booking booking = byCode(code);

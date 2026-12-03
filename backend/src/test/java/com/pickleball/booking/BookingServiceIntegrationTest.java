@@ -25,18 +25,29 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
+@SpringBootTest(properties = {"spring.config.import=", "spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop"})
 @ActiveProfiles("test")
 class BookingServiceIntegrationTest {
     @Autowired BookingService bookings;
     @Autowired BookingRepository bookingRecords;
     @Autowired CourtRepository courts;
     @Autowired CourtPriceRuleRepository prices;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.pickleball.setting.service.BookingPolicyService policies;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.pickleball.tournament.service.TournamentService tournaments;
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.pickleball.audit.service.AuditService audit;
     private Court court;
     private OffsetDateTime start;
 
     @BeforeEach
     void setUp() {
+        org.mockito.Mockito.when(policies.get("booking.minimum_minutes")).thenReturn(120);
+        org.mockito.Mockito.when(policies.get("booking.slot_minutes")).thenReturn(30);
+        org.mockito.Mockito.when(policies.get("booking.deposit_percent")).thenReturn(30);
+        org.mockito.Mockito.when(policies.get("booking.hold_minutes")).thenReturn(30);
+        org.mockito.Mockito.when(policies.get("booking.arrival_grace_minutes")).thenReturn(30);
         court = courts.save(new Court("T" + UUID.randomUUID().toString().substring(0, 8),
                 "Sân kiểm thử", "Acrylic", true, ""));
         for (int day = 1; day <= 7; day++) prices.save(new CourtPriceRule(court, day,
@@ -101,6 +112,23 @@ class BookingServiceIntegrationTest {
 
         Booking earlyArrival = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(29));
         assertEquals("CHECKED_IN", bookings.checkIn(earlyArrival.getId()).status());
+    }
+
+    @Test
+    void releasingUnpaidHoldFreesCourtAndRequiresBookingToken() {
+        BookingResponse hold = bookings.create(request(court.getId(), start, start.plusHours(2)));
+        assertThrows(BusinessException.class, () -> bookings.releaseUnpaidHold(hold.bookingCode(), "invalid-token"));
+        assertEquals("HOLD", bookings.getGuest(hold.bookingCode(), hold.guestAccessToken()).status());
+        assertEquals("EXPIRED", bookings.releaseUnpaidHold(hold.bookingCode(), hold.guestAccessToken()).status());
+        assertEquals("EXPIRED", bookings.releaseUnpaidHold(hold.bookingCode(), hold.guestAccessToken()).status());
+        assertEquals("HOLD", bookings.create(request(court.getId(), start, start.plusHours(2))).status());
+    }
+
+    @Test
+    void releasingHoldDoesNotCancelConfirmedBooking() {
+        BookingResponse hold = bookings.create(request(court.getId(), start, start.plusHours(2)));
+        bookings.confirmPaidDeposit(hold.id());
+        assertEquals("CONFIRMED", bookings.releaseUnpaidHold(hold.bookingCode(), hold.guestAccessToken()).status());
     }
 
     private Booking confirmedBookingAt(LocalDateTime startAt) {

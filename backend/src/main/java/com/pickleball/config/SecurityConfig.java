@@ -83,8 +83,8 @@ public class SecurityConfig {
                         // created from a lowercase legacy role before normalizeRole was applied.
                         .requestMatchers("/api/v1/admin/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_admin")
                         .requestMatchers("/api/v1/staff/**").hasAnyRole("STAFF", "ADMIN")
-                        .requestMatchers("/api/v1/auth/me", "/api/v1/elo/**").hasRole("PLAYER")
-                        .requestMatchers(HttpMethod.POST, "/api/v1/guest/bookings").hasRole("PLAYER")
+                        .requestMatchers("/api/v1/auth/me", "/api/v1/elo/**").hasAnyAuthority("ROLE_PLAYER", "ROLE_player")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/guest/bookings").hasAnyAuthority("ROLE_PLAYER", "ROLE_player")
                         .requestMatchers("/api/v1/**").permitAll()
                         .anyRequest().denyAll())
                 .formLogin(form -> form.loginProcessingUrl("/api/v1/auth/login")

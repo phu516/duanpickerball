@@ -10,7 +10,7 @@ import './BookingFormPage.css';
 const offsetDate = (date, time) => `${date}T${time}:00+07:00`;
 
 export default function BookingFormPage({ court, initialDate, initialFrom = '17:00', initialTo = '19:00', calendar }) {
-  const { user } = usePlayerAuth();
+  const { user, invalidateSession } = usePlayerAuth();
   const [date, setDate] = useState(() => initialDate ?? localDate(Date.now() + 86_400_000));
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState(initialTo);
@@ -144,7 +144,10 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
       sessionStorage.setItem(bookingTokenKey(booking.bookingCode), booking.guestAccessToken);
       navigate(`/booking-payments/${booking.bookingCode}`);
     } catch (e) {
-      if (e.status === 401) navigate('/login?next=%2Fcourts');
+      if (e.status === 401 || (e.status === 403 && e.code === 'ACCESS_DENIED')) {
+        invalidateSession?.();
+        navigate('/login?next=%2Fcourts&reason=player-session');
+      }
       else setError(e.message);
     }
     finally { setBusy(false); }

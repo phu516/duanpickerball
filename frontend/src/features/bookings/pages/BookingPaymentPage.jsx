@@ -33,6 +33,16 @@ export default function BookingPaymentPage({ code }) {
         const currentBooking = await guestBookingApi.detail(code, token);
         if (!active) return;
         setBooking(currentBooking);
+        const returned = new URLSearchParams(location.search);
+        if (currentBooking.status === 'HOLD' && (returned.get('cancel') === 'true' || returned.get('status') === 'CANCELLED')) {
+          await guestBookingApi.release(code, token);
+          returned.delete('cancel');
+          returned.delete('status');
+          const search = returned.toString();
+          history.replaceState(null, '', `${location.pathname}${search ? `?${search}` : ''}${location.hash}`);
+          if (active) navigate('/courts');
+          return;
+        }
         if (currentBooking.status !== 'HOLD') {
           if (currentBooking.status === 'CONFIRMED' || currentBooking.status === 'CHECKED_IN') {
             navigate(`/bookings/${code}`);
@@ -106,6 +116,18 @@ export default function BookingPaymentPage({ code }) {
     finally { setBusy(false); }
   }
 
+  async function cancelUnpaid() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const updated = await guestBookingApi.release(code, token);
+      setBooking(updated);
+      setModalOpen(false);
+      navigate(['CONFIRMED', 'CHECKED_IN'].includes(updated.status) ? `/bookings/${code}` : '/courts');
+    } catch (error) { setMessage(error.message); }
+    finally { setBusy(false); }
+  }
+
   async function completeSandbox() {
     try {
       const updated = await paymentApi.sandboxComplete(payment.paymentId, token);
@@ -130,6 +152,7 @@ export default function BookingPaymentPage({ code }) {
       {payment?.status === 'FAILED' && <button type="button" className="btn primary" disabled={busy} onClick={retryPayment}>{busy ? 'Đang tạo mã QR…' : 'Tạo mã QR mới'}</button>}
       {!payment && !loading && new Date(booking.holdExpiresAt).getTime() > Date.now() && <button type="button" className="btn primary" disabled={busy} onClick={retryPayment}>{busy ? 'Đang tạo mã QR…' : 'Thử tạo mã QR'}</button>}
     </div>}
-    <PaymentPanel payment={payment} onSandboxComplete={completeSandbox} modal isOpen={modalOpen} onClose={() => setModalOpen(false)}/>
+    {booking?.status === 'HOLD' && <button type="button" className="btn outline" disabled={busy || loading || payment?.status === 'REVIEW_REQUIRED'} onClick={cancelUnpaid}>{busy ? 'Đang hủy giữ sân…' : 'Hủy thanh toán và về lịch sân'}</button>}
+    <PaymentPanel payment={payment} onSandboxComplete={completeSandbox} modal isOpen={modalOpen} onClose={payment?.status === 'PENDING' || payment?.status === 'FAILED' ? cancelUnpaid : () => setModalOpen(false)}/>
   </section>;
 }

@@ -20,6 +20,12 @@ public class GuestBookingController {
         return bookings.create(request, requestKey);
     }
 
+    @PostMapping("/{code}/release")
+    public BookingResponse release(@PathVariable("code") String code,
+            @RequestHeader("X-Guest-Access-Token") String token) {
+        return bookings.releaseUnpaidHold(code, token);
+    }
+
     @GetMapping("/{code}")
     public BookingResponse detail(@PathVariable("code") String code,
                                   @RequestHeader("X-Guest-Access-Token") String token) {

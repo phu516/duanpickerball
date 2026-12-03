@@ -9,6 +9,7 @@ const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
 
 export default function PlayerAuthPage({ mode }) {
   const { user, login } = usePlayerAuth();
+  const sessionChanged = mode === 'login' && params().get('reason') === 'player-session';
   const requestedNext = params().get('next') || '/';
   const next = /^\/(?!\/)/.test(requestedNext) && !/[#\\\r\n]/.test(requestedNext)
     && !['/login', '/register', '/verify-email', '/forgot-password', '/reset-password', '/admin', '/staff'].includes(requestedNext.split('?')[0]) ? requestedNext : '/';
@@ -132,6 +133,7 @@ export default function PlayerAuthPage({ mode }) {
       <div className="player-auth-panel">
         <div className="player-auth-topline"><span>KHÔNG GIAN NGƯỜI CHƠI</span><a href="#/"><ArrowLeft size={16}/> Trang chủ</a></div>
         <div className="player-auth-heading"><span className="player-auth-kicker">PICKLEZONE ACCOUNT</span><h1>{title}</h1><p>{intro}</p></div>
+        {sessionChanged && <p className="inline-message error" role="alert">Phiên hiện tại không còn quyền đặt sân. Vui lòng đăng nhập lại bằng tài khoản người chơi.</p>}
         {user && mode === 'login' && <p className="player-auth-success" role="status"><CheckCircle2 size={19}/> Bạn đang đăng nhập với tài khoản {user.fullName}.</p>}
         {message && <p className="player-auth-success" role="status"><CheckCircle2 size={19}/>{message}</p>}
         {error && <p className="inline-message error" role="alert">{error}</p>}

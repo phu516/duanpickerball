@@ -37,7 +37,7 @@ export function PlayerAuthProvider({ children }) {
     setUser(null);
   }
 
-  return <PlayerAuthContext.Provider value={{ user, login, logout }}>{children}</PlayerAuthContext.Provider>;
+  return <PlayerAuthContext.Provider value={{ user, login, logout, invalidateSession: () => setUser(null) }}>{children}</PlayerAuthContext.Provider>;
 }
 
 export function usePlayerAuth() { return useContext(PlayerAuthContext); }

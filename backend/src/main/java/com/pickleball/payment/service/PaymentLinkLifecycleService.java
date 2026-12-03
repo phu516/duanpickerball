@@ -20,6 +20,11 @@ public class PaymentLinkLifecycleService {
         close(payments.findByBookingId(bookingId));
     }
 
+    public boolean hasReceivedBookingPayment(Long bookingId) {
+        return payments.findByBookingId(bookingId).stream()
+                .anyMatch(payment -> List.of("SUCCEEDED", "REVIEW_REQUIRED").contains(payment.getStatus()));
+    }
+
     public void cancelForOrder(Long orderId) {
         close(payments.findByOrderId(orderId));
     }

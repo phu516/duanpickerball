@@ -1,5 +1,7 @@
 # Luồng đặt sân
 
+Phiếu `HOLD` chưa thanh toán hiển thị “Đang chờ cọc” trên lịch. Người chơi có thể đóng QR hoặc chọn “Hủy thanh toán và về lịch sân” để gọi POST `/api/v1/guest/bookings/{code}/release` bằng token riêng của phiếu. Backend chuyển phiếu chưa nhận cọc sang `EXPIRED` và đóng link thanh toán; phiếu đã xác nhận hoặc giao dịch đang đối soát không bị giải phóng. Nếu khách đóng trình duyệt mà chưa thực hiện hủy, thời hạn giữ sân 30 phút vẫn áp dụng.
+
 Người chơi phải đăng nhập để vào website và đặt sân. Khi chưa đăng nhập, giao diện chuyển đến trang đăng nhập và giữ trang đích để quay lại sau khi đăng nhập (kể cả qua đăng ký, xác minh email hoặc quên mật khẩu). Trang đăng nhập/đăng ký/khôi phục tài khoản và trang quản trị/nhân viên vẫn có thể truy cập để đăng nhập theo vai trò tương ứng.
 
 POST `/api/v1/guest/bookings` yêu cầu phiên đăng nhập có vai trò `PLAYER`: chưa đăng nhập trả 401, tài khoản khác vai trò trả 403. Các endpoint đọc phiếu/thanh toán vẫn sử dụng token riêng của phiếu như trước để giữ hoạt động của các phiếu đã tạo và luồng thanh toán.

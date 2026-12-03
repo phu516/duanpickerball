@@ -195,12 +195,12 @@ export default function CourtsPage() {
     {availabilityError && <p className="inline-message error" role="alert">Không tải được lịch sân: {availabilityError} <button type="button" className="btn text" onClick={() => setAvailabilityRefresh(value => value + 1)}>Thử lại</button></p>}
     <div className="court-grid">{courts.map(item => {
       const overlaps = availability.filter(slot => slot.courtId === item.id && new Date(slot.startAt).getTime() < endAt && new Date(slot.endAt).getTime() > startAt);
-      const status = overlaps.some(slot => slot.status === 'BOOKED') ? 'BOOKED' : overlaps.some(slot => slot.status === 'BLOCKED') ? 'BLOCKED' : null;
+      const status = overlaps.some(slot => slot.status === 'BOOKED') ? 'BOOKED' : overlaps.some(slot => slot.status === 'BLOCKED') ? 'BLOCKED' : overlaps.some(slot => slot.status === 'HOLD') ? 'HOLD' : null;
       return <button key={item.id} type="button" className={`court-card${status ? ' court-card--occupied' : ''}`} disabled={!!status} onClick={() => setCourt(item)}>
         <div className="court-card-title"><b className="court-code">{item.code}</b><div><h2>{item.name}</h2><p><MapPin size={16}/> {item.indoor ? 'Trong nhà' : 'Ngoài trời'} · {item.surface}</p></div></div>
         <div className="mini-court-art"><div className="mini-court-lines"><i/><i/><i/><i/></div><span>🟡</span></div>
-        <div className="court-card-foot"><strong>Từ {money(item.startingPrice)} / giờ</strong><span className="court-select">{status === 'BOOKED' ? 'Đã đặt' : status === 'BLOCKED' ? 'Tạm khóa' : 'Chọn sân →'}</span></div>
-        {status && <p className="court-occupied-message">{status === 'BOOKED' ? 'Khung giờ này đã có phiếu đặt.' : 'Sân tạm khóa trong khung giờ đã chọn.'}</p>}
+        <div className="court-card-foot"><strong>Từ {money(item.startingPrice)} / giờ</strong><span className="court-select">{status === 'BOOKED' ? 'Đã đặt' : status === 'BLOCKED' ? 'Tạm khóa' : status === 'HOLD' ? 'Đang chờ cọc' : 'Chọn sân →'}</span></div>
+        {status && <p className="court-occupied-message">{status === 'BOOKED' ? 'Khung giờ này đã có phiếu đặt.' : status === 'HOLD' ? 'Sân đang được giữ tạm để thanh toán cọc.' : 'Sân tạm khóa trong khung giờ đã chọn.'}</p>}
       </button>;
     })}</div>
     {court && <BookingDialog court={court} date={date} from={from} to={to} calendar={{ date, slots: availability, loading: false, error: availabilityError, retry: () => setAvailabilityRefresh(value => value + 1) }} onClose={closeDialog}/>}
