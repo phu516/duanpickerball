@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api, getCached } from '../../../shared/api/apiClient';
 import { guestBookingApi } from '../api/guestBookingApi';
 import { bookingTimes } from '../bookingTimes';
 import { bookingTokenKey, localDate, money } from '../../../shared/utils/format';
@@ -9,12 +8,6 @@ import { usePlayerAuth } from '../../auth/PlayerAuthContext';
 import './BookingFormPage.css';
 
 const offsetDate = (date, time) => `${date}T${time}:00+07:00`;
-const weekday = date => { const day = new Date(`${date}T12:00:00`).getDay(); return day === 0 ? 7 : day; };
-const hourRate = (rules, date, time) => {
-  const day = weekday(date);
-  return rules.find(rule => rule.dayOfWeek === day && rule.startTime <= `${time}:00` && rule.endTime > `${time}:00`
-    && rule.validFrom <= date && (!rule.validTo || rule.validTo >= date))?.hourlyPrice;
-};
 
 export default function BookingFormPage({ court, initialDate, initialFrom = '17:00', initialTo = '19:00', calendar }) {
   const { user } = usePlayerAuth();
@@ -25,11 +18,12 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [quote, setQuote] = useState(null);
+  const [quoteResult, setQuoteResult] = useState(null);
+  const quoteKey = `${court.id}|${date}|${from}|${to}`;
+  const quote = quoteResult?.key === quoteKey ? quoteResult.data : null;
+  const setQuote = data => setQuoteResult(data ? { key: quoteKey, data } : null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
-  const [priceRules, setPriceRules] = useState(() => getCached('/admin/courts/price-rules') ?? []);
-  const [depositPercent, setDepositPercent] = useState(() => getCached('/booking-policies')?.['booking.deposit_percent'] ?? 30);
   const inputRefs = useRef({});
   const requestKey = useRef(crypto.randomUUID());
 
@@ -54,44 +48,17 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
   const pending = !day || day.loading;
   const unavailable = pending || !!day.error || occupied;
 
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      priceRules.length ? Promise.resolve(priceRules) : cachedApi('/admin/courts/price-rules', { ttlMs: 30_000 }).catch(() => []),
-      api('/admin/settings').catch(() => null),
-    ]).then(([rules, policies]) => {
-      if (!active) return;
-      setPriceRules(rules);
-      if (policies) {
-        const deposit = policies.find(policy => policy.key === 'booking.deposit_percent')?.value;
-        if (deposit != null) setDepositPercent(Number(deposit));
-      }
-    });
-    return () => { active = false; };
-  }, []);
-
   const instantQuote = useMemo(() => {
     if (!date || !from || !to) return null;
     const start = new Date(offsetDate(date, from)).getTime();
     const end = new Date(offsetDate(date, to)).getTime();
     if (!Number.isFinite(start) || !Number.isFinite(end) || start <= Date.now() || end - start < 120 * 60 * 1000) return null;
-    let total = 0;
-    const rates = [];
-    for (let time = bookingTimes.indexOf(from); time < bookingTimes.indexOf(to); time++) {
-      const rate = hourRate(priceRules.filter(rule => rule.courtId === court.id), date, bookingTimes[time]);
-      if (rate == null) return null;
-      rates.push(Number(rate));
-      total += Number(rate) / 2;
-    }
-    if (!rates.length) {
-      const estimate = Number(court.startingPrice || 0);
-      if (!estimate) return null;
-      rates.push(estimate);
-      total = estimate * ((end - start) / 3_600_000);
-    }
-    return { totalAmount: total, depositRequired: Math.round(total * Number(depositPercent) / 100),
-      segments: rates.map(hourlyPrice => ({ hourlyPrice })) };
-  }, [court.id, date, from, to, priceRules, depositPercent]);
+    const hourlyPrice = Number(court.startingPrice);
+    if (!Number.isFinite(hourlyPrice) || hourlyPrice <= 0) return null;
+    const total = hourlyPrice * ((end - start) / 3_600_000);
+    return { totalAmount: total, depositRequired: Math.round(total * 0.3),
+      segments: [{ hourlyPrice }] };
+  }, [court.startingPrice, date, from, to]);
 
   useEffect(() => {
     if (!date || !from || !to) {
@@ -162,7 +129,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
 
   async function submit(event) {
     event.preventDefault();
-    if (busy || unavailable) return;
+    if (busy || unavailable || !quote || quoteLoading) return;
     const errors = validate();
     setFieldErrors(errors);
     if (Object.keys(errors).length) {
@@ -199,6 +166,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
       {day?.error && <p role="alert">Không tải được lịch sân. <button type="button" onClick={usePageCalendar ? calendar.retry : () => setAttempt(value => value + 1)}>Thử lại</button></p>}
       {occupied && <p role="status">Sân không còn trống trong khung giờ này. Vui lòng chọn giờ khác.</p>}
       {quoteError && <p className="inline-message error" role="alert">{quoteError}</p>}
+      {!quote && instantQuote && <p className="booking-quote-note" role="status">Giá tạm tính theo đơn giá từ của sân, cọc ước tính 30%. Đang lấy giá chính xác cho khung giờ đã chọn.</p>}
       {(instantQuote || quote) && (() => {
         const displayedQuote = quote || instantQuote;
         const rates = [...new Set((displayedQuote.segments || []).map(segment => Number(segment.hourlyPrice)))];
@@ -213,7 +181,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
           <div className="booking-quote-deposit"><span>Tiền cọc thanh toán QR</span><strong>{money(displayedQuote.depositRequired)}</strong></div>
         </div>;
       })()}
-      <div className="form-actions"><p>Khách đến muộn quá 30 phút sau giờ bắt đầu có thể bị ghi nhận không đến và mất cọc.</p><button className="btn primary" disabled={busy || unavailable}>{busy ? 'Đang giữ sân…' : 'Tiếp tục thanh toán cọc'}</button></div>
+      <div className="form-actions"><p>Khách đến muộn quá 30 phút sau giờ bắt đầu có thể bị ghi nhận không đến và mất cọc.</p><button className="btn primary" disabled={busy || unavailable || !quote || quoteLoading}>{busy ? 'Đang giữ sân…' : 'Tiếp tục thanh toán cọc'}</button></div>
     </form>
   </section>;
 }
