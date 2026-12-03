@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api, cachedApi, prefetchApi, resetCsrf } from '../../../shared/api/apiClient';
+import { api, apiUrl, cachedApi, prefetchApi, resetCsrf } from '../../../shared/api/apiClient';
 import { adminBookingApi } from '../../bookings/api/adminBookingApi';
 import { productApi } from '../../products/api/productApi';
 import { localTime, money } from '../../../shared/utils/format';
@@ -14,13 +14,6 @@ const checkInAvailableAt = booking => new Date(booking.startAt).getTime() - 30 *
 const completionAvailableAt = booking => new Date(booking.endAt).getTime();
 const noShowAvailableAt = booking => new Date(booking.startAt).getTime()
   + (booking.lateArrivalGraceMinutes ?? 30) * 60_000;
-const paidBookings = (bookings, payments) => {
-  const paidCodes = new Set(payments
-    .filter(item => item.purpose === 'DEPOSIT' && item.status === 'SUCCEEDED')
-    .map(item => item.bookingCode));
-  return bookings.filter(item => item.status === 'CANCELLED'
-    || (item.status !== 'HOLD' && paidCodes.has(item.bookingCode)));
-};
 export default function AdminPage() {
   const [admin, setAdmin] = useState(false);
   const [credentials, setCredentials] = useState({ username: '', password: '' });
@@ -68,24 +61,39 @@ export default function AdminPage() {
     return () => { active = false; window.clearInterval(timer); };
   }, [admin, tab]);
   useEffect(() => {
-    if (!admin || tab !== 'bookings') return undefined;
+    if (!admin) return undefined;
     let active = true;
-    const loadBookings = () => Promise.all([cachedApi('/admin/bookings', { ttlMs: 10_000 }), api('/admin/payments')])
-      .then(([items, transactions]) => {
-        if (active) {
-          setBookings(paidBookings(items, transactions));
-          setPayments(transactions);
-        }
-      }).catch(error => { if (active) setMessage(error.message); });
+    let running = false;
+    let queued = false;
+    async function loadBookings() {
+      if (!active) return;
+      if (running) { queued = true; return; }
+      running = true;
+      try {
+        // The backend already selects bookings with a successful deposit.
+        const items = await api('/admin/bookings');
+        if (active) setBookings(items);
+      } catch (error) { if (active) setMessage(error.message); }
+      finally {
+        running = false;
+        if (queued && active) { queued = false; loadBookings(); }
+      }
+    }
     loadBookings();
-    const timer = window.setInterval(loadBookings, 15_000);
+    const stream = typeof EventSource === 'function'
+      ? new EventSource(apiUrl('/admin/bookings/events'), { withCredentials: true }) : null;
+    stream?.addEventListener('ready', loadBookings);
+    stream?.addEventListener('bookings-changed', loadBookings);
+    // Fallback also covers a missed event or services running on multiple instances.
+    const timer = window.setInterval(loadBookings, 5000);
     window.addEventListener('focus', loadBookings);
     return () => {
       active = false;
       window.clearInterval(timer);
+      stream?.close();
       window.removeEventListener('focus', loadBookings);
     };
-  }, [admin, tab]);
+  }, [admin]);
   useEffect(() => () => window.clearTimeout(noShowNoticeTimerRef.current), []);
   async function refresh() {
     prefetchApi('/admin/courts/price-rules', 30_000);
@@ -94,7 +102,7 @@ export default function AdminPage() {
         api('/admin/courts'), cachedApi('/admin/bookings', { force: true }), api('/admin/orders'),
         api('/admin/products'), productApi.categories(), api('/admin/payments'),
       ]);
-      setCourts(c); setBookings(paidBookings(b, pay)); setOrders(o); setProducts(p); setCategories(cats); setPayments(pay);
+      setCourts(c); setBookings(b); setOrders(o); setProducts(p); setCategories(cats); setPayments(pay);
     } catch (e) { setMessage(e.message); }
   }
   async function login(event) {

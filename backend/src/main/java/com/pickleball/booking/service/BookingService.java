@@ -35,11 +35,13 @@ public class BookingService {
     private final AuditService audit;
     private final IdempotencyService idempotency;
     private final PaymentLinkLifecycleService paymentLinks;
+    private final org.springframework.context.ApplicationEventPublisher publisher;
 
     public BookingService(BookingRepository bookings, BookingCancellationRepository cancellations,
                           CourtService courts, GuestAccessService guestAccess, ObjectMapper mapper,
                           BookingPolicyService policies, AuditService audit,
-                          IdempotencyService idempotency, PaymentLinkLifecycleService paymentLinks) {
+                          IdempotencyService idempotency, PaymentLinkLifecycleService paymentLinks,
+                          org.springframework.context.ApplicationEventPublisher publisher) {
         this.bookings = bookings;
         this.cancellations = cancellations;
         this.courts = courts;
@@ -49,6 +51,7 @@ public class BookingService {
         this.audit = audit;
         this.idempotency = idempotency;
         this.paymentLinks = paymentLinks;
+        this.publisher = publisher;
     }
 
     @Transactional
@@ -215,6 +218,7 @@ public class BookingService {
             throw conflict("HOLD_EXPIRED", "Giữ sân đã hết hạn; giao dịch cần đối soát/hoàn");
         }
         booking.confirm();
+        publisher.publishEvent(new BookingUpdates.DepositConfirmed(bookingId));
     }
 
     @Transactional

@@ -38,6 +38,9 @@ class BookingServiceIntegrationTest {
     com.pickleball.tournament.service.TournamentService tournaments;
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.pickleball.audit.service.AuditService audit;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    com.pickleball.booking.service.BookingUpdates updates;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     private Court court;
     private OffsetDateTime start;
 
@@ -54,6 +57,27 @@ class BookingServiceIntegrationTest {
                 LocalTime.of(6, 0), LocalTime.of(23, 0), BigDecimal.valueOf(120_000),
                 LocalDate.now().minusDays(1), null));
         start = LocalDate.now().plusDays(2).atTime(17, 0).atOffset(ZoneOffset.ofHours(7));
+    }
+
+    @Test
+    void depositNotificationIsSentOnlyAfterCommit() {
+        BookingResponse hold = bookings.create(request(court.getId(), start, start.plusHours(1)));
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            bookings.confirmPaidDeposit(hold.id());
+            org.mockito.Mockito.verify(updates, org.mockito.Mockito.never()).confirmed(org.mockito.ArgumentMatchers.any());
+        });
+        org.mockito.Mockito.verify(updates).confirmed(new com.pickleball.booking.service.BookingUpdates.DepositConfirmed(hold.id()));
+    }
+
+    @Test
+    void rolledBackDepositDoesNotNotifyAdmin() {
+        BookingResponse hold = bookings.create(request(court.getId(), start, start.plusHours(1)));
+        new org.springframework.transaction.support.TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            bookings.confirmPaidDeposit(hold.id());
+            status.setRollbackOnly();
+        });
+        org.mockito.Mockito.verify(updates, org.mockito.Mockito.never()).confirmed(org.mockito.ArgumentMatchers.any());
+        assertEquals("HOLD", bookings.getGuest(hold.bookingCode(), hold.guestAccessToken()).status());
     }
 
     @Test

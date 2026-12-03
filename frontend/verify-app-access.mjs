@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+const compiled = await build({ entryPoints: ['src/app/App.jsx'], bundle: true, write: false, format: 'iife', globalName: 'Application', jsx: 'automatic', loader: { '.css': 'empty' }, plugins: [{ name: 'access-fixtures', setup(b) {
+  b.onResolve({ filter: /^react$|^react\/jsx-runtime$|\/pages\/|MainLayout$|PlayerAuthContext$|\/elo\/EloPage$|^\.\/router$|apiClient$/ }, args => ({ path: /\/pages\/|MainLayout$|\/elo\/EloPage$/.test(args.path) ? 'page' : args.path, namespace: 'fixture' }));
+  b.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ loader: 'js', contents: ({
+    react: `export const useState = init => [typeof init === 'function' ? init() : init, () => {}]; export const useEffect = fn => globalThis.access.effects.push(fn);`,
+    'react/jsx-runtime': `export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx; export const Fragment = 'fragment';`,
+    page: `export default function Page() { return null; }`,
+    './router': `export const useRoute = () => globalThis.access.route; export const navigate = path => globalThis.access.redirects.push(path);`,
+    '../features/auth/PlayerAuthContext': `export const usePlayerAuth = () => ({ user: globalThis.access.user });`,
+    '../shared/api/apiClient': `export const apiUrl = p => p; export const cachedApi = () => Promise.resolve(null); export const getCached = () => null; export const prefetchApi = () => {};`,
+  })[path] }));
+} }] });
+const App = new Function(compiled.outputFiles[0].text + '; return Application.default;')();
+function render(route, user) {
+  globalThis.access = { route, user, effects: [], redirects: [] };
+  const tree = App();
+  for (const effect of globalThis.access.effects) effect();
+  return { tree, redirects: globalThis.access.redirects };
+}
+let outcome = render('/', null);
+assert.equal(outcome.tree.props.children.type.name, 'HomePage');
+assert.deepEqual(outcome.redirects, []);
+assert.deepEqual(render('/', undefined).redirects, [], 'Home must not wait for session lookup');
+assert.deepEqual(render('/products', null).redirects, []);
+assert.deepEqual(render('/courts', null).redirects, ['/login?next=%2Fcourts']);
+assert.deepEqual(render('/courts', { username: 'player' }).redirects, []);
+assert.deepEqual(render('/admin', null).redirects, []);
+console.log('PASS: public home/catalog, guest booking redirects to login, signed-in booking stays accessible.');
+delete globalThis.access;

@@ -13,8 +13,15 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/admin/bookings")
 public class AdminBookingController {
     private final BookingService bookings;
+    private final com.pickleball.booking.service.BookingUpdates updates;
 
-    public AdminBookingController(BookingService bookings) { this.bookings = bookings; }
+    public AdminBookingController(BookingService bookings, com.pickleball.booking.service.BookingUpdates updates) {
+        this.bookings = bookings;
+        this.updates = updates;
+    }
+
+    @GetMapping(value = "/events", produces = "text/event-stream")
+    public org.springframework.web.servlet.mvc.method.annotation.SseEmitter events() { return updates.subscribe(); }
 
     @GetMapping
     public List<BookingResponse> list() { return bookings.adminList(); }
