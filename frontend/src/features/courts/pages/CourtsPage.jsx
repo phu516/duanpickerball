@@ -4,6 +4,7 @@ import { MapPin, X } from 'lucide-react';
 import { cachedApi, getCached, invalidateCache } from '../../../shared/api/apiClient';
 import { localDate, money } from '../../../shared/utils/format';
 import { bookingTimes } from '../../bookings/bookingTimes';
+import { courtQuote, rateLabel } from '../../bookings/courtPricing';
 import BookingFormPage from '../../bookings/pages/BookingFormPage';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
 import './CourtsPage.css';
@@ -199,10 +200,10 @@ export default function CourtsPage() {
       return <button key={item.id} type="button" className={`court-card${status ? ' court-card--occupied' : ''}`} disabled={!!status} onClick={() => setCourt(item)}>
         <div className="court-card-title"><b className="court-code">{item.code}</b><div><h2>{item.name}</h2><p><MapPin size={16}/> {item.indoor ? 'Trong nhà' : 'Ngoài trời'} · {item.surface}</p></div></div>
         <div className="mini-court-art"><div className="mini-court-lines"><i/><i/><i/><i/></div><span>🟡</span></div>
-        <div className="court-card-foot"><strong>Từ {money(item.startingPrice)} / giờ</strong><span className="court-select">{status === 'BOOKED' ? 'Đã đặt' : status === 'BLOCKED' ? 'Tạm khóa' : status === 'HOLD' ? 'Đang chờ cọc' : 'Chọn sân →'}</span></div>
+        <div className="court-card-foot"><strong>{rateLabel(courtQuote(item, date, from, to), money)}</strong><span className="court-select">{status === 'BOOKED' ? 'Đã đặt' : status === 'BLOCKED' ? 'Tạm khóa' : status === 'HOLD' ? 'Đang chờ cọc' : 'Chọn sân →'}</span></div>
         {status && <p className="court-occupied-message">{status === 'BOOKED' ? 'Khung giờ này đã có phiếu đặt.' : status === 'HOLD' ? 'Sân đang được giữ tạm để thanh toán cọc.' : 'Sân tạm khóa trong khung giờ đã chọn.'}</p>}
       </button>;
     })}</div>
-    {court && <BookingDialog court={court} date={date} from={from} to={to} calendar={{ date, slots: availability, loading: false, error: availabilityError, retry: () => setAvailabilityRefresh(value => value + 1) }} onClose={closeDialog}/>}
+    {court && <BookingDialog court={courts.find(item => item.id === court.id) ?? court} date={date} from={from} to={to} calendar={{ date, slots: availability, loading: false, error: availabilityError, retry: () => setAvailabilityRefresh(value => value + 1) }} onClose={closeDialog}/>}
   </div>;
 }

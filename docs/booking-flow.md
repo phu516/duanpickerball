@@ -1,5 +1,7 @@
 # Luồng đặt sân
 
+GET `/api/v1/courts` trả kèm `priceRules` theo thứ, ngày hiệu lực và khung giờ, cùng chính sách cọc. Thẻ sân và biểu mẫu tính giá theo ngày/giờ khách chọn ngay từ dữ liệu này; không dùng `startingPrice` để tính tiền đặt sân. Ví dụ 06:00–16:00 giá 120.000đ/giờ, 16:00–23:00 giá 150.000đ/giờ: chọn 17:00–19:00 hiển thị 150.000đ/giờ và tổng 300.000đ. API báo giá và tạo phiếu vẫn xác nhận lại giá, lịch trống và chính sách tại backend.
+
 Phiếu `HOLD` chưa thanh toán hiển thị “Đang chờ cọc” trên lịch. Người chơi có thể đóng QR hoặc chọn “Hủy thanh toán và về lịch sân” để gọi POST `/api/v1/guest/bookings/{code}/release` bằng token riêng của phiếu. Backend chuyển phiếu chưa nhận cọc sang `EXPIRED` và đóng link thanh toán; phiếu đã xác nhận hoặc giao dịch đang đối soát không bị giải phóng. Nếu khách đóng trình duyệt mà chưa thực hiện hủy, thời hạn giữ sân 30 phút vẫn áp dụng.
 
 Người chơi phải đăng nhập để vào website và đặt sân. Khi chưa đăng nhập, giao diện chuyển đến trang đăng nhập và giữ trang đích để quay lại sau khi đăng nhập (kể cả qua đăng ký, xác minh email hoặc quên mật khẩu). Trang đăng nhập/đăng ký/khôi phục tài khoản và trang quản trị/nhân viên vẫn có thể truy cập để đăng nhập theo vai trò tương ứng.

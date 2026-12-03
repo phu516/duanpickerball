@@ -45,11 +45,11 @@ public class CourtService {
 
     @Transactional(readOnly = true)
     public List<CourtResponse> publicCourts() {
-        return courts.findByStatusAndLockedFalseOrderByCodeAsc("ACTIVE").stream().map(this::map).toList();
+        return mapCourts(courts.findByStatusAndLockedFalseOrderByCodeAsc("ACTIVE"));
     }
 
     @Transactional(readOnly = true)
-    public List<CourtResponse> adminCourts() { return courts.findAll().stream().map(this::map).toList(); }
+    public List<CourtResponse> adminCourts() { return mapCourts(courts.findAll()); }
 
     @Transactional(readOnly = true)
     public CourtResponse get(Long id) {
@@ -418,7 +418,21 @@ public class CourtService {
                 HttpStatus.NOT_FOUND, "COURT_NOT_FOUND", "Không tìm thấy sân"));
     }
 
-    private CourtResponse map(Court court) {
+    private record PricingPolicy(int slot, int minimum, int deposit) {}
+
+    private PricingPolicy pricingPolicy() {
+        return new PricingPolicy(policies.get("booking.slot_minutes"),
+                policies.get("booking.minimum_minutes"), policies.get("booking.deposit_percent"));
+    }
+
+    private List<CourtResponse> mapCourts(List<Court> selected) {
+        PricingPolicy policy = pricingPolicy();
+        return selected.stream().map(court -> map(court, policy)).toList();
+    }
+
+    private CourtResponse map(Court court) { return map(court, pricingPolicy()); }
+
+    private CourtResponse map(Court court, PricingPolicy policy) {
         LocalDate today = LocalDate.now(LOCAL_ZONE);
         List<CourtPriceRule> allRules = prices.findByCourtId(court.getId());
         BigDecimal starting = allRules.stream()
@@ -432,7 +446,11 @@ public class CourtService {
                         .min(BigDecimal::compareTo)
                         .orElse(BigDecimal.ZERO));
         return new CourtResponse(court.getId(), court.getCode(), court.getName(), court.getSurface(),
-                court.isIndoor(), court.getDescription(), court.getStatus(), starting, court.isLocked());
+                court.isIndoor(), court.getDescription(), court.getStatus(), starting, court.isLocked(),
+                allRules.stream().map(rule -> new CourtResponse.PriceRule(rule.getDayOfWeek(),
+                        rule.getStartTime(), rule.getEndTime(), rule.getHourlyPrice(),
+                        rule.getValidFrom(), rule.getValidTo())).toList(),
+                policy.slot(), policy.minimum(), policy.deposit(), depositOverrideAmount);
     }
 
     public record AvailabilitySlot(Long courtId, OffsetDateTime startAt,

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { guestBookingApi } from '../api/guestBookingApi';
 import { bookingTimes } from '../bookingTimes';
+import { courtQuote, rateLabel } from '../courtPricing';
 import { bookingTokenKey, localDate, money } from '../../../shared/utils/format';
 import { navigate } from '../../../app/router';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
@@ -51,12 +52,8 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
     const start = new Date(offsetDate(date, from)).getTime();
     const end = new Date(offsetDate(date, to)).getTime();
     if (!Number.isFinite(start) || !Number.isFinite(end) || start <= Date.now() || end - start < 120 * 60 * 1000) return null;
-    const hourlyPrice = Number(court.startingPrice);
-    if (!Number.isFinite(hourlyPrice) || hourlyPrice <= 0) return null;
-    const total = hourlyPrice * ((end - start) / 3_600_000);
-    return { totalAmount: total, depositRequired: Math.round(total * 0.3),
-      segments: [{ hourlyPrice }] };
-  }, [court.startingPrice, date, from, to]);
+    return courtQuote(court, date, from, to);
+  }, [court, date, from, to]);
 
   useEffect(() => {
     if (!date || !from || !to) {
@@ -167,17 +164,11 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
       {day?.error && <p role="alert">Không tải được lịch sân. <button type="button" onClick={usePageCalendar ? calendar.retry : () => setAttempt(value => value + 1)}>Thử lại</button></p>}
       {occupied && <p role="status">Sân không còn trống trong khung giờ này. Vui lòng chọn giờ khác.</p>}
       {quoteError && <p className="inline-message error" role="alert">{quoteError}</p>}
-      {!quote && instantQuote && <p className="booking-quote-note" role="status">Giá tạm tính theo đơn giá từ của sân, cọc ước tính 30%. {quoteLoading ? 'Đang lấy giá chính xác cho khung giờ đã chọn.' : 'Giá chính xác sẽ được xác nhận khi tiếp tục thanh toán.'}</p>}
+      {!quote && !instantQuote && <p className="booking-quote-note" role="status">{quoteLoading ? 'Đang lấy giá cho khung giờ đã chọn…' : 'Chưa có giá hợp lệ cho khung giờ đã chọn.'}</p>}
       {(instantQuote || quote) && (() => {
         const displayedQuote = quote || instantQuote;
-        const rates = [...new Set((displayedQuote.segments || []).map(segment => Number(segment.hourlyPrice)))];
-        const rateLabel = rates.length === 1
-          ? `${money(rates[0])} / giờ`
-          : rates.length > 1
-            ? `${money(Math.min(...rates))} – ${money(Math.max(...rates))} / giờ`
-            : `${money(court.startingPrice)} / giờ`;
         return <div className="booking-quote-summary" aria-live="polite">
-          <div><span>Đơn giá khung giờ đã chọn</span><b>{rateLabel}</b></div>
+          <div><span>Đơn giá khung giờ đã chọn</span><b>{rateLabel(displayedQuote, money)}</b></div>
           <div><span>Tổng tiền sân</span><b>{money(displayedQuote.totalAmount)}</b></div>
           <div className="booking-quote-deposit"><span>Tiền cọc thanh toán QR</span><strong>{money(displayedQuote.depositRequired)}</strong></div>
         </div>;

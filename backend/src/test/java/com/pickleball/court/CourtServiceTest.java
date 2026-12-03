@@ -56,9 +56,18 @@ class CourtServiceTest {
 
         when(courts.findById(2L)).thenReturn(Optional.of(court));
         when(prices.findByCourtId(court.getId())).thenReturn(List.of(expired, active, future));
+        when(policies.get("booking.slot_minutes")).thenReturn(30);
+        when(policies.get("booking.minimum_minutes")).thenReturn(120);
+        when(policies.get("booking.deposit_percent")).thenReturn(30);
 
         CourtResponse response = courtService.get(2L);
         assertEquals(0, BigDecimal.valueOf(120_000).compareTo(response.startingPrice()));
+        assertEquals(3, response.priceRules().size());
+        assertEquals(today.plusDays(2), response.priceRules().get(2).validFrom());
+        assertEquals(30, response.slotMinutes());
+        assertEquals(120, response.minimumMinutes());
+        assertEquals(30, response.depositPercent());
+        assertEquals(BigDecimal.ZERO, response.depositOverrideAmount());
     }
 
     @Test
