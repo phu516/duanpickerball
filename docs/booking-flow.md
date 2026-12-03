@@ -9,7 +9,7 @@ Người chơi phải đăng nhập để vào website và đặt sân. Khi chư
 POST `/api/v1/guest/bookings` yêu cầu phiên đăng nhập có vai trò `PLAYER`: chưa đăng nhập trả 401, tài khoản khác vai trò trả 403. Các endpoint đọc phiếu/thanh toán vẫn sử dụng token riêng của phiếu như trước để giữ hoạt động của các phiếu đã tạo và luồng thanh toán.
 
 1. GET `/api/v1/courts` và `/api/v1/court-availability?date=YYYY-MM-DD`.
-2. POST `/api/v1/booking-quotes` với `courtId`, `startAt`, `endAt` dạng ISO có offset. Backend từ chối giờ quá khứ, dưới 2 tiếng, lệch mốc 30 phút, giá chưa cấu hình và lịch trùng.
+2. POST `/api/v1/booking-quotes` với `courtId`, `startAt`, `endAt` dạng ISO có offset. Backend từ chối giờ quá khứ, dưới 1 tiếng, lệch mốc 30 phút, giá chưa cấu hình và lịch trùng.
 3. POST `/api/v1/guest/bookings` với lựa chọn và `name`, `phone`. Backend khóa hàng `courts` trong transaction, kiểm tra lại lịch và tạo HOLD. Response có `bookingCode`, `guestAccessToken`, `holdExpiresAt`, `depositRequired`.
 4. POST `/api/v1/guest/bookings/{code}/payments` với `purpose=DEPOSIT` và token riêng. Sandbox dev xác nhận bằng endpoint dev; khoản cọc thành công chuyển HOLD → CONFIRMED. HOLD quá hạn được job chuyển EXPIRED.
    Giao diện giữ khách ở màn hình thanh toán khi còn HOLD; chỉ mở chi tiết phiếu và hiển thị trong danh sách quản lý sau khi khoản cọc thành công.

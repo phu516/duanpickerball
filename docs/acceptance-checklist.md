@@ -5,7 +5,7 @@
 - [x] Khách tạo giỏ/đơn `STORE_PICKUP`; tổng đơn bằng số lượng × giá SKU.
 - [x] Admin đăng nhập qua phiên và đọc báo cáo tổng quan; khách không có phiên không được vào `/admin/**`.
 - [x] React production build bằng Vite.
-- [x] `scripts/acceptance-smoke.ps1`: nhiều phiếu độc lập, lịch nối tiếp/trùng, tối thiểu 2 giờ, thiếu token, hủy một phiếu, cọc và checkout.
+- [x] `scripts/acceptance-smoke.ps1`: nhiều phiếu độc lập, lịch nối tiếp/trùng, tối thiểu 1 giờ, thiếu token, hủy một phiếu, cọc và checkout.
 - [x] Maven Wrapper chạy test tích hợp hai yêu cầu đặt cùng sân/giờ: chỉ một thành công.
 - [x] Maven test tích hợp hai đơn cùng tranh SKU cuối: đúng một đơn giữ hàng, tồn không âm.
 - [x] Maven test thu cọc thủ công, tạo/duyệt khoản hoàn, chặn hoàn vượt số tiền đã thu.

@@ -5,7 +5,7 @@ export function defaultBookingSelection(now = Date.now(), requestedDate) {
   const today = vietnam.toISOString().slice(0, 10);
   let date = requestedDate && requestedDate > today ? requestedDate : today;
   const opening = 6 * 60;
-  const duration = 120;
+  const duration = 60;
   const closing = 23 * 60;
   // Strictly later than now, including seconds at an exact half-hour boundary.
   let start = date === today

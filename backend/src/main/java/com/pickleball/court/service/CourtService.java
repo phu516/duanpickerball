@@ -84,7 +84,7 @@ public class CourtService {
         long minutes = Duration.between(fromInstant, toInstant).toMinutes();
         if (minutes < minimumMinutes || minutes % slotMinutes != 0) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_DURATION",
-                    "Thời lượng tối thiểu 2 giờ và chọn theo bước 30 phút");
+                    "Thời lượng tối thiểu " + minimumMinutes + " phút và chọn theo bước " + slotMinutes + " phút");
         }
         if (!fromInstant.isAfter(Instant.now())) {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "PAST_START", "Giờ bắt đầu phải ở tương lai");

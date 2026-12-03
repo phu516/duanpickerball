@@ -148,7 +148,7 @@ export default function CourtsPage() {
 
   function changeFrom(value) {
     setFrom(value);
-    const earliestEnd = bookingTimes.indexOf(value) + 4;
+    const earliestEnd = bookingTimes.indexOf(value) + 2;
     if (bookingTimes.indexOf(to) < earliestEnd) setTo(bookingTimes[earliestEnd]);
   }
 
@@ -170,8 +170,8 @@ export default function CourtsPage() {
       <div><h2>Kiểm tra sân còn trống</h2><p>Chọn ngày và khung giờ muốn chơi trước khi chọn sân.</p></div>
       <div className="court-availability-fields">
         <DateTimePicker id="court-search-date" label="Ngày chơi" dateOnly required minDate={defaultBookingSelection().date} value={date} onChange={changeDate}/>
-        <label>Bắt đầu<select value={from} onChange={event => changeFrom(event.target.value)}>{bookingTimes.slice(0, -4).map(time => <option key={time} disabled={Date.parse(`${date}T${time}:00+07:00`) <= Date.now()}>{time}</option>)}</select></label>
-        <label>Kết thúc<select value={to} onChange={event => setTo(event.target.value)}>{bookingTimes.slice(bookingTimes.indexOf(from) + 4).map(time => <option key={time}>{time}</option>)}</select></label>
+        <label>Bắt đầu<select value={from} onChange={event => changeFrom(event.target.value)}>{bookingTimes.slice(0, -2).map(time => <option key={time} disabled={Date.parse(`${date}T${time}:00+07:00`) <= Date.now()}>{time}</option>)}</select></label>
+        <label>Kết thúc<select value={to} onChange={event => setTo(event.target.value)}>{bookingTimes.slice(bookingTimes.indexOf(from) + 2).map(time => <option key={time}>{time}</option>)}</select></label>
       </div>
     </div>
     {tournamentOverlaps && <div className="tournament-court-notice" role="status">

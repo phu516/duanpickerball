@@ -52,7 +52,7 @@ app:
   booking:
     hold-minutes: 30
     arrival-grace-minutes: 30
-    minimum-minutes: 120
+    minimum-minutes: 60
     slot-minutes: 30
     deposit-percent: 30
     deposit-override-amount: ${PICKLE_DEPOSIT_OVERRIDE_AMOUNT:0}

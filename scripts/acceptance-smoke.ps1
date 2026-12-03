@@ -50,11 +50,11 @@ try {
 }
 
 try {
-    CreateBooking $courts[2].id '10:00' '11:00' | Out-Null
-    throw 'FAIL: Lượt dưới 2 giờ phải bị từ chối'
+    CreateBooking $courts[2].id '10:00' '10:30' | Out-Null
+    throw 'FAIL: Lượt dưới 1 giờ phải bị từ chối'
 } catch {
     if ($_.Exception.Message -like 'FAIL:*') { throw }
-    Assert-True ($_.Exception.Response.StatusCode -eq 400) 'Thời lượng tối thiểu 2 giờ'
+    Assert-True ($_.Exception.Response.StatusCode -eq 400) 'Thời lượng tối thiểu 1 giờ'
 }
 
 try {

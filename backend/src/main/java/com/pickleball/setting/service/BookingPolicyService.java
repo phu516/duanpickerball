@@ -33,7 +33,7 @@ public class BookingPolicyService {
         try { number = Integer.parseInt(value); }
         catch (NumberFormatException exception) { throw new IllegalArgumentException("Giá trị phải là số nguyên"); }
         if (number < 1 || number > 1440 || key.equals("booking.deposit_percent") && number > 100
-                || key.equals("booking.minimum_minutes") && number < 120)
+                || key.equals("booking.minimum_minutes") && number < 60)
             throw new IllegalArgumentException("Giá trị cấu hình ngoài phạm vi cho phép");
     }
 }

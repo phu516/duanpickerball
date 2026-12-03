@@ -43,7 +43,7 @@ class BookingServiceIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        org.mockito.Mockito.when(policies.get("booking.minimum_minutes")).thenReturn(120);
+        org.mockito.Mockito.when(policies.get("booking.minimum_minutes")).thenReturn(60);
         org.mockito.Mockito.when(policies.get("booking.slot_minutes")).thenReturn(30);
         org.mockito.Mockito.when(policies.get("booking.deposit_percent")).thenReturn(30);
         org.mockito.Mockito.when(policies.get("booking.hold_minutes")).thenReturn(30);
@@ -54,6 +54,17 @@ class BookingServiceIntegrationTest {
                 LocalTime.of(6, 0), LocalTime.of(23, 0), BigDecimal.valueOf(120_000),
                 LocalDate.now().minusDays(1), null));
         start = LocalDate.now().plusDays(2).atTime(17, 0).atOffset(ZoneOffset.ofHours(7));
+    }
+
+    @Test
+    void lastHourCanBeBookedButHalfHourIsRejected() {
+        OffsetDateTime lateStart = start.withHour(22).withMinute(0);
+        BookingResponse lastHour = bookings.create(request(court.getId(), lateStart, lateStart.plusHours(1)));
+        assertEquals("HOLD", lastHour.status());
+        assertEquals(0, BigDecimal.valueOf(120_000).compareTo(lastHour.totalAmount()));
+        BusinessException tooShort = assertThrows(BusinessException.class,
+                () -> bookings.create(request(court.getId(), start, start.plusMinutes(30))));
+        assertEquals("INVALID_DURATION", tooShort.code());
     }
 
     @Test
