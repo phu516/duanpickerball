@@ -44,7 +44,7 @@ spring:
   flyway:
     enabled: true
 app:
-  mail-from: ${PICKLE_MAIL_FROM:}
+  mail-from: ${MAIL_FROM:${PICKLE_MAIL_FROM:}}
   otp-secret: ${PICKLE_OTP_SECRET:}
   frontend-origin: ${PICKLE_FRONTEND_ORIGIN:http://localhost:5173}
   payment:
