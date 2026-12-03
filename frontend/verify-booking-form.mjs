@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
 const effects = [];
+const created = [];
+const stored = [];
+const routes = [];
+globalThis.__bookingCreated = created;
+globalThis.__bookingRoutes = routes;
+globalThis.sessionStorage = { setItem: (...args) => stored.push(args) };
 globalThis.__bookingEffects = effects;
 const result = await build({
   entryPoints: ['src/features/bookings/pages/BookingFormPage.jsx'], bundle: true,
@@ -12,12 +18,14 @@ const result = await build({
     builder.onResolve({ filter: /PlayerAuthContext$/ }, () => ({ path: 'auth', namespace: 'fixture' }));
     builder.onResolve({ filter: /guestBookingApi$/ }, () => ({ path: 'api', namespace: 'fixture' }));
     builder.onResolve({ filter: /DateTimePicker$/ }, () => ({ path: 'date', namespace: 'fixture' }));
+    builder.onResolve({ filter: /app\/router$/ }, () => ({ path: 'router', namespace: 'fixture' }));
     builder.onResolve({ filter: /apiClient$/ }, () => { throw new Error('Booking form must not fetch admin pricing/settings'); });
     builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => ({ contents: ({
       jsx: `export const jsx = (type, props) => ({ type: typeof type === 'string' ? type : 'component', props }); export const jsxs = jsx;`,
       hooks: `export const useState = init => [typeof init === 'function' ? init() : init, () => {}]; export const useMemo = fn => fn(); export const useRef = value => ({ current: value }); export const useEffect = fn => globalThis.__bookingEffects.push(fn);`,
       auth: `export const usePlayerAuth = () => ({ user: { fullName: 'Player', phone: '0901234567' } });`,
-      api: `export const guestBookingApi = { availability: async () => [], quote: async () => ({ totalAmount: 240000, depositRequired: 72000, segments: [{ hourlyPrice: 120000 }] }) };`,
+      api: `export const guestBookingApi = { availability: async () => [], quote: () => new Promise(() => {}), create: async request => { globalThis.__bookingCreated.push(request); return { bookingCode: 'TEST1', guestAccessToken: 'test-token' }; } };`,
+      router: `export const navigate = path => globalThis.__bookingRoutes.push(path);`,
       date: `export default function DateTimePicker() { return null; }`,
     })[path], loader: 'js' }));
   } }],
@@ -30,5 +38,30 @@ assert.ok(text.includes('240.000'));
 assert.ok(text.includes('72.000'));
 for (const effect of effects) effect();
 await new Promise(resolve => setImmediate(resolve));
-console.log('PASS: booking form renders prices immediately and mount effects run without exceptions.');
+function find(node, predicate) {
+  if (!node || typeof node !== 'object') return null;
+  if (predicate(node)) return node;
+  for (const child of Object.values(node)) {
+    const match = find(child, predicate);
+    if (match) return match;
+  }
+  return null;
+}
+const button = find(tree, node => node.type === 'button' && node.props.className === 'btn primary');
+assert.equal(Boolean(button.props.disabled), false, 'Payment button must work before quote arrives');
+const form = find(tree, node => node.type === 'form');
+await form.props.onSubmit({ preventDefault() {} });
+assert.equal(created.length, 1);
+assert.equal(created[0].courtId, 1);
+assert.ok(!('totalAmount' in created[0]), 'Server must determine final price');
+assert.deepEqual(routes, ['/booking-payments/TEST1']);
+assert.deepEqual(stored, [['picklezone.booking.TEST1', 'test-token']]);
+const occupiedTree = Component({ court: { id: 1, name: 'Sân 1', startingPrice: 120000 }, initialDate: '2099-01-01', calendar: { date: '2099-01-01', slots: [{ courtId: 1, startAt: '2099-01-01T17:00:00+07:00', endAt: '2099-01-01T19:00:00+07:00' }] } });
+assert.equal(find(occupiedTree, node => node.type === 'button' && node.props.className === 'btn primary').props.disabled, true);
+await find(occupiedTree, node => node.type === 'form').props.onSubmit({ preventDefault() {} });
+assert.equal(created.length, 1, 'Occupied court must not be submitted');
+console.log('PASS: prices render, pending quote allows submission and payment navigation, occupied court stays blocked.');
 delete globalThis.__bookingEffects;
+delete globalThis.__bookingCreated;
+delete globalThis.__bookingRoutes;
+delete globalThis.sessionStorage;

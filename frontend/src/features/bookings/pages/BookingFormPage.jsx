@@ -45,8 +45,6 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
   const occupied = day?.slots?.some(slot => slot.courtId === court.id &&
     Date.parse(slot.startAt) < Date.parse(offsetDate(date, to)) &&
     Date.parse(slot.endAt) > Date.parse(offsetDate(date, from)));
-  const pending = !day || day.loading;
-  const unavailable = pending || !!day.error || occupied;
 
   const instantQuote = useMemo(() => {
     if (!date || !from || !to) return null;
@@ -129,7 +127,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
 
   async function submit(event) {
     event.preventDefault();
-    if (busy || unavailable || !quote || quoteLoading) return;
+    if (busy || occupied) return;
     const errors = validate();
     setFieldErrors(errors);
     if (Object.keys(errors).length) {
@@ -166,7 +164,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
       {day?.error && <p role="alert">Không tải được lịch sân. <button type="button" onClick={usePageCalendar ? calendar.retry : () => setAttempt(value => value + 1)}>Thử lại</button></p>}
       {occupied && <p role="status">Sân không còn trống trong khung giờ này. Vui lòng chọn giờ khác.</p>}
       {quoteError && <p className="inline-message error" role="alert">{quoteError}</p>}
-      {!quote && instantQuote && <p className="booking-quote-note" role="status">Giá tạm tính theo đơn giá từ của sân, cọc ước tính 30%. Đang lấy giá chính xác cho khung giờ đã chọn.</p>}
+      {!quote && instantQuote && <p className="booking-quote-note" role="status">Giá tạm tính theo đơn giá từ của sân, cọc ước tính 30%. {quoteLoading ? 'Đang lấy giá chính xác cho khung giờ đã chọn.' : 'Giá chính xác sẽ được xác nhận khi tiếp tục thanh toán.'}</p>}
       {(instantQuote || quote) && (() => {
         const displayedQuote = quote || instantQuote;
         const rates = [...new Set((displayedQuote.segments || []).map(segment => Number(segment.hourlyPrice)))];
@@ -181,7 +179,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
           <div className="booking-quote-deposit"><span>Tiền cọc thanh toán QR</span><strong>{money(displayedQuote.depositRequired)}</strong></div>
         </div>;
       })()}
-      <div className="form-actions"><p>Khách đến muộn quá 30 phút sau giờ bắt đầu có thể bị ghi nhận không đến và mất cọc.</p><button className="btn primary" disabled={busy || unavailable || !quote || quoteLoading}>{busy ? 'Đang giữ sân…' : 'Tiếp tục thanh toán cọc'}</button></div>
+      <div className="form-actions"><p>Khách đến muộn quá 30 phút sau giờ bắt đầu có thể bị ghi nhận không đến và mất cọc.</p><button className="btn primary" disabled={busy || occupied}>{busy ? 'Đang xác nhận và giữ sân…' : 'Tiếp tục thanh toán cọc'}</button></div>
     </form>
   </section>;
 }
