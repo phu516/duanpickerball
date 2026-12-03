@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import MainLayout from '../layouts/MainLayout';
 import { apiUrl, cachedApi, getCached, prefetchApi } from '../shared/api/apiClient';
-import { localDate } from '../shared/utils/format';
+import { defaultBookingSelection } from '../features/bookings/defaultBookingSelection';
 import { navigate, useRoute } from './router';
 import { usePlayerAuth } from '../features/auth/PlayerAuthContext';
 import ProductsPage from '../features/products/pages/ProductsPage';
@@ -40,7 +40,7 @@ function HomePage() {
       if (document.visibilityState === 'visible') { loadBanner(true); loadRegistrationStatus(true); }
     };
     loadBanner(); loadRegistrationStatus();
-    const defaultDate = localDate(Date.now() + 86_400_000);
+    const defaultDate = defaultBookingSelection().date;
     prefetchApi('/courts', 60_000);
     prefetchApi(`/court-availability?date=${defaultDate}`, 20_000);
     prefetchApi('/tournament/schedule', 60_000);

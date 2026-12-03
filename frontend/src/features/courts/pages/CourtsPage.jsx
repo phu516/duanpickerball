@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MapPin, X } from 'lucide-react';
 import { cachedApi, getCached, invalidateCache } from '../../../shared/api/apiClient';
-import { localDate, money } from '../../../shared/utils/format';
+import { money } from '../../../shared/utils/format';
 import { bookingTimes } from '../../bookings/bookingTimes';
 import { courtQuote, rateLabel } from '../../bookings/courtPricing';
+import { defaultBookingSelection } from '../../bookings/defaultBookingSelection';
 import BookingFormPage from '../../bookings/pages/BookingFormPage';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
 import './CourtsPage.css';
@@ -13,29 +14,6 @@ const tournamentMoment = (date, time) => {
   const [year, month, day] = date.split('-');
   return `${time.slice(0, 5)} ngày ${day}/${month}/${year}`;
 };
-
-function getDefaultBookingTimes() {
-  const timeParts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23'
-  }).formatToParts(new Date());
-  const hour = Number(timeParts.find(part => part.type === 'hour')?.value ?? 6);
-  const minute = Number(timeParts.find(part => part.type === 'minute')?.value ?? 0);
-  const roundedMinutes = Math.ceil((hour * 60 + minute) / 30) * 30;
-  const openingMinutes = 6 * 60;
-  const latestStartMinutes = 21 * 60;
-  const startMinutes = roundedMinutes < openingMinutes || roundedMinutes > latestStartMinutes
-    ? openingMinutes
-    : roundedMinutes;
-  const startIndex = (startMinutes - openingMinutes) / 30;
-
-  return {
-    from: bookingTimes[startIndex],
-    to: bookingTimes[startIndex + 4]
-  };
-}
 
 function BookingDialog({ court, date, from, to, calendar, onClose }) {
   const dialogRef = useRef(null);
@@ -96,14 +74,14 @@ function BookingDialog({ court, date, from, to, calendar, onClose }) {
 }
 
 export default function CourtsPage() {
-  const [date, setDate] = useState(() => localDate(Date.now() + 86_400_000));
+  const [defaultSelection] = useState(() => defaultBookingSelection());
+  const [date, setDate] = useState(defaultSelection.date);
   const [courts, setCourts] = useState(() => getCached('/courts') ?? []);
   const [court, setCourt] = useState(null);
   const [error, setError] = useState('');
-  const [defaultBookingTimes] = useState(getDefaultBookingTimes);
-  const [from, setFrom] = useState(defaultBookingTimes.from);
-  const [to, setTo] = useState(defaultBookingTimes.to);
-  const [availability, setAvailability] = useState(() => getCached(`/court-availability?date=${localDate(Date.now() + 86_400_000)}`) ?? []);
+  const [from, setFrom] = useState(defaultSelection.from);
+  const [to, setTo] = useState(defaultSelection.to);
+  const [availability, setAvailability] = useState(() => getCached(`/court-availability?date=${defaultSelection.date}`) ?? []);
   const [availabilityError, setAvailabilityError] = useState('');
   const [availabilityRefresh, setAvailabilityRefresh] = useState(0);
   const [tournamentSchedule, setTournamentSchedule] = useState(() => getCached('/tournament/schedule') ?? null);
@@ -174,6 +152,13 @@ export default function CourtsPage() {
     if (bookingTimes.indexOf(to) < earliestEnd) setTo(bookingTimes[earliestEnd]);
   }
 
+  function changeDate(value) {
+    const selection = defaultBookingSelection(Date.now(), value);
+    setDate(selection.date);
+    setFrom(selection.from);
+    setTo(selection.to);
+  }
+
   const startAt = new Date(`${date}T${from}:00+07:00`).getTime();
   const endAt = new Date(`${date}T${to}:00+07:00`).getTime();
   const tournamentOverlaps = tournamentSchedule && `${date}T${from}` < `${tournamentSchedule.endsOn}T${tournamentSchedule.endsTime.slice(0, 5)}`
@@ -184,8 +169,8 @@ export default function CourtsPage() {
     <div className="court-availability-controls">
       <div><h2>Kiểm tra sân còn trống</h2><p>Chọn ngày và khung giờ muốn chơi trước khi chọn sân.</p></div>
       <div className="court-availability-fields">
-        <DateTimePicker id="court-search-date" label="Ngày chơi" dateOnly required minDate={localDate(new Date())} value={date} onChange={setDate}/>
-        <label>Bắt đầu<select value={from} onChange={event => changeFrom(event.target.value)}>{bookingTimes.slice(0, -4).map(time => <option key={time}>{time}</option>)}</select></label>
+        <DateTimePicker id="court-search-date" label="Ngày chơi" dateOnly required minDate={defaultBookingSelection().date} value={date} onChange={changeDate}/>
+        <label>Bắt đầu<select value={from} onChange={event => changeFrom(event.target.value)}>{bookingTimes.slice(0, -4).map(time => <option key={time} disabled={Date.parse(`${date}T${time}:00+07:00`) <= Date.now()}>{time}</option>)}</select></label>
         <label>Kết thúc<select value={to} onChange={event => setTo(event.target.value)}>{bookingTimes.slice(bookingTimes.indexOf(from) + 4).map(time => <option key={time}>{time}</option>)}</select></label>
       </div>
     </div>

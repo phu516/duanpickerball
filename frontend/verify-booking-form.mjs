@@ -33,7 +33,7 @@ const result = await build({
 const Component = new Function(result.outputFiles[0].text + '; return BookingForm.default;')();
 const court = { id: 1, name: 'Sân 1', slotMinutes: 30, minimumMinutes: 120, depositPercent: 30,
   priceRules: Array.from({ length: 7 }, (_, index) => ({ dayOfWeek: index + 1, startTime: '06:00:00', endTime: '23:00:00', hourlyPrice: 120000, validFrom: '2026-01-01' })) };
-const tree = Component({ court, initialDate: '2099-01-01', calendar: { date: '2099-01-01', slots: [] } });
+const tree = Component({ court, initialDate: '2099-01-01', initialFrom: '17:00', initialTo: '19:00', calendar: { date: '2099-01-01', slots: [] } });
 const text = JSON.stringify(tree);
 assert.ok(text.includes('Tổng tiền sân'));
 assert.ok(text.includes('240.000'));
@@ -58,7 +58,7 @@ assert.equal(created[0].courtId, 1);
 assert.ok(!('totalAmount' in created[0]), 'Server must determine final price');
 assert.deepEqual(routes, ['/booking-payments/TEST1']);
 assert.deepEqual(stored, [['picklezone.booking.TEST1', 'test-token']]);
-const occupiedTree = Component({ court, initialDate: '2099-01-01', calendar: { date: '2099-01-01', slots: [{ courtId: 1, startAt: '2099-01-01T17:00:00+07:00', endAt: '2099-01-01T19:00:00+07:00' }] } });
+const occupiedTree = Component({ court, initialDate: '2099-01-01', initialFrom: '17:00', initialTo: '19:00', calendar: { date: '2099-01-01', slots: [{ courtId: 1, startAt: '2099-01-01T17:00:00+07:00', endAt: '2099-01-01T19:00:00+07:00' }] } });
 assert.equal(find(occupiedTree, node => node.type === 'button' && node.props.className === 'btn primary').props.disabled, true);
 await find(occupiedTree, node => node.type === 'form').props.onSubmit({ preventDefault() {} });
 assert.equal(created.length, 1, 'Occupied court must not be submitted');

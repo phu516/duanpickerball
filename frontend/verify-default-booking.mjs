@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { defaultBookingSelection as selection } from './src/features/bookings/defaultBookingSelection.js';
+assert.deepEqual(selection('2026-12-03T08:15:00+07:00'), { date: '2026-12-03', from: '08:30', to: '10:30' });
+assert.equal(selection('2026-12-03T08:29:59+07:00').from, '08:30');
+assert.equal(selection('2026-12-03T08:30:00+07:00').from, '09:00');
+assert.deepEqual(selection('2026-12-03T05:59:00+07:00'), { date: '2026-12-03', from: '06:00', to: '08:00' });
+assert.deepEqual(selection('2026-12-03T20:45:00+07:00'), { date: '2026-12-03', from: '21:00', to: '23:00' });
+assert.deepEqual(selection('2026-12-03T21:01:00+07:00'), { date: '2026-12-04', from: '06:00', to: '08:00' });
+assert.deepEqual(selection('2026-12-31T23:50:00+07:00'), { date: '2027-01-01', from: '06:00', to: '08:00' });
+assert.deepEqual(selection('2026-12-03T01:15:00Z'), selection('2026-12-03T08:15:00+07:00'));
+assert.deepEqual(selection('2026-12-03T08:15:00+07:00', '2026-12-05'), { date: '2026-12-05', from: '06:00', to: '08:00' });
+console.log('PASS: nearest future half-hour, Vietnam date, opening/closing hours and next-day rollover.');

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { guestBookingApi } from '../api/guestBookingApi';
 import { bookingTimes } from '../bookingTimes';
 import { courtQuote, rateLabel } from '../courtPricing';
-import { bookingTokenKey, localDate, money } from '../../../shared/utils/format';
+import { defaultBookingSelection } from '../defaultBookingSelection';
+import { bookingTokenKey, money } from '../../../shared/utils/format';
 import { navigate } from '../../../app/router';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
 import { usePlayerAuth } from '../../auth/PlayerAuthContext';
@@ -10,11 +11,12 @@ import './BookingFormPage.css';
 
 const offsetDate = (date, time) => `${date}T${time}:00+07:00`;
 
-export default function BookingFormPage({ court, initialDate, initialFrom = '17:00', initialTo = '19:00', calendar }) {
+export default function BookingFormPage({ court, initialDate, initialFrom, initialTo, calendar }) {
   const { user, invalidateSession } = usePlayerAuth();
-  const [date, setDate] = useState(() => initialDate ?? localDate(Date.now() + 86_400_000));
-  const [from, setFrom] = useState(initialFrom);
-  const [to, setTo] = useState(initialTo);
+  const [defaultSelection] = useState(() => defaultBookingSelection(Date.now(), initialDate));
+  const [date, setDate] = useState(() => initialDate ?? defaultSelection.date);
+  const [from, setFrom] = useState(initialFrom ?? defaultSelection.from);
+  const [to, setTo] = useState(initialTo ?? defaultSelection.to);
   const [form, setForm] = useState({ name: user?.fullName || '', phone: user?.phone || '', email: '', note: '' });
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
@@ -104,6 +106,14 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
     clearErrors(field);
   }
 
+  function changeDate(value) {
+    const selection = defaultBookingSelection(Date.now(), value);
+    setDate(selection.date);
+    setFrom(selection.from);
+    setTo(selection.to);
+    clearErrors('date', 'from', 'to');
+  }
+
   function validate() {
     const errors = {};
     if (!date) errors.date = 'Vui lòng chọn ngày chơi.';
@@ -152,8 +162,8 @@ export default function BookingFormPage({ court, initialDate, initialFrom = '17:
   return <section className="booking-panel"><div className="panel-heading"><span className="eyebrow">ĐẶT {court.name.toUpperCase()}</span><h2 id="booking-dialog-title">Chọn lịch và điền thông tin</h2><p>Giữ sân 30 phút để thanh toán cọc. Thời lượng tối thiểu 2 giờ.</p></div>
     <form className="form-grid booking-form" onSubmit={submit} noValidate>
       <div className="schedule-fields">
-        <div className="booking-date-field"><DateTimePicker id="booking-date" label="Ngày chơi" dateOnly required minDate={localDate(new Date())} value={date} invalid={!!fieldErrors.date} errorId={fieldErrors.date ? 'booking-date-error' : undefined} inputRef={node => { inputRefs.current.date = node; }} onChange={value => { setDate(value); clearErrors('date', 'from', 'to'); }}/>{fieldErrors.date && <small className="booking-field-error" id="booking-date-error">{fieldErrors.date}</small>}</div>
-        <label>Bắt đầu<select required value={from} aria-invalid={!!fieldErrors.from} aria-describedby={fieldErrors.from ? 'booking-from-error' : undefined} ref={node => { inputRefs.current.from = node; }} onChange={e => { setFrom(e.target.value); clearErrors('from', 'to'); }}><option value="">Chọn giờ</option>{bookingTimes.slice(0, -4).map(time => <option key={time}>{time}</option>)}</select>{fieldErrors.from && <small className="booking-field-error" id="booking-from-error">{fieldErrors.from}</small>}</label>
+        <div className="booking-date-field"><DateTimePicker id="booking-date" label="Ngày chơi" dateOnly required minDate={defaultBookingSelection().date} value={date} invalid={!!fieldErrors.date} errorId={fieldErrors.date ? 'booking-date-error' : undefined} inputRef={node => { inputRefs.current.date = node; }} onChange={changeDate}/>{fieldErrors.date && <small className="booking-field-error" id="booking-date-error">{fieldErrors.date}</small>}</div>
+        <label>Bắt đầu<select required value={from} aria-invalid={!!fieldErrors.from} aria-describedby={fieldErrors.from ? 'booking-from-error' : undefined} ref={node => { inputRefs.current.from = node; }} onChange={e => { setFrom(e.target.value); clearErrors('from', 'to'); }}><option value="">Chọn giờ</option>{bookingTimes.slice(0, -4).map(time => <option key={time} disabled={Date.parse(`${date}T${time}:00+07:00`) <= Date.now()}>{time}</option>)}</select>{fieldErrors.from && <small className="booking-field-error" id="booking-from-error">{fieldErrors.from}</small>}</label>
         <label>Kết thúc<select required value={to} aria-invalid={!!fieldErrors.to} aria-describedby={fieldErrors.to ? 'booking-to-error' : undefined} ref={node => { inputRefs.current.to = node; }} onChange={e => { setTo(e.target.value); clearErrors('to'); }}><option value="">Chọn giờ</option>{bookingTimes.map(time => <option key={time}>{time}</option>)}</select>{fieldErrors.to && <small className="booking-field-error" id="booking-to-error">{fieldErrors.to}</small>}</label>
       </div>
       <label>Họ và tên *<input required minLength="2" value={form.name} aria-invalid={!!fieldErrors.name} aria-describedby={fieldErrors.name ? 'booking-name-error' : undefined} ref={node => { inputRefs.current.name = node; }} onChange={e => updateForm('name', e.target.value)}/>{fieldErrors.name && <small className="booking-field-error" id="booking-name-error">{fieldErrors.name}</small>}</label>
