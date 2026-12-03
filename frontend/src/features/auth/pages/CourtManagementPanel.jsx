@@ -34,6 +34,8 @@ export default function CourtManagementPanel({ courts, onChanged }) {
   const [courtDraft, setCourtDraft] = useState(emptyCourtDraft);
   const [newCourtPrice, setNewCourtPrice] = useState(120000);
   const [priceEdit, setPriceEdit] = useState(null);
+  const [savingPrice, setSavingPrice] = useState(false);
+  const savingPriceRef = useRef(false);
   const [nowTime, setNowTime] = useState(currentVietnamTime);
   const [lockConfirmationOpen, setLockConfirmationOpen] = useState(false);
   const courtDialogRef = useRef(null);
@@ -75,8 +77,17 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     courtDialogRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      previouslyFocused?.focus?.();
+    };
+  }, [selectedCourt?.id]);
+
+  useEffect(() => {
+    if (!selectedCourt) return undefined;
     function closeOnEscape(event) {
       if (event.key === 'Escape') {
+        if (savingPriceRef.current) return;
         if (priceEdit) setPriceEdit(null);
         else if (lockConfirmationOpen) setLockConfirmationOpen(false);
         else setSelectedCourt(null);
@@ -85,8 +96,6 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     window.addEventListener('keydown', closeOnEscape);
     return () => {
       window.removeEventListener('keydown', closeOnEscape);
-      document.body.style.overflow = previousOverflow;
-      previouslyFocused?.focus?.();
     };
   }, [selectedCourt, lockConfirmationOpen, priceEdit]);
 
@@ -240,7 +249,17 @@ export default function CourtManagementPanel({ courts, onChanged }) {
 
   async function changePrice(event) {
     event.preventDefault();
-    if (!selectedCourt || !priceEdit) return;
+    if (!selectedCourt || !priceEdit || savingPriceRef.current) return;
+    const today = localDate(new Date());
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(priceEdit.effectiveFrom || '') || priceEdit.effectiveFrom < today) {
+      setPriceEdit(current => ({ ...current, formError: 'Vui lòng chọn ngày áp dụng từ hôm nay trở đi.' }));
+      return;
+    }
+    if (priceEdit.rows.some(row => !slotTimes.includes(row.startTime) || !slotTimes.includes(row.endTime)
+      || row.startTime >= row.endTime || !Number.isFinite(Number(row.hourlyPrice)) || Number(row.hourlyPrice) <= 0)) {
+      setPriceEdit(current => ({ ...current, formError: 'Vui lòng chọn giờ kết thúc sau giờ bắt đầu và nhập giá lớn hơn 0.' }));
+      return;
+    }
     const sorted = [...priceEdit.rows].sort((a, b) => a.startTime.localeCompare(b.startTime));
     for (let i = 1; i < sorted.length; i++) {
       if (sorted[i].startTime < sorted[i - 1].endTime) {
@@ -248,9 +267,14 @@ export default function CourtManagementPanel({ courts, onChanged }) {
         return;
       }
     }
-    await run(async () => {
+    savingPriceRef.current = true;
+    setSavingPrice(true);
+    setPriceEdit(current => ({ ...current, formError: '' }));
+    setMessage('');
+    let savedRows = 0;
+    try {
       for (const row of sorted) {
-        await api(`/admin/courts/${selectedCourt.id}/price-rules/slot-price`, {
+        const updatedRules = await api(`/admin/courts/${selectedCourt.id}/price-rules/slot-price`, {
           method: 'POST',
           body: {
             dayOfWeek: priceEdit.dayOfWeek,
@@ -261,8 +285,24 @@ export default function CourtManagementPanel({ courts, onChanged }) {
             applyAllDays: priceEdit.applyAllDays,
           },
         });
+        savedRows++;
+        setAllPriceRules(current => [...current.filter(rule => rule.courtId !== selectedCourt.id), ...updatedRules]);
       }
-    }, () => setPriceEdit(null));
+      setPriceEdit(null);
+      setMessage('Đã cập nhật.');
+      try {
+        await Promise.all([reloadPanelData(), onChanged()]);
+      } catch {
+        setMessage('Đã lưu giá thành công. Chưa tải lại được dữ liệu; vui lòng tải lại trang.');
+      }
+    } catch (error) {
+      const detail = error.status === 401 || (error.status === 403 && error.code === 'ACCESS_DENIED')
+        ? 'Phiên quản trị không còn quyền cập nhật giá. Vui lòng đăng nhập lại tài khoản quản lý.' : error.message;
+      setPriceEdit(current => current && ({ ...current, formError: `${savedRows ? `Đã lưu ${savedRows}/${sorted.length} khung giờ. ` : ''}${detail}` }));
+    } finally {
+      savingPriceRef.current = false;
+      setSavingPrice(false);
+    }
   }
 
   async function toggleCourtLock() {
@@ -372,7 +412,7 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     )}
     {priceEdit && selectedCourt && createPortal(
       <div className="court-price-modal-backdrop" onMouseDown={event => {
-        if (event.target === event.currentTarget) setPriceEdit(null);
+        if (event.target === event.currentTarget && !savingPrice) setPriceEdit(null);
       }}>
         <section className="court-price-modal" role="dialog" aria-modal="true" aria-labelledby="court-price-modal-title">
           <div className="court-price-modal-head">
@@ -380,7 +420,7 @@ export default function CourtManagementPanel({ courts, onChanged }) {
               <span className="eyebrow">{selectedCourt.code} · {selectedCourt.name}</span>
               <h3 id="court-price-modal-title">Chi tiết giá · {weekdayNames[priceEdit.dayOfWeek]}</h3>
             </div>
-            <button type="button" className="court-modal-close" aria-label="Đóng cửa sổ chi tiết giá" onClick={() => setPriceEdit(null)}>
+            <button type="button" className="court-modal-close" disabled={savingPrice} aria-label="Đóng cửa sổ chi tiết giá" onClick={() => setPriceEdit(null)}>
               <X size={18} strokeWidth={2.25} aria-hidden="true"/>
             </button>
           </div>
@@ -402,7 +442,8 @@ export default function CourtManagementPanel({ courts, onChanged }) {
               </div>
             </div>;
           })()}
-          <form className="court-price-modal-form" onSubmit={changePrice}>
+          <form className="court-price-modal-form" onSubmit={changePrice} noValidate aria-busy={savingPrice}>
+            <fieldset disabled={savingPrice} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'contents' }}>
             <div className="court-price-rows">
               {priceEdit.rows.map((row, index) => <div key={index} className="court-price-row-card">
                 <div className="court-price-row-head">
@@ -441,8 +482,9 @@ export default function CourtManagementPanel({ courts, onChanged }) {
             {priceEdit.formError && <p className="inline-message error" role="alert">{priceEdit.formError}</p>}
             <div className="court-price-modal-actions">
               <button type="button" className="btn outline" onClick={() => setPriceEdit(null)}>Hủy</button>
-              <button className="btn primary">Lưu giá</button>
+              <button type="submit" className="btn primary" disabled={savingPrice}>{savingPrice ? 'Đang lưu giá…' : 'Lưu giá'}</button>
             </div>
+            </fieldset>
           </form>
         </section>
       </div>,
