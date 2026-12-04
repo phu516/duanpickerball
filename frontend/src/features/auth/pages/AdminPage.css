@@ -282,3 +282,16 @@
   box-shadow: inset 0 2px 5px rgb(0 0 0 / 18%);
 }
 
+.bookings-table .booking-action:disabled {
+  cursor: wait;
+  opacity: .65;
+  pointer-events: none;
+}
+
+.booking-action-error {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  color: #a62128;
+}
+

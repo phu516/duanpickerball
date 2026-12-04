@@ -169,7 +169,9 @@ public class BookingService {
 
     @Transactional
     public BookingResponse checkIn(Long id) {
-        Booking booking = byId(id);
+        Booking booking = lockById(id);
+        // A retry after the first request committed must return the saved result.
+        if (booking.getStatus().equals("CHECKED_IN")) return BookingResponse.from(booking, null);
         if (!booking.getStatus().equals("CONFIRMED")) {
             throw conflict("INVALID_CHECK_IN", "Chỉ nhận sân cho phiếu đã đặt cọc");
         }

@@ -150,6 +150,55 @@ class BookingServiceIntegrationTest {
     }
 
     @Test
+    void retryingCheckInReturnsTheAlreadySavedResult() {
+        Booking booking = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(5));
+        assertEquals("CHECKED_IN", bookings.checkIn(booking.getId()).status());
+        assertEquals("CHECKED_IN", bookings.checkIn(booking.getId()).status());
+        assertEquals("CHECKED_IN", bookings.adminDetail(booking.getId()).status());
+    }
+
+    @Test
+    void concurrentCheckInsBothReturnTheSameSavedStatus() throws Exception {
+        Booking booking = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(5));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch go = new CountDownLatch(1);
+        Callable<String> attempt = () -> {
+            ready.countDown();
+            go.await();
+            return bookings.checkIn(booking.getId()).status();
+        };
+        try {
+            Future<String> first = pool.submit(attempt);
+            Future<String> second = pool.submit(attempt);
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            go.countDown();
+            assertEquals("CHECKED_IN", first.get(10, TimeUnit.SECONDS));
+            assertEquals("CHECKED_IN", second.get(10, TimeUnit.SECONDS));
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test
+    void checkInStillRejectsLateArrivalAndUnpaidBookings() {
+        Booking late = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(31));
+        BusinessException lateError = assertThrows(BusinessException.class, () -> bookings.checkIn(late.getId()));
+        assertEquals("ARRIVAL_TOO_LATE", lateError.code());
+        BookingResponse unpaid = bookings.create(request(court.getId(), start, start.plusHours(1)));
+        BusinessException unpaidError = assertThrows(BusinessException.class, () -> bookings.checkIn(unpaid.id()));
+        assertEquals("INVALID_CHECK_IN", unpaidError.code());
+    }
+
+    @Test
+    void retryDoesNotReopenACompletedBooking() {
+        Booking completed = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).minusHours(3));
+        completed.complete();
+        bookingRecords.saveAndFlush(completed);
+        BusinessException error = assertThrows(BusinessException.class, () -> bookings.checkIn(completed.getId()));
+        assertEquals("INVALID_CHECK_IN", error.code());
+        assertEquals("COMPLETED", bookings.adminDetail(completed.getId()).status());
+    }
+
+    @Test
     void releasingUnpaidHoldFreesCourtAndRequiresBookingToken() {
         BookingResponse hold = bookings.create(request(court.getId(), start, start.plusHours(2)));
         assertThrows(BusinessException.class, () -> bookings.releaseUnpaidHold(hold.bookingCode(), "invalid-token"));
