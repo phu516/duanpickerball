@@ -7,6 +7,8 @@ import com.pickleball.auth.repository.UserAccountRepository;
 import com.pickleball.auth.service.PlayerAccountService;
 import com.pickleball.common.exception.GlobalExceptionHandler;
 import com.pickleball.config.SecurityConfig;
+import com.pickleball.court.controller.CourtController;
+import com.pickleball.court.service.CourtService;
 import com.pickleball.booking.controller.GuestBookingController;
 import com.pickleball.booking.dto.BookingRequest;
 import com.pickleball.booking.service.BookingService;
@@ -54,16 +56,18 @@ class PlayerAuthHttpIntegrationTest {
     @EntityScan(basePackageClasses = UserAccount.class)
     @EnableJpaRepositories(basePackageClasses = UserAccountRepository.class)
     @Import({SecurityConfig.class, AuthController.class, PlayerAuthController.class,
-            PlayerAccountService.class, GlobalExceptionHandler.class, GuestBookingController.class})
+            PlayerAccountService.class, GlobalExceptionHandler.class, GuestBookingController.class, CourtController.class})
     static class TestApplication {
         @Bean JavaMailSender mailSender() { return mock(JavaMailSender.class); }
         @Bean BookingService bookingService() { return mock(BookingService.class); }
+        @Bean CourtService courtService() { return mock(CourtService.class); }
     }
 
     @LocalServerPort int port;
     @Autowired JavaMailSender mail;
     @Autowired ObjectMapper mapper;
     @Autowired BookingService bookings;
+    @Autowired CourtService courts;
     @Autowired UserAccountRepository users;
     @Autowired org.springframework.security.crypto.password.PasswordEncoder passwords;
 
@@ -129,11 +133,11 @@ class PlayerAuthHttpIntegrationTest {
                         .header(csrf.get("headerName").asString(), csrf.get("token").asString())
                         .header("Content-Type", "application/x-www-form-urlencoded")
                         .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=Password123")).build());
-                assertEquals(200, roleLogin.statusCode(), roleLogin.body());
+                assertEquals(401, roleLogin.statusCode(), roleLogin.body());
                 csrf = mapper.readTree(send(browser, request("/auth/csrf").GET().build()).body());
                 var forbidden = send(browser, bookingRequest(csrf));
-                assertEquals(403, forbidden.statusCode(), forbidden.body());
-                assertEquals("ACCESS_DENIED", mapper.readTree(forbidden.body()).get("code").asString());
+                assertEquals(401, forbidden.statusCode(), forbidden.body());
+                assertEquals("LOGIN_REQUIRED", mapper.readTree(forbidden.body()).get("code").asString());
                 assertEquals(204, send(browser, request("/auth/logout")
                         .header(csrf.get("headerName").asString(), csrf.get("token").asString())
                         .POST(HttpRequest.BodyPublishers.noBody()).build()).statusCode());
@@ -168,6 +172,97 @@ class PlayerAuthHttpIntegrationTest {
             assertEquals(200, reset.statusCode(), reset.body());
 
         }
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void customerAndAdminStayIndependentInOneBrowser(boolean adminFirst) throws Exception {
+        String suffix = java.util.UUID.randomUUID().toString();
+        String admin = "admin-" + suffix;
+        String player = "player-" + suffix;
+        users.save(new UserAccount(admin, passwords.encode("Password123"), "ADMIN"));
+        users.save(new UserAccount(player, passwords.encode("Password123"), "PLAYER"));
+        var cookies = new CookieManager(null, CookiePolicy.ACCEPT_ALL);
+        try (var browser = HttpClient.newBuilder().cookieHandler(cookies).build()) {
+            login(browser, adminFirst ? "/admin/auth" : "/auth", adminFirst ? admin : player);
+            login(browser, adminFirst ? "/auth" : "/admin/auth", adminFirst ? player : admin);
+            assertAccount(browser, "/admin/me", admin);
+            assertAccount(browser, "/auth/me", player);
+
+            var sessionCookies = cookies.getCookieStore().getCookies().stream()
+                    .filter(cookie -> cookie.getName().endsWith("_SESSION")).toList();
+            assertEquals(2, sessionCookies.size());
+            assertTrue(sessionCookies.stream().allMatch(java.net.HttpCookie::isHttpOnly));
+            assertNotEquals(sessionCookies.get(0).getValue(), sessionCookies.get(1).getValue());
+
+            var adminCsrf = csrf(browser, "/admin/auth");
+            var playerCsrf = csrf(browser, "/auth");
+            String priceBody = """
+                    {"dayOfWeek":5,"startTime":"06:00:00","endTime":"23:00:00",
+                     "hourlyPrice":8000,"effectiveFrom":"2030-01-01","applyAllDays":false}
+                    """;
+            var price = post(browser, "/admin/courts/1/price-rules/slot-price", adminCsrf, priceBody);
+            assertEquals(200, price.statusCode(), price.body());
+            verify(courts, atLeastOnce()).setSlotPrice(eq(1L), argThat(change -> change.hourlyPrice().intValue() == 8000));
+            var crossedToken = post(browser, "/admin/courts/1/price-rules/slot-price", playerCsrf, priceBody);
+            assertEquals(403, crossedToken.statusCode());
+            assertEquals("CSRF_INVALID", mapper.readTree(crossedToken.body()).get("code").asString());
+
+            assertEquals(204, post(browser, "/auth/logout", playerCsrf, null).statusCode());
+            assertEquals(401, send(browser, request("/auth/me").GET().build()).statusCode());
+            assertAccount(browser, "/admin/me", admin);
+            // The admin CSRF token also survives customer logout/login.
+            login(browser, "/auth", player);
+            assertEquals(200, post(browser, "/admin/courts/1/price-rules/slot-price", adminCsrf, priceBody).statusCode());
+            playerCsrf = csrf(browser, "/auth");
+            assertEquals(204, post(browser, "/admin/auth/logout", adminCsrf, null).statusCode());
+            assertEquals(401, send(browser, request("/admin/me").GET().build()).statusCode());
+            assertAccount(browser, "/auth/me", player);
+            assertEquals(204, post(browser, "/auth/logout", playerCsrf, null).statusCode());
+        }
+    }
+
+    @Test
+    void playerCannotAuthenticateThroughManagementLogin() throws Exception {
+        String player = "wrong-realm-" + java.util.UUID.randomUUID();
+        users.save(new UserAccount(player, passwords.encode("Password123"), "PLAYER"));
+        try (var browser = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+            var token = csrf(browser, "/admin/auth");
+            var response = send(browser, request("/admin/auth/login")
+                    .header(token.get("headerName").asString(), token.get("token").asString())
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString("username=" + player + "&password=Password123")).build());
+            assertEquals(401, response.statusCode(), response.body());
+            assertEquals(401, send(browser, request("/admin/me").GET().build()).statusCode());
+        }
+    }
+
+    private tools.jackson.databind.JsonNode csrf(HttpClient browser, String realm) throws Exception {
+        var response = send(browser, request(realm + "/csrf").GET().build());
+        assertEquals(200, response.statusCode(), response.body());
+        return mapper.readTree(response.body());
+    }
+
+    private void login(HttpClient browser, String realm, String username) throws Exception {
+        var token = csrf(browser, realm);
+        var response = send(browser, request(realm + "/login")
+                .header(token.get("headerName").asString(), token.get("token").asString())
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=Password123")).build());
+        assertEquals(200, response.statusCode(), response.body());
+    }
+
+    private void assertAccount(HttpClient browser, String path, String username) throws Exception {
+        var response = send(browser, request(path).GET().build());
+        assertEquals(200, response.statusCode(), response.body());
+        assertEquals(username, mapper.readTree(response.body()).get("username").asString());
+    }
+
+    private HttpResponse<String> post(HttpClient browser, String path, tools.jackson.databind.JsonNode token, String body) throws Exception {
+        return send(browser, request(path)
+                .header(token.get("headerName").asString(), token.get("token").asString())
+                .header("Content-Type", "application/json")
+                .POST(body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build());
     }
 
     private HttpRequest bookingRequest(tools.jackson.databind.JsonNode csrf) {

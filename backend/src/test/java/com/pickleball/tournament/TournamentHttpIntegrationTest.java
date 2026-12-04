@@ -135,7 +135,7 @@ class TournamentHttpIntegrationTest {
     void registrationRequiresAListedCategory() throws Exception {
         login("ADMIN");
         assertEquals(200, save(dateBody(), csrf()).statusCode());
-        JsonNode token = csrf();
+        JsonNode token = mapper.readTree(send(request("/auth/csrf").GET().build()).body());
 
         HttpResponse<String> invalid = send(request("/tournament/registrations")
                 .header("Content-Type", "application/json")
@@ -199,7 +199,8 @@ class TournamentHttpIntegrationTest {
         assertEquals(404, missing.statusCode(), missing.body());
         HttpResponse<String> directError = send(HttpRequest.newBuilder(
                 URI.create("http://localhost:" + port + "/error")).GET().build());
-        assertEquals(403, directError.statusCode(), directError.body());
+        // Direct /error requests use the customer realm, which has no login here.
+        assertEquals(401, directError.statusCode(), directError.body());
     }
 
     @Test
@@ -215,7 +216,7 @@ class TournamentHttpIntegrationTest {
         String password = "tournament-test-password";
         users.save(new UserAccount(username, passwords.encode(password), role));
         JsonNode token = csrf();
-        HttpResponse<String> login = send(request("/auth/login")
+        HttpResponse<String> login = send(request("/admin/auth/login")
                 .header(token.get("headerName").asString(), token.get("token").asString())
                 .header("Content-Type", "application/x-www-form-urlencoded")
                 .POST(HttpRequest.BodyPublishers.ofString("username=" + username + "&password=" + password))
@@ -224,7 +225,7 @@ class TournamentHttpIntegrationTest {
     }
 
     private JsonNode csrf() throws Exception {
-        HttpResponse<String> response = send(request("/auth/csrf").GET().build());
+        HttpResponse<String> response = send(request("/admin/auth/csrf").GET().build());
         assertEquals(200, response.statusCode(), response.body());
         return mapper.readTree(response.body());
     }

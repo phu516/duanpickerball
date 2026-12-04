@@ -38,7 +38,7 @@ export default function AdminPage() {
   useEffect(() => {
     if (!admin) return undefined;
     const verifySession = () => api('/admin/me').catch(error => {
-      if (error.status === 401) {
+      if (error.status === 401 || (error.status === 403 && error.code === 'ACCESS_DENIED')) {
         setAdmin(false);
         setMessage('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
       }
@@ -108,8 +108,10 @@ export default function AdminPage() {
   async function login(event) {
     event.preventDefault(); setMessage('');
     try {
-      await api('/auth/login', { method: 'POST', body: new URLSearchParams(credentials), form: true });
-      resetCsrf(); setAdmin(true); refresh();
+      await api('/admin/auth/login', { method: 'POST', body: new URLSearchParams(credentials), form: true });
+      resetCsrf('admin');
+      await api('/admin/me');
+      setAdmin(true); refresh();
     } catch (e) { setMessage(e.message); }
   }
   async function run(action) { try { await action(); await refresh(); setMessage('Đã cập nhật.'); } catch (e) { setMessage(e.message); } }
@@ -166,7 +168,7 @@ export default function AdminPage() {
       fulfillmentOptions: ['STORE_PICKUP', 'COURT_DELIVERY'] }));
   }
   if (!admin) return <section className="container section narrow"><span className="eyebrow">KHU VỰC QUẢN LÝ</span><h1>Đăng nhập admin</h1><p>Đăng nhập bằng tài khoản quản trị để quản lý sân và đơn hàng.</p>{message && <p className="inline-message error">{message}</p>}<form className="detail-card form-stack" onSubmit={login}><label>Tài khoản<input autoComplete="username" value={credentials.username} onChange={e => setCredentials({ ...credentials, username: e.target.value })}/></label><label>Mật khẩu<input type="password" autoComplete="current-password" value={credentials.password} onChange={e => setCredentials({ ...credentials, password: e.target.value })}/></label><button className="btn primary">Đăng nhập</button></form></section>;
-  return <section className="container section admin"><div className="section-heading"><div><span className="eyebrow">PICKLEZONE MANAGER</span><h1>Quản lý cửa hàng & sân</h1></div><button className="btn outline" onClick={() => run(async () => { await api('/auth/logout', { method: 'POST' }); resetCsrf(); setAdmin(false); })}>Đăng xuất</button></div>{message && <p className="inline-message">{message}</p>}
+  return <section className="container section admin"><div className="section-heading"><div><span className="eyebrow">PICKLEZONE MANAGER</span><h1>Quản lý cửa hàng & sân</h1></div><button className="btn outline" onClick={() => run(async () => { await api('/admin/auth/logout', { method: 'POST' }); resetCsrf('admin'); setAdmin(false); })}>Đăng xuất</button></div>{message && <p className="inline-message">{message}</p>}
     <div className="stats"><div><b>{courts.length}</b><span>Sân</span></div><div><b>{bookings.length}</b><span>Phiếu</span></div><div><b>{orders.length}</b><span>Đơn</span></div><div><b>{products.length}</b><span>Sản phẩm</span></div></div>
     <div className="tabs">{[['bookings','Phiếu sân'],['courts','Sân & giá'],['orders','Đơn hàng'],['products','Sản phẩm'],['payments','Thanh toán'],['hero','Giải đấu'],['elo','Elo']].map(([key, label]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
     {tab === 'elo' && <EloAdmin/>}

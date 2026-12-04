@@ -10,11 +10,16 @@ import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Import;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
+import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -27,6 +32,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 @Configuration
+@Import(SessionConfig.class)
 public class SecurityConfig {
     @Bean
     public SessionRegistry sessionRegistry() { return new SessionRegistryImpl(); }
@@ -53,10 +59,29 @@ public class SecurityConfig {
     }
 
     @Bean
+    @Order(1)
+    public SecurityFilterChain managementSecurityFilterChain(HttpSecurity http, ObjectMapper mapper,
+            SessionRegistry sessions, UserDetailsService users, PasswordEncoder passwords,
+            @Value("${app.frontend-origin}") String origin,
+            @Value("${server.servlet.session.cookie.same-site:lax}") String cookieSameSite,
+            @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookies) throws Exception {
+        http.securityMatcher("/api/v1/admin/**", "/api/v1/staff/**");
+        return configure(http, mapper, sessions, users, passwords, origin, cookieSameSite, secureCookies, true);
+    }
+
+    @Bean
+    @Order(2)
     public SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectMapper mapper, SessionRegistry sessions,
+                                                   UserDetailsService users, PasswordEncoder passwords,
                                                    @Value("${app.frontend-origin}") String origin,
                                                    @Value("${server.servlet.session.cookie.same-site:lax}") String cookieSameSite,
                                                    @Value("${server.servlet.session.cookie.secure:false}") boolean secureCookies) throws Exception {
+        return configure(http, mapper, sessions, users, passwords, origin, cookieSameSite, secureCookies, false);
+    }
+
+    private SecurityFilterChain configure(HttpSecurity http, ObjectMapper mapper, SessionRegistry sessions,
+            UserDetailsService users, PasswordEncoder passwords, String origin, String cookieSameSite,
+            boolean secureCookies, boolean management) throws Exception {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(java.util.List.of(origin));
         cors.setAllowedMethods(java.util.List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
@@ -66,12 +91,25 @@ public class SecurityConfig {
         corsSource.registerCorsConfiguration("/**", cors);
 
         CookieCsrfTokenRepository csrfTokens = CookieCsrfTokenRepository.withHttpOnlyFalse();
+        csrfTokens.setCookieName(management ? "PICKLE_ADMIN_XSRF" : "XSRF-TOKEN");
+        csrfTokens.setCookiePath("/");
         csrfTokens.setCookieCustomizer(cookie -> {
             cookie.sameSite(cookieSameSite);
             if (secureCookies) cookie.secure(true);
         });
 
-        http.cors(c -> c.configurationSource(corsSource))
+        // Reject accounts from the other realm before replacing an existing login.
+        var provider = new DaoAuthenticationProvider(username -> {
+            var user = users.loadUserByUsername(username);
+            boolean allowed = user.getAuthorities().stream().anyMatch(authority -> management
+                    ? java.util.Set.of("ROLE_ADMIN", "ROLE_STAFF").contains(authority.getAuthority())
+                    : "ROLE_PLAYER".equals(authority.getAuthority()));
+            if (!allowed) throw new UsernameNotFoundException(username);
+            return user;
+        });
+        provider.setPasswordEncoder(passwords);
+        http.authenticationManager(new ProviderManager(provider))
+                .cors(c -> c.configurationSource(corsSource))
                 .sessionManagement(session -> session.maximumSessions(-1).sessionRegistry(sessions))
                 .csrf(c -> c.csrfTokenRepository(csrfTokens)
                         .ignoringRequestMatchers("/api/v1/webhooks/payos"))
@@ -79,6 +117,7 @@ public class SecurityConfig {
                         // Render the original HTTP error instead of replacing it
                         // with a 403 when the servlet container dispatches to /error.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .requestMatchers("/api/v1/admin/auth/csrf", "/api/v1/admin/auth/login").permitAll()
                         // Keep already-authenticated sessions working if their authority was
                         // created from a lowercase legacy role before normalizeRole was applied.
                         .requestMatchers("/api/v1/admin/**").hasAnyAuthority("ROLE_ADMIN", "ROLE_admin")
@@ -87,7 +126,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/guest/bookings").hasAnyAuthority("ROLE_PLAYER", "ROLE_player")
                         .requestMatchers("/api/v1/**").permitAll()
                         .anyRequest().denyAll())
-                .formLogin(form -> form.loginProcessingUrl("/api/v1/auth/login")
+                .formLogin(form -> form.loginProcessingUrl(management ? "/api/v1/admin/auth/login" : "/api/v1/auth/login")
                         .successHandler((request, response, authentication) -> {
                             response.setCharacterEncoding(StandardCharsets.UTF_8.name());
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
@@ -99,7 +138,7 @@ public class SecurityConfig {
                             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
                             mapper.writeValue(response.getWriter(), ApiError.of("LOGIN_FAILED", "Sai tài khoản hoặc mật khẩu"));
                         }))
-                .logout(logout -> logout.logoutUrl("/api/v1/auth/logout")
+                .logout(logout -> logout.logoutUrl(management ? "/api/v1/admin/auth/logout" : "/api/v1/auth/logout")
                         .logoutSuccessHandler((request, response, authentication) -> response.setStatus(204)))
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> {

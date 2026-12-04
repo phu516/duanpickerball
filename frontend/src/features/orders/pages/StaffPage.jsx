@@ -14,7 +14,7 @@ export default function StaffPage() {
   }
   async function login(event) {
     event.preventDefault();
-    try { await api('/auth/login', { method: 'POST', body: new URLSearchParams(credentials), form: true }); resetCsrf(); load(); }
+    try { await api('/admin/auth/login', { method: 'POST', body: new URLSearchParams(credentials), form: true }); resetCsrf('admin'); load(); }
     catch (error) { setMessage(error.message); }
   }
   async function action(id, name) {

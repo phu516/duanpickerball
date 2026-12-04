@@ -1,5 +1,5 @@
-const baseUrl = import.meta.env.VITE_API_URL || '/api/v1';
-let csrf;
+const baseUrl = import.meta.env?.VITE_API_URL || '/api/v1';
+const csrfTokens = new Map();
 const responseCache = new Map();
 const inflightGets = new Map();
 
@@ -15,17 +15,23 @@ export function invalidateCache(prefix) {
   }
 }
 
-async function loadCsrf() {
-  const response = await fetch(`${baseUrl}/auth/csrf`, { credentials: 'include' });
+const sessionRealm = path => /^\/(admin|staff)(\/|$)/.test(path) ? 'admin' : 'player';
+
+async function loadCsrf(realm) {
+  const path = realm === 'admin' ? '/admin/auth/csrf' : '/auth/csrf';
+  const response = await fetch(`${baseUrl}${path}`, { credentials: 'include' });
   if (!response.ok) throw new Error('Không lấy được phiên bảo mật.');
-  csrf = await response.json();
+  const csrf = await response.json();
+  csrfTokens.set(realm, csrf);
   return csrf;
 }
 
 export async function api(path, { method = 'GET', body, token, form = false, requestKey, csrfRetry = true } = {}) {
   // Reuse the cached CSRF token for writes; if session rotation invalidates it,
   // the 403 CSRF_INVALID retry below fetches a fresh token and replays once.
-  if (method !== 'GET' && !csrf) await loadCsrf();
+  const realm = sessionRealm(path);
+  if (method !== 'GET' && !csrfTokens.has(realm)) await loadCsrf(realm);
+  const csrf = csrfTokens.get(realm);
   const headers = {};
   if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
   if (csrf && method !== 'GET') headers[csrf.headerName] = csrf.token;
@@ -38,7 +44,7 @@ export async function api(path, { method = 'GET', body, token, form = false, req
   const data = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 403 && data?.code === 'CSRF_INVALID' && csrfRetry) {
-      csrf = undefined;
+      csrfTokens.delete(realm);
       return api(path, { method, body, token, form, requestKey, csrfRetry: false });
     }
     const message = data?.code === 'CSRF_INVALID'
@@ -96,4 +102,8 @@ export function prefetchApi(path, ttlMs = 30_000) {
   fetchAndCache(path).catch(() => {});
 }
 
-export function resetCsrf() { csrf = undefined; }
+export function resetCsrf(realm = 'player') {
+  csrfTokens.delete(realm);
+  invalidateCache(realm === 'admin' ? '/admin/' : '/auth/');
+  if (realm === 'admin') invalidateCache('/staff/');
+}

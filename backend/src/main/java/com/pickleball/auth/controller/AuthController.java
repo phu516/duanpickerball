@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1")
 public class AuthController {
-    @GetMapping("/auth/csrf")
+    @GetMapping({"/auth/csrf", "/admin/auth/csrf"})
     public Map<String, String> csrf(HttpServletRequest request) {
         CsrfToken token = (CsrfToken) request.getAttribute(CsrfToken.class.getName());
         return Map.of("headerName", token.getHeaderName(), "token", token.getToken());
