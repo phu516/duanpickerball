@@ -4,6 +4,7 @@ import { createBookingCheckoutLoader } from './bookingPaymentFlow';
 import { paymentQr } from './paymentQr';
 
 export const bookingCheckout = createBookingCheckoutLoader({
+  checkout: paymentApi.bookingCheckout,
   getBooking: guestBookingApi.detail,
   listPayments: paymentApi.bookingList,
   createPayment: (code, token) => paymentApi.booking(code, token, 'DEPOSIT'),

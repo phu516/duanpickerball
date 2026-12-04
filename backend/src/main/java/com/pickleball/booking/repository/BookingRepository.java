@@ -9,6 +9,9 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
+    @Query(value = "select * from bookings where booking_code = :code for update", nativeQuery = true)
+    Optional<Booking> findLockedByBookingCode(@Param("code") String code);
+
     @Query(value = "select * from bookings where id = :id for update", nativeQuery = true)
     Optional<Booking> findLockedById(@Param("id") Long id);
 

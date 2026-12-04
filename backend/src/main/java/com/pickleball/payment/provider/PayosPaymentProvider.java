@@ -18,6 +18,7 @@ import vn.payos.model.webhooks.WebhookData;
 @Component
 @ConditionalOnProperty(name = "app.payment.provider", havingValue = "PAYOS")
 public class PayosPaymentProvider implements PaymentProvider {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PayosPaymentProvider.class);
     private final PayOS client;
 
     public PayosPaymentProvider(@Value("${app.payment.payos.client-id}") String clientId,
@@ -43,6 +44,7 @@ public class PayosPaymentProvider implements PaymentProvider {
                 .cancelUrl(returnUrl)
                 .expiredAt(expiresAt.toEpochSecond(ZoneOffset.UTC))
                 .build();
+        long started = System.nanoTime();
         try {
             CreatePaymentLinkResponse result = client.paymentRequests().create(request);
             if (!Long.valueOf(orderCode).equals(result.getOrderCode())
@@ -55,6 +57,8 @@ public class PayosPaymentProvider implements PaymentProvider {
         } catch (RuntimeException exception) {
             throw new BusinessException(HttpStatus.BAD_GATEWAY, "PAYOS_UNAVAILABLE",
                     "Không tạo được mã thanh toán payOS. Vui lòng thử lại.");
+        } finally {
+            log.info("payos_request operation=create_checkout elapsed_ms={}", (System.nanoTime() - started) / 1_000_000);
         }
     }
 
@@ -78,11 +82,14 @@ public class PayosPaymentProvider implements PaymentProvider {
     }
 
     public PaymentLink getPaymentLink(Payment payment) {
+        long started = System.nanoTime();
         try {
             return client.paymentRequests().get(payment.getProviderOrderCode());
         } catch (RuntimeException exception) {
             throw new BusinessException(HttpStatus.BAD_GATEWAY, "PAYOS_UNAVAILABLE",
                     "Chưa kiểm tra được giao dịch payOS. Vui lòng thử lại.");
+        } finally {
+            log.info("payos_request operation=check_status elapsed_ms={}", (System.nanoTime() - started) / 1_000_000);
         }
     }
 }

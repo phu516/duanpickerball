@@ -1,6 +1,7 @@
 import { api } from '../../../shared/api/apiClient';
 
 export const paymentApi = {
+  bookingCheckout: (code, token) => api(`/guest/bookings/${encodeURIComponent(code)}/checkout`, { method: 'POST', token }),
   booking: (code, token, purpose) => api(`/guest/bookings/${code}/payments`, {
     method: 'POST', token, body: { purpose },
   }),

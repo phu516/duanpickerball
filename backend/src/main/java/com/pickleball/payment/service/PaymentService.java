@@ -8,6 +8,8 @@ import com.pickleball.common.security.GuestAccessService;
 import com.pickleball.order.entity.StoreOrder;
 import com.pickleball.order.service.OrderService;
 import com.pickleball.payment.dto.PaymentResponse;
+import com.pickleball.payment.dto.BookingCheckoutResponse;
+import com.pickleball.booking.dto.BookingResponse;
 import com.pickleball.payment.entity.*;
 import com.pickleball.payment.provider.PaymentProvider;
 import com.pickleball.payment.provider.PaymentCheckout;
@@ -30,6 +32,7 @@ import vn.payos.model.webhooks.WebhookData;
 
 @Service
 public class PaymentService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PaymentService.class);
     private final PaymentRepository payments;
     private final PaymentEventRepository events;
     private final RefundRepository refunds;
@@ -58,6 +61,45 @@ public class PaymentService {
         this.audit = audit; this.entityManager = entityManager;
         this.providerCode = providerCode; this.frontendOrigin = frontendOrigin;
         this.paymentLinks = paymentLinks;
+    }
+
+    @Transactional
+    public BookingCheckoutResponse bookingCheckout(String code, String token) {
+        long started = System.nanoTime();
+        // Lock before any snapshot reads so concurrent requests see the first
+        // checkout's committed payment, including on MySQL REPEATABLE READ.
+        Booking booking = bookings.lockByCode(code);
+        access.require(token, "BOOKING", booking.getId());
+        var response = BookingResponse.from(booking, null);
+        if (!"HOLD".equals(booking.getStatus())
+                || !booking.getHoldExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))) {
+            return new BookingCheckoutResponse(response, null);
+        }
+        BigDecimal amount = booking.getDepositRequired();
+        if (amount.signum() <= 0) throw conflict("ALREADY_PAID", "Khoản này đã được thanh toán");
+        List<Payment> existing = payments.findByBookingId(booking.getId()).stream()
+                .filter(payment -> "DEPOSIT".equals(payment.getPurpose()))
+                .sorted(Comparator.comparing(Payment::getId).reversed()).toList();
+        Payment received = existing.stream().filter(payment -> List.of("REVIEW_REQUIRED", "SUCCEEDED")
+                .contains(payment.getStatus())).findFirst().orElse(null);
+        if (received != null) return new BookingCheckoutResponse(response, PaymentResponse.from(received));
+        Payment ready = existing.stream().filter(payment -> "PENDING".equals(payment.getStatus())
+                && providerCode.equals(payment.getProvider())
+                && payment.getAmount().compareTo(amount) == 0
+                && payment.getExpiresAt() != null && payment.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))
+                && (!"PAYOS".equals(providerCode) || payment.getQrCode() != null && !payment.getQrCode().isBlank()))
+                .findFirst().orElse(null);
+        if (ready != null) {
+            log.info("payment_checkout result=reused elapsed_ms={}", (System.nanoTime() - started) / 1_000_000);
+            // The status polling endpoint/webhook reconciles payOS separately.
+            return new BookingCheckoutResponse(response, PaymentResponse.from(ready));
+        }
+        // Expired/incomplete links still need reconciliation before replacement.
+        PaymentResponse payment = pending(existing, "DEPOSIT", amount);
+        if (payment == null) payment = create(new Payment(booking, null, "DEPOSIT", "ONLINE", provider().code(), amount),
+                booking.getHoldExpiresAt(), "booking", code);
+        log.info("payment_checkout result=prepared elapsed_ms={}", (System.nanoTime() - started) / 1_000_000);
+        return new BookingCheckoutResponse(response, payment);
     }
 
     @Transactional

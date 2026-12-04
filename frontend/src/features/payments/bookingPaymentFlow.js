@@ -18,7 +18,7 @@ export function consumePaymentSuccess(code, payment, booking, storage) {
   return true;
 }
 
-export function createBookingCheckoutLoader({ getBooking, listPayments, createPayment, getPayment, warmQr = () => {}, now = Date.now }) {
+export function createBookingCheckoutLoader({ checkout, getBooking, listPayments, createPayment, getPayment, warmQr = () => {}, now = Date.now }) {
   const seeds = new Map();
   const inflight = new Map();
   const keyFor = (code, token) => JSON.stringify([code, token]);
@@ -35,6 +35,17 @@ export function createBookingCheckoutLoader({ getBooking, listPayments, createPa
       const seed = seeds.get(seedKey);
       seeds.delete(seedKey);
       const request = (async () => {
+        if (checkout && !cancelled) {
+          try {
+            const result = await checkout(code, token);
+            Promise.resolve(warmQr(result.payment)).catch(() => {});
+            return result;
+          } catch (error) {
+            // Keep working while the frontend and backend deploy separately.
+            // Never replay business/authentication failures as another charge.
+            if (error.status !== 404 || error.code) throw error;
+          }
+        }
         const [booking, payments] = await Promise.all([
           seed && now() - seed.at < 30_000 ? seed.booking : getBooking(code, token),
           cancelled ? [] : listPayments(code, token),

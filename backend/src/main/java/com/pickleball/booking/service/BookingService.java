@@ -242,6 +242,12 @@ public class BookingService {
                 HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy phiếu"));
     }
 
+    @Transactional
+    public Booking lockByCode(String code) {
+        return bookings.findLockedByBookingCode(code).orElseThrow(() -> new BusinessException(
+                HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy phiếu"));
+    }
+
     public Booking byId(Long id) {
         return bookings.findById(id).orElseThrow(() -> new BusinessException(
                 HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy phiếu"));

@@ -29,6 +29,44 @@ function setup(overrides = {}) {
   return { loader, calls };
 }
 
+test('combined checkout obtains booking and QR in one call without the old list/create waterfall', async () => {
+  const checkoutCalls = [];
+  const { loader, calls } = setup({ checkout: async (code, token) => {
+    checkoutCalls.push({ code, token });
+    return { booking: hold, payment: pending };
+  } });
+  assert.deepEqual(await loader.load('PZ1', 'token'), { booking: hold, payment: pending });
+  assert.deepEqual(checkoutCalls, [{ code: 'PZ1', token: 'token' }]);
+  assert.deepEqual(calls, ['qr']);
+});
+
+test('a combined checkout is deduplicated and cancelled redirects do not call it', async () => {
+  const ready = deferred();
+  let requests = 0;
+  const { loader } = setup({ checkout: () => { requests++; return ready.promise; } });
+  const first = loader.load('PZ1', 'token');
+  const second = loader.load('PZ1', 'token');
+  assert.equal(first, second);
+  ready.resolve({ booking: hold, payment: pending });
+  await first;
+  await loader.load('PZ1', 'token', { cancelled: true });
+  assert.equal(requests, 1);
+});
+
+test('older backend deployments fall back only when the new route does not exist', async () => {
+  const missing = Object.assign(new Error('not found'), { status: 404 });
+  const { loader, calls } = setup({ checkout: async () => { throw missing; } });
+  assert.equal((await loader.load('PZ1', 'token')).payment, pending);
+  assert.equal(calls.includes('list'), true);
+  for (const error of [Object.assign(new Error('denied'), { status: 403 }),
+    Object.assign(new Error('missing booking'), { status: 404, code: 'BOOKING_NOT_FOUND' }),
+    Object.assign(new Error('gateway'), { status: 502 })]) {
+    const failed = setup({ checkout: async () => { throw error; } });
+    await assert.rejects(failed.loader.load('PZ1', 'token'), error);
+    assert.deepEqual(failed.calls, []);
+  }
+});
+
 test('existing QR loads using two parallel reads, without waiting for a payOS status sync', async () => {
   const booking = deferred();
   const list = deferred();

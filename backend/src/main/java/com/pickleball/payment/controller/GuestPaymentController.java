@@ -1,6 +1,8 @@
 package com.pickleball.payment.controller;
 
 import com.pickleball.payment.dto.PaymentResponse;
+import com.pickleball.payment.dto.BookingCheckoutResponse;
+import jakarta.servlet.http.HttpServletResponse;
 import com.pickleball.payment.dto.RefundResponse;
 import com.pickleball.payment.service.PaymentService;
 import jakarta.validation.Valid;
@@ -14,6 +16,15 @@ import java.util.List;
 public class GuestPaymentController {
     private final PaymentService payments;
     public GuestPaymentController(PaymentService payments) { this.payments = payments; }
+
+    @PostMapping("/bookings/{code}/checkout")
+    public BookingCheckoutResponse checkout(@PathVariable String code,
+            @RequestHeader("X-Guest-Access-Token") String token, HttpServletResponse response) {
+        long started = System.nanoTime();
+        BookingCheckoutResponse checkout = payments.bookingCheckout(code, token);
+        response.setHeader("Server-Timing", "checkout;dur=" + (System.nanoTime() - started) / 1_000_000);
+        return checkout;
+    }
 
     @PostMapping("/bookings/{code}/payments")
     @ResponseStatus(HttpStatus.CREATED)
