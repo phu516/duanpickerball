@@ -1,5 +1,21 @@
 # Chẩn đoán và tối ưu thời gian hiện QR
 
+## Đo lại trang đặt sân sau khi deploy API checkout
+
+Ngày 04/12/2026, bundle đang chạy `/assets/index-BFbBhNml.js` đã có `bookingCheckout` gọi endpoint gộp. OPTIONS đến đường dẫn checkout trả 200, `Allow: POST,OPTIONS`, xác nhận backend cũng nhận route mới. Không gửi POST tạo giao dịch thật.
+
+Ba lần đo GET qua cùng HTTP client:
+
+| API | Lần 1 | Lần 2 | Lần 3 | Trung bình |
+|---|---:|---:|---:|---:|
+| `/auth/csrf` | 324 ms | 210 ms | 229 ms | 254 ms |
+| `/courts` | 2.050 ms | 1.913 ms | 1.976 ms | 1.980 ms |
+| `/court-availability?date=2026-12-05` | 1.287 ms | 1.290 ms | 1.156 ms | 1.244 ms |
+
+Trình duyệt kiểm tra bị chuyển từ `/#/courts` sang đăng nhập người chơi. Vì chưa có phiên người chơi nên chưa đo được toàn bộ thao tác đặt sân đến QR hoặc thời gian tạo link payOS bằng trình duyệt. Không coi các số GET trên là thời gian QR.
+
+Mã backend còn tải giá theo từng sân: một query danh sách, ba query cấu hình, rồi một query giá cho mỗi sân, tổng `N + 4`. Đã gom bảng giá qua `court_id IN (...)` và gom ba cấu hình vào một query, còn ba query cho danh sách không rỗng, không phụ thuộc số sân. Mỗi request vẫn đọc dữ liệu mới; không cache giá hoặc phần trăm cọc giữa các request. Mức giảm thời gian trên hosting chỉ đo được sau khi deploy bản backend này.
+
 ## Đo trên hosting ngày 04/12/2026
 
 Đo GET công khai bằng cùng một HTTP client, gồm đọc hết response:

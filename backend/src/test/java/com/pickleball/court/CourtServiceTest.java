@@ -56,9 +56,8 @@ class CourtServiceTest {
 
         when(courts.findById(2L)).thenReturn(Optional.of(court));
         when(prices.findByCourtId(court.getId())).thenReturn(List.of(expired, active, future));
-        when(policies.get("booking.slot_minutes")).thenReturn(30);
-        when(policies.get("booking.minimum_minutes")).thenReturn(120);
-        when(policies.get("booking.deposit_percent")).thenReturn(30);
+        when(policies.getAll("booking.slot_minutes", "booking.minimum_minutes", "booking.deposit_percent"))
+                .thenReturn(java.util.Map.of("booking.slot_minutes", 30, "booking.minimum_minutes", 120, "booking.deposit_percent", 30));
 
         CourtResponse response = courtService.get(2L);
         assertEquals(0, BigDecimal.valueOf(120_000).compareTo(response.startingPrice()));
@@ -68,6 +67,28 @@ class CourtServiceTest {
         assertEquals(120, response.minimumMinutes());
         assertEquals(30, response.depositPercent());
         assertEquals(BigDecimal.ZERO, response.depositOverrideAmount());
+    }
+
+    @Test
+    void listingCourtsLoadsAllPricesInOneQueryAndKeepsEachCourtsRatesSeparate() {
+        Court other = new Court("S03", "Sân 3", "Acrylic", true, "");
+        org.springframework.test.util.ReflectionTestUtils.setField(court, "id", 2L);
+        org.springframework.test.util.ReflectionTestUtils.setField(other, "id", 3L);
+        LocalDate today = LocalDate.now(CourtService.LOCAL_ZONE);
+        when(courts.findByStatusAndLockedFalseOrderByCodeAsc("ACTIVE")).thenReturn(List.of(court, other));
+        when(policies.getAll("booking.slot_minutes", "booking.minimum_minutes", "booking.deposit_percent"))
+                .thenReturn(java.util.Map.of("booking.slot_minutes", 30, "booking.minimum_minutes", 60, "booking.deposit_percent", 30));
+        when(prices.findByCourtIdIn(List.of(2L, 3L))).thenReturn(List.of(
+                new CourtPriceRule(court, 5, LocalTime.of(16, 0), LocalTime.of(23, 0), BigDecimal.valueOf(8000), today, null),
+                new CourtPriceRule(other, 5, LocalTime.of(16, 0), LocalTime.of(23, 0), BigDecimal.valueOf(120000), today, null)));
+        var result = courtService.publicCourts();
+        assertEquals(BigDecimal.valueOf(8000), result.get(0).startingPrice());
+        assertEquals(BigDecimal.valueOf(120000), result.get(1).startingPrice());
+        assertEquals(1, result.get(0).priceRules().size());
+        assertEquals(1, result.get(1).priceRules().size());
+        verify(prices).findByCourtIdIn(List.of(2L, 3L));
+        verify(prices, never()).findByCourtId(any());
+        verify(policies, never()).get(any());
     }
 
     @Test

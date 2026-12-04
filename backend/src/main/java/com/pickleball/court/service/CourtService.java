@@ -421,20 +421,26 @@ public class CourtService {
     private record PricingPolicy(int slot, int minimum, int deposit) {}
 
     private PricingPolicy pricingPolicy() {
-        return new PricingPolicy(policies.get("booking.slot_minutes"),
-                policies.get("booking.minimum_minutes"), policies.get("booking.deposit_percent"));
+        var values = policies.getAll("booking.slot_minutes", "booking.minimum_minutes", "booking.deposit_percent");
+        return new PricingPolicy(values.get("booking.slot_minutes"),
+                values.get("booking.minimum_minutes"), values.get("booking.deposit_percent"));
     }
 
     private List<CourtResponse> mapCourts(List<Court> selected) {
+        if (selected.isEmpty()) return List.of();
         PricingPolicy policy = pricingPolicy();
-        return selected.stream().map(court -> map(court, policy)).toList();
+        var rules = prices.findByCourtIdIn(selected.stream().map(Court::getId).toList()).stream()
+                .collect(java.util.stream.Collectors.groupingBy(CourtPriceRule::getCourtId));
+        return selected.stream().map(court -> map(court, policy,
+                rules.getOrDefault(court.getId(), List.of()))).toList();
     }
 
-    private CourtResponse map(Court court) { return map(court, pricingPolicy()); }
+    private CourtResponse map(Court court) {
+        return map(court, pricingPolicy(), prices.findByCourtId(court.getId()));
+    }
 
-    private CourtResponse map(Court court, PricingPolicy policy) {
+    private CourtResponse map(Court court, PricingPolicy policy, List<CourtPriceRule> allRules) {
         LocalDate today = LocalDate.now(LOCAL_ZONE);
-        List<CourtPriceRule> allRules = prices.findByCourtId(court.getId());
         BigDecimal starting = allRules.stream()
                 .filter(rule -> !rule.getValidFrom().isAfter(today)
                         && (rule.getValidTo() == null || !rule.getValidTo().isBefore(today)))

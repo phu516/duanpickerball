@@ -26,6 +26,22 @@ public class BookingPolicyService {
         return jdbc.query("select setting_value from settings where setting_key=?",
                 rs -> rs.next() ? Integer.parseInt(rs.getString(1)) : fallback, key);
     }
+
+    public Map<String, Integer> getAll(String... keys) {
+        Map<String, Integer> values = new java.util.HashMap<>();
+        for (String key : keys) {
+            Integer fallback = defaults.get(key);
+            if (fallback == null) throw new IllegalArgumentException("Không có cấu hình này");
+            values.put(key, fallback);
+        }
+        if (keys.length == 0) return values;
+        String placeholders = String.join(",", java.util.Collections.nCopies(keys.length, "?"));
+        return jdbc.query("select setting_key,setting_value from settings where setting_key in (" + placeholders + ")",
+                rs -> {
+                    while (rs.next()) values.put(rs.getString(1), Integer.parseInt(rs.getString(2)));
+                    return values;
+                }, (Object[]) keys);
+    }
     public boolean supported(String key) { return defaults.containsKey(key); }
     public void validate(String key, String value) {
         if (!supported(key)) throw new IllegalArgumentException("Không có cấu hình này");
