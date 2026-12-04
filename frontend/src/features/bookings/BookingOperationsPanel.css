@@ -1,0 +1,11 @@
+.booking-operations .tabs{flex-wrap:wrap}
+.booking-operations td{vertical-align:top}
+.booking-operations td small{display:block;margin-top:4px;color:#617888}
+.booking-operation-warning{max-width:220px;color:#9b4a15;font-size:13px}
+.booking-operation-backdrop{position:fixed;inset:0;z-index:10010;background:#17364e88;display:grid;place-items:center;padding:20px;overflow:auto}
+.booking-operation-dialog{background:#fff;border-radius:18px;padding:24px;width:min(640px,100%);max-height:90vh;overflow:auto;box-shadow:0 18px 70px #18394e40}
+.booking-operation-dialog>button{float:right}
+.booking-operation-dialog h2{padding-right:80px}
+.booking-operation-dialog label{display:grid;gap:6px;margin:14px 0}
+.booking-operation-dialog textarea{min-height:90px}
+.booking-operation-history{padding:12px 0;border-bottom:1px solid #d7e3ee}

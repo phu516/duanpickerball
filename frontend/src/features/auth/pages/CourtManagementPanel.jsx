@@ -113,11 +113,11 @@ export default function CourtManagementPanel({ courts, onChanged }) {
     if (bookingFilter === 'all') return result;
     const now = Date.now();
     return result.filter(item => new Date(item.endAt).getTime() >= now
-      && ['HOLD', 'CONFIRMED', 'CHECKED_IN'].includes(item.status));
+      && ['HOLD', 'CONFIRMED', 'ARRIVED', 'CHECKED_IN'].includes(item.status));
   }, [bookings, bookingFilter, selectedCourt]);
   const activeCourtBookings = selectedCourt ? bookings.filter(item => item.courtId === selectedCourt.id
     && new Date(item.endAt).getTime() >= Date.now()
-    && (['CONFIRMED', 'CHECKED_IN'].includes(item.status)
+    && (['CONFIRMED', 'ARRIVED', 'CHECKED_IN'].includes(item.status)
       || (item.status === 'HOLD' && new Date(item.holdExpiresAt).getTime() >= Date.now()))) : [];
 
   const mapEndTimes = mapTimes.filter(time => time > mapFrom);

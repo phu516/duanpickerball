@@ -54,7 +54,7 @@ export default function BookingDetailPage({ code }) {
   if (!token) return <section className="container section narrow"><h1>Không có quyền truy cập phiếu</h1><p>Phiếu chỉ mở bằng token được cấp trên trình duyệt lúc đặt. Nếu đã mất token, liên hệ quản lý để xác minh.</p></section>;
 
   const confirmed = booking && (payment?.status === 'SUCCEEDED'
-    || ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW'].includes(booking.status));
+    || ['CONFIRMED', 'ARRIVED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW'].includes(booking.status));
 
   if (!booking) return <section className="container section narrow">
     <span className="eyebrow">THANH TOÁN CỌC</span>

@@ -56,11 +56,14 @@ class PlayerAuthHttpIntegrationTest {
     @EntityScan(basePackageClasses = UserAccount.class)
     @EnableJpaRepositories(basePackageClasses = UserAccountRepository.class)
     @Import({SecurityConfig.class, AuthController.class, PlayerAuthController.class,
-            PlayerAccountService.class, GlobalExceptionHandler.class, GuestBookingController.class, CourtController.class})
+            PlayerAccountService.class, GlobalExceptionHandler.class, GuestBookingController.class, CourtController.class,
+            com.pickleball.booking.controller.AdminBookingController.class, com.pickleball.booking.controller.StaffBookingController.class})
     static class TestApplication {
         @Bean JavaMailSender mailSender() { return mock(JavaMailSender.class); }
         @Bean BookingService bookingService() { return mock(BookingService.class); }
         @Bean CourtService courtService() { return mock(CourtService.class); }
+        @Bean com.pickleball.booking.service.BookingOperationsQueries bookingOperationsQueries() { return mock(com.pickleball.booking.service.BookingOperationsQueries.class); }
+        @Bean com.pickleball.booking.service.BookingUpdates bookingUpdates() { return mock(com.pickleball.booking.service.BookingUpdates.class); }
     }
 
     @LocalServerPort int port;
@@ -70,6 +73,9 @@ class PlayerAuthHttpIntegrationTest {
     @Autowired CourtService courts;
     @Autowired UserAccountRepository users;
     @Autowired org.springframework.security.crypto.password.PasswordEncoder passwords;
+
+    @org.junit.jupiter.api.BeforeEach
+    void clearBookingInvocations() { clearInvocations(bookings, courts); }
 
     @Test
     void bookingAndMatchSearchRequireVerifiedPlayerLogin() throws Exception {
@@ -264,6 +270,23 @@ class PlayerAuthHttpIntegrationTest {
                 .header(token.get("headerName").asString(), token.get("token").asString())
                 .header("Content-Type", "application/json")
                 .POST(body == null ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofString(body)).build());
+    }
+
+    @Test
+    void staffCanRecordArrivalAndReturnButCannotUseAdminCorrectionEndpoints() throws Exception {
+        String username = "staff-operations-" + java.util.UUID.randomUUID();
+        users.save(new UserAccount(username, passwords.encode("Password123"), "STAFF"));
+        try (var browser = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+            login(browser, "/admin/auth", username);
+            var token = csrf(browser, "/admin/auth");
+            assertEquals(200, post(browser, "/staff/bookings/123/arrive", token, "{\"reason\":\"Ghi nhận khách đến\"}").statusCode());
+            verify(bookings).arrive(eq(123L), any(), eq(false));
+            assertEquals(200, post(browser, "/staff/bookings/123/complete", token, "{\"reason\":\"Khách trả sân sớm\"}").statusCode());
+            verify(bookings).complete(eq(123L), any());
+            assertEquals(403, post(browser, "/admin/bookings/123/arrive", token, "{\"reason\":\"Sửa phiếu\"}").statusCode());
+            verify(bookings, never()).arrive(eq(123L), any(), eq(true));
+            assertEquals(403, post(browser, "/admin/bookings/123/cancel", token, "{\"reason\":\"Test\"}").statusCode());
+        }
     }
 
     private HttpRequest bookingRequest(tools.jackson.databind.JsonNode csrf) {

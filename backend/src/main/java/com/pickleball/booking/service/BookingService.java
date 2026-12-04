@@ -171,7 +171,7 @@ public class BookingService {
     public BookingResponse adminCancel(Long id, String reason) {
         Booking booking = byId(id);
         courts.lock(booking.getCourt().getId());
-        if (!List.of("HOLD", "CONFIRMED").contains(booking.getStatus())) {
+        if (!List.of("HOLD", "CONFIRMED", "ARRIVED").contains(booking.getStatus())) {
             throw conflict("BOOKING_NOT_CANCELLABLE", "Không thể hủy phiếu ở trạng thái này");
         }
         booking.cancel(reason);
@@ -181,46 +181,85 @@ public class BookingService {
     }
 
     @Transactional
-    public BookingResponse checkIn(Long id) {
+    public BookingResponse arrive(Long id, BookingLifecycleRequest request, boolean allowNoShowCorrection) {
         Booking booking = lockById(id);
-        // A retry after the first request committed must return the saved result.
-        if (booking.getStatus().equals("CHECKED_IN")) return BookingResponse.from(booking, null);
-        if (!booking.getStatus().equals("CONFIRMED")) {
-            throw conflict("INVALID_CHECK_IN", "Chỉ nhận sân cho phiếu đã đặt cọc");
+        if (List.of("ARRIVED", "CHECKED_IN", "COMPLETED").contains(booking.getStatus())) return BookingResponse.from(booking, null);
+        boolean restoring = "NO_SHOW".equals(booking.getStatus());
+        if (!"CONFIRMED".equals(booking.getStatus()) && !(restoring && allowNoShowCorrection)) {
+            throw conflict("INVALID_ARRIVAL", "Chỉ ghi nhận khách đến cho phiếu đã xác nhận; quản lý mới được sửa phiếu không đến.");
         }
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        if (now.isBefore(booking.getStartAt().minusMinutes(30))) {
+        LocalDateTime actual = actualTime(request, now);
+        if (actual.isBefore(booking.getStartAt().minusDays(1)) || actual.isAfter(booking.getEndAt())) {
+            throw conflict("INVALID_ARRIVAL_TIME", "Giờ khách đến phải nằm trong 24 giờ trước giờ đặt và không sau giờ kết thúc đã đặt.");
+        }
+        String reason = lifecycleReason(request, restoring || now.isAfter(booking.getStartAt()
+                .plusMinutes(booking.getLateArrivalGraceMinutesSnapshot())) || actual.isBefore(now.minusMinutes(5)));
+        booking.arrive(actual, now);
+        lifecycleAudit(restoring ? "BOOKING_ARRIVAL_CORRECTED" : "BOOKING_ARRIVED", booking, actual, reason);
+        return BookingResponse.from(booking, null);
+    }
+
+    @Transactional
+    public BookingResponse checkIn(Long id) { return checkIn(id, null); }
+
+    @Transactional
+    public BookingResponse checkIn(Long id, BookingLifecycleRequest request) {
+        Booking booking = lockById(id);
+        if (booking.getStatus().equals("CHECKED_IN")) return BookingResponse.from(booking, null);
+        if (!List.of("CONFIRMED", "ARRIVED").contains(booking.getStatus())) {
+            throw conflict("INVALID_CHECK_IN", "Chỉ nhận sân cho phiếu đã xác nhận hoặc khách đã đến.");
+        }
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime actual = actualTime(request, now);
+        if (actual.isBefore(booking.getStartAt().minusMinutes(30))) {
             throw conflict("ARRIVAL_TOO_EARLY", "Chỉ có thể nhận sân từ 30 phút trước giờ bắt đầu");
         }
-        if (now.isAfter(booking.getStartAt()
-                .plusMinutes(booking.getLateArrivalGraceMinutesSnapshot()))) {
-            throw conflict("ARRIVAL_TOO_LATE", "Quá thời gian đến trễ cho phép");
+        if (actual.isAfter(booking.getEndAt()) || booking.getArrivedAt() != null && actual.isBefore(booking.getArrivedAt())) {
+            throw conflict("INVALID_CHECK_IN_TIME", "Giờ nhận sân phải từ lúc khách đến đến giờ kết thúc đã đặt.");
         }
-        booking.checkIn();
+        String reason = lifecycleReason(request, now.isAfter(booking.getStartAt()
+                .plusMinutes(booking.getLateArrivalGraceMinutesSnapshot())) || actual.isBefore(now.minusMinutes(5)));
+        booking.checkIn(actual, now);
+        lifecycleAudit("BOOKING_CHECKED_IN", booking, actual, reason);
         return BookingResponse.from(booking, null);
     }
 
     @Transactional
-    public BookingResponse complete(Long id) {
-        Booking booking = byId(id);
-        if (!booking.getStatus().equals("CHECKED_IN")
-                || LocalDateTime.now(ZoneOffset.UTC).isBefore(booking.getEndAt())) {
-            throw conflict("INVALID_COMPLETION", "Chỉ hoàn tất sau giờ chơi của phiếu đã nhận sân");
+    public BookingResponse complete(Long id) { return complete(id, null); }
+
+    @Transactional
+    public BookingResponse complete(Long id, BookingLifecycleRequest request) {
+        Booking booking = lockById(id);
+        if (booking.getStatus().equals("COMPLETED")) return BookingResponse.from(booking, null);
+        if (!booking.getStatus().equals("CHECKED_IN")) {
+            throw conflict("INVALID_COMPLETION", "Chỉ trả sân cho phiếu đã nhận sân.");
         }
-        booking.complete();
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        LocalDateTime actual = actualTime(request, now);
+        LocalDateTime earliest = booking.getCheckedInAt() == null ? booking.getStartAt().minusMinutes(30) : booking.getCheckedInAt();
+        if (actual.isBefore(earliest)) throw conflict("INVALID_COMPLETION_TIME", "Giờ trả sân không được trước giờ nhận sân.");
+        String reason = lifecycleReason(request, actual.isBefore(booking.getEndAt()) || actual.isBefore(now.minusMinutes(5)));
+        booking.complete(actual, now);
+        lifecycleAudit("BOOKING_COMPLETED", booking, actual, reason);
         return BookingResponse.from(booking, null);
     }
 
     @Transactional
-    public BookingResponse noShow(Long id) {
-        Booking booking = byId(id);
+    public BookingResponse noShow(Long id) { return noShow(id, null); }
+
+    @Transactional
+    public BookingResponse noShow(Long id, BookingLifecycleRequest request) {
+        Booking booking = lockById(id);
         if (!booking.getStatus().equals("CONFIRMED")
                 || LocalDateTime.now(ZoneOffset.UTC).isBefore(booking.getStartAt()
                         .plusMinutes(booking.getLateArrivalGraceMinutesSnapshot()))) {
             throw conflict("NO_SHOW_TOO_EARLY", "Chưa đủ 30 phút sau giờ bắt đầu hoặc khách đã nhận sân");
         }
         booking.markNoShow();
-        audit.record("BOOKING_NO_SHOW", "BOOKING", id, "Quá hạn đến sân");
+        String reason = lifecycleReason(request, false);
+        audit.record("BOOKING_NO_SHOW", "BOOKING", id, reason.isBlank() ? "Quá hạn đến sân" : reason);
+        publisher.publishEvent(new BookingUpdates.LifecycleChanged(id));
         return BookingResponse.from(booking, null);
     }
 
@@ -274,5 +313,26 @@ public class BookingService {
 
     private BusinessException conflict(String code, String message) {
         return new BusinessException(HttpStatus.CONFLICT, code, message);
+    }
+
+    private LocalDateTime actualTime(BookingLifecycleRequest request, LocalDateTime now) {
+        LocalDateTime actual = request == null || request.occurredAt() == null ? now
+                : LocalDateTime.ofInstant(request.occurredAt().toInstant(), ZoneOffset.UTC);
+        if (actual.isAfter(now)) throw conflict("INVALID_EVENT_TIME", "Giờ thực tế không được ở tương lai.");
+        return actual;
+    }
+
+    private String lifecycleReason(BookingLifecycleRequest request, boolean required) {
+        String reason = request == null || request.reason() == null ? "" : request.reason().trim();
+        if (required && reason.isBlank()) throw conflict("REASON_REQUIRED", "Vui lòng nhập lý do xác nhận muộn, sửa phiếu hoặc trả sân sớm.");
+        if (reason.length() > 400) throw conflict("INVALID_REASON", "Lý do tối đa 400 ký tự.");
+        return reason;
+    }
+
+    private void lifecycleAudit(String action, Booking booking, LocalDateTime actual, String reason) {
+        String time = actual.atOffset(ZoneOffset.UTC).withOffsetSameInstant(ZoneOffset.ofHours(7))
+                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"));
+        audit.record(action, "BOOKING", booking.getId(), "Giờ thực tế: " + time + (reason.isBlank() ? "" : ". " + reason));
+        publisher.publishEvent(new BookingUpdates.LifecycleChanged(booking.getId()));
     }
 }

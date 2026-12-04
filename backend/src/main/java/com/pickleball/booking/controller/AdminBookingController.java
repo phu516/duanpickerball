@@ -2,6 +2,8 @@ package com.pickleball.booking.controller;
 
 import com.pickleball.booking.dto.BookingResponse;
 import com.pickleball.booking.dto.BookingRequest;
+import com.pickleball.booking.dto.BookingLifecycleRequest;
+import com.pickleball.booking.service.BookingOperationsQueries;
 import com.pickleball.booking.service.BookingService;
 import jakarta.validation.constraints.NotBlank;
 import java.util.List;
@@ -14,10 +16,12 @@ import org.springframework.web.bind.annotation.*;
 public class AdminBookingController {
     private final BookingService bookings;
     private final com.pickleball.booking.service.BookingUpdates updates;
+    private final BookingOperationsQueries operations;
 
-    public AdminBookingController(BookingService bookings, com.pickleball.booking.service.BookingUpdates updates) {
+    public AdminBookingController(BookingService bookings, com.pickleball.booking.service.BookingUpdates updates, BookingOperationsQueries operations) {
         this.bookings = bookings;
         this.updates = updates;
+        this.operations = operations;
     }
 
     @GetMapping(value = "/events", produces = "text/event-stream")
@@ -42,13 +46,27 @@ public class AdminBookingController {
     }
 
     @PostMapping("/{id}/check-in")
-    public BookingResponse checkIn(@PathVariable("id") Long id) { return bookings.checkIn(id); }
+    public BookingResponse checkIn(@PathVariable("id") Long id, @Valid @RequestBody(required = false) BookingLifecycleRequest request) { return bookings.checkIn(id, request); }
+
+    @PostMapping("/{id}/arrive")
+    public BookingResponse arrive(@PathVariable("id") Long id, @Valid @RequestBody(required = false) BookingLifecycleRequest request) { return bookings.arrive(id, request, true); }
 
     @PostMapping("/{id}/complete")
-    public BookingResponse complete(@PathVariable("id") Long id) { return bookings.complete(id); }
+    public BookingResponse complete(@PathVariable("id") Long id, @Valid @RequestBody(required = false) BookingLifecycleRequest request) { return bookings.complete(id, request); }
 
     @PostMapping("/{id}/no-show")
-    public BookingResponse noShow(@PathVariable("id") Long id) { return bookings.noShow(id); }
+    public BookingResponse noShow(@PathVariable("id") Long id, @Valid @RequestBody(required = false) BookingLifecycleRequest request) { return bookings.noShow(id, request); }
+
+    @GetMapping("/{id}/balance")
+    public BookingOperationsQueries.Balance balance(@PathVariable("id") Long id) {
+        return operations.balance(id, bookings.adminDetail(id).totalAmount());
+    }
+
+    @GetMapping("/{id}/history")
+    public List<BookingOperationsQueries.Entry> history(@PathVariable("id") Long id) {
+        bookings.adminDetail(id);
+        return operations.history(id);
+    }
 
     public record Reason(@NotBlank String reason) {}
 }

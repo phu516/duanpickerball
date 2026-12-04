@@ -201,7 +201,7 @@ public class PaymentService {
                 && amount.compareTo(booking.getDepositRequired()) != 0)
             throw conflict("DEPOSIT_AMOUNT_MISMATCH", "Số tiền cọc phải đúng theo phiếu");
         if (booking != null && "BALANCE".equals(purpose)
-                && !List.of("CONFIRMED", "CHECKED_IN").contains(booking.getStatus()))
+                && !List.of("CONFIRMED", "ARRIVED", "CHECKED_IN", "COMPLETED").contains(booking.getStatus()))
             throw conflict("INVALID_PAYMENT_PURPOSE", "Chỉ thu phần còn lại sau khi phiếu xác nhận");
         if (order != null && !"ORDER".equals(purpose))
             throw conflict("INVALID_PAYMENT_PURPOSE", "Khoản thu của đơn không hợp lệ");

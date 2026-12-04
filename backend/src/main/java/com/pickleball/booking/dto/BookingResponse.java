@@ -13,7 +13,11 @@ public record BookingResponse(Long id, String bookingCode, Long courtId, String 
                               String status, OffsetDateTime holdExpiresAt,
                               OffsetDateTime cancelledAt, String cancelReason,
                               int lateArrivalGraceMinutes,
-                              String currency, String guestAccessToken) {
+                              String currency, String guestAccessToken,
+                              OffsetDateTime arrivedAt, OffsetDateTime arrivalRecordedAt,
+                              OffsetDateTime checkedInAt, OffsetDateTime checkInRecordedAt,
+                              OffsetDateTime completedAt, OffsetDateTime completionRecordedAt,
+                              boolean noShowReviewRequired) {
     public static BookingResponse from(Booking booking, String token) {
         return new BookingResponse(booking.getId(), booking.getBookingCode(),
                 booking.getCourt().getId(), booking.getCourt().getName(),
@@ -25,6 +29,10 @@ public record BookingResponse(Long id, String bookingCode, Long courtId, String 
                 booking.getHoldExpiresAt().atOffset(ZoneOffset.UTC),
                 booking.getCancelledAt() == null ? null : booking.getCancelledAt().atOffset(ZoneOffset.UTC),
                 booking.getCancelReason(),
-                booking.getLateArrivalGraceMinutesSnapshot(), "VND", token);
+                booking.getLateArrivalGraceMinutesSnapshot(), "VND", token,
+                utc(booking.getArrivedAt()), utc(booking.getArrivalRecordedAt()),
+                utc(booking.getCheckedInAt()), utc(booking.getCheckInRecordedAt()),
+                utc(booking.getCompletedAt()), utc(booking.getCompletionRecordedAt()), booking.isNoShowReviewRequired());
     }
+    private static OffsetDateTime utc(java.time.LocalDateTime value) { return value == null ? null : value.atOffset(ZoneOffset.UTC); }
 }

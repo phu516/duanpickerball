@@ -10,6 +10,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 @Service
 public class BookingUpdates {
     public record DepositConfirmed(Long bookingId) {}
+    public record LifecycleChanged(Long bookingId) {}
     private final Set<SseEmitter> clients = ConcurrentHashMap.newKeySet();
 
     public SseEmitter subscribe() {
@@ -28,6 +29,9 @@ public class BookingUpdates {
         // AFTER_COMMIT: a refresh can now see both the booking and successful payment.
         clients.forEach(emitter -> send(emitter, "bookings-changed"));
     }
+
+    @TransactionalEventListener
+    public void changed(LifecycleChanged event) { clients.forEach(emitter -> send(emitter, "bookings-changed")); }
 
     private void send(SseEmitter emitter, String name) {
         try {

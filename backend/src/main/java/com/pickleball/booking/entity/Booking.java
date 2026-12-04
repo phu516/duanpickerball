@@ -33,6 +33,13 @@ public class Booking {
     private String cancelReason;
     private LocalDateTime noShowAt;
     private BigDecimal noShowFee;
+    private LocalDateTime arrivedAt;
+    private LocalDateTime arrivalRecordedAt;
+    private LocalDateTime checkedInAt;
+    private LocalDateTime checkInRecordedAt;
+    private LocalDateTime completedAt;
+    private LocalDateTime completionRecordedAt;
+    @Column(nullable = false) private boolean noShowReviewRequired;
 
     protected Booking() {}
 
@@ -76,11 +83,18 @@ public class Booking {
     public String getCancelReason() { return cancelReason; }
     public LocalDateTime getHoldExpiresAt() { return holdExpiresAt; }
     public int getLateArrivalGraceMinutesSnapshot() { return lateArrivalGraceMinutesSnapshot; }
+    public LocalDateTime getArrivedAt() { return arrivedAt; }
+    public LocalDateTime getArrivalRecordedAt() { return arrivalRecordedAt; }
+    public LocalDateTime getCheckedInAt() { return checkedInAt; }
+    public LocalDateTime getCheckInRecordedAt() { return checkInRecordedAt; }
+    public LocalDateTime getCompletedAt() { return completedAt; }
+    public LocalDateTime getCompletionRecordedAt() { return completionRecordedAt; }
+    public boolean isNoShowReviewRequired() { return noShowReviewRequired; }
 
     public boolean blocks(LocalDateTime now) {
         return switch (status) {
             case "HOLD" -> holdExpiresAt.isAfter(now);
-            case "CONFIRMED", "CHECKED_IN", "NO_SHOW" -> true;
+            case "CONFIRMED", "ARRIVED", "CHECKED_IN", "NO_SHOW" -> true;
             default -> false;
         };
     }
@@ -88,6 +102,23 @@ public class Booking {
     public void confirm() { transition("CONFIRMED"); }
     public void checkIn() { transition("CHECKED_IN"); }
     public void complete() { transition("COMPLETED"); }
+    public void arrive(LocalDateTime actual, LocalDateTime recorded) {
+        if ("NO_SHOW".equals(status)) noShowReviewRequired = true;
+        arrivedAt = actual;
+        arrivalRecordedAt = recorded;
+        transition("ARRIVED");
+    }
+    public void checkIn(LocalDateTime actual, LocalDateTime recorded) {
+        if (arrivedAt == null) { arrivedAt = actual; arrivalRecordedAt = recorded; }
+        checkedInAt = actual;
+        checkInRecordedAt = recorded;
+        checkIn();
+    }
+    public void complete(LocalDateTime actual, LocalDateTime recorded) {
+        completedAt = actual;
+        completionRecordedAt = recorded;
+        complete();
+    }
     public void expire() { transition("EXPIRED"); }
     public void cancel(String reason) {
         transition("CANCELLED");

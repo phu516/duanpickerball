@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api, apiUrl, prefetchApi, resetCsrf } from '../../../shared/api/apiClient';
 import { adminBookingApi } from '../../bookings/api/adminBookingApi';
 import { createBookingSync } from '../../bookings/bookingSync';
+import BookingOperationsPanel from '../../bookings/BookingOperationsPanel';
 import { productApi } from '../../products/api/productApi';
 import { localTime, money } from '../../../shared/utils/format';
 import CourtManagementPanel from './CourtManagementPanel';
@@ -11,10 +12,6 @@ import TournamentAdmin from './TournamentAdmin';
 import EloAdmin from '../../elo/EloAdmin';
 import './AdminPage.css';
 
-const checkInAvailableAt = booking => new Date(booking.startAt).getTime() - 30 * 60_000;
-const completionAvailableAt = booking => new Date(booking.endAt).getTime();
-const noShowAvailableAt = booking => new Date(booking.startAt).getTime()
-  + (booking.lateArrivalGraceMinutes ?? 30) * 60_000;
 export default function AdminPage() {
   const [admin, setAdmin] = useState(false);
   const [credentials, setCredentials] = useState({ username: '', password: '' });
@@ -22,8 +19,7 @@ export default function AdminPage() {
   const [courts, setCourts] = useState([]);
   const [bookings, setBookings] = useState([]);
   const bookingSync = useRef(createBookingSync()).current;
-  const [checkingInIds, setCheckingInIds] = useState(() => new Set());
-  const [checkInErrors, setCheckInErrors] = useState({});
+
   const [orders, setOrders] = useState([]);
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -32,12 +28,11 @@ export default function AdminPage() {
   const [cancelReason, setCancelReason] = useState('');
   const [cancelError, setCancelError] = useState('');
   const [cancelSaving, setCancelSaving] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
-  const [actionNoticeKey, setActionNoticeKey] = useState(null);
+
   const [productDraft, setProductDraft] = useState({ categoryId: '', name: '', brand: 'PickleZone', description: '', emoji: '🏓', imageUrl: '', sku: '', price: 100000, stock: 10 });
   const [message, setMessage] = useState('');
   const cancelReasonRef = useRef(null);
-  const noShowNoticeTimerRef = useRef(null);
+
   useEffect(() => { api('/admin/me').then(() => { setAdmin(true); refresh(); }).catch(() => {}); }, []);
   useEffect(() => {
     if (!admin) return undefined;
@@ -50,10 +45,7 @@ export default function AdminPage() {
     window.addEventListener('focus', verifySession);
     return () => window.removeEventListener('focus', verifySession);
   }, [admin]);
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
+
   useEffect(() => {
     if (!admin || tab !== 'payments') return undefined;
     let active = true;
@@ -99,7 +91,7 @@ export default function AdminPage() {
       window.removeEventListener('focus', loadBookings);
     };
   }, [admin]);
-  useEffect(() => () => window.clearTimeout(noShowNoticeTimerRef.current), []);
+
   async function refresh() {
     prefetchApi('/admin/courts/price-rules', 30_000);
     try {
@@ -120,34 +112,11 @@ export default function AdminPage() {
     } catch (e) { setMessage(e.message); }
   }
   async function run(action) { try { await action(); await refresh(); setMessage('Đã cập nhật.'); } catch (e) { setMessage(e.message); } }
-  async function checkInBooking(booking) {
-    if (bookingSync.isPending(booking.id)) return;
-    if (Date.now() < checkInAvailableAt(booking)) {
-      showActionNotice(`${booking.id}-check-in`);
-      return;
-    }
-    setCheckingInIds(current => new Set(current).add(booking.id));
-    setCheckInErrors(current => ({ ...current, [booking.id]: '' }));
-    setMessage('');
-    try {
-      await bookingSync.update(booking.id, () => adminBookingApi.checkIn(booking.id), updated => {
-        setBookings(current => current.map(item => item.id === updated.id ? updated : item));
-      });
-      setMessage(`Đã nhận sân cho phiếu ${booking.bookingCode}.`);
-    } catch (error) {
-      setCheckInErrors(current => ({ ...current, [booking.id]: error.message }));
-    } finally {
-      setCheckingInIds(current => {
-        const next = new Set(current);
-        next.delete(booking.id);
-        return next;
-      });
-    }
-  }
-  function showActionNotice(key) {
-    setActionNoticeKey(key);
-    window.clearTimeout(noShowNoticeTimerRef.current);
-    noShowNoticeTimerRef.current = window.setTimeout(() => setActionNoticeKey(null), 2200);
+  async function runBookingAction(id, action, body) {
+    await bookingSync.update(id, () => adminBookingApi[action](id, body), updated => {
+      setBookings(current => current.map(item => item.id === updated.id ? updated : item));
+      setMessage(`Đã ghi nhận phiếu ${updated.bookingCode}.`);
+    });
   }
   function openCancelDialog(item) {
     setCancelTarget(item);
@@ -201,7 +170,7 @@ export default function AdminPage() {
     <div className="stats"><div><b>{courts.length}</b><span>Sân</span></div><div><b>{bookings.length}</b><span>Phiếu</span></div><div><b>{orders.length}</b><span>Đơn</span></div><div><b>{products.length}</b><span>Sản phẩm</span></div></div>
     <div className="tabs">{[['bookings','Phiếu sân'],['courts','Sân & giá'],['orders','Đơn hàng'],['products','Sản phẩm'],['payments','Thanh toán'],['hero','Giải đấu'],['elo','Elo']].map(([key, label]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
     {tab === 'elo' && <EloAdmin/>}
-    {tab === 'bookings' && <div className="table-card"><h2>Phiếu đặt sân</h2><div className="table-scroll"><table className="bookings-table"><thead><tr><th>Mã</th><th>Khách</th><th>Sân</th><th>Ngày</th><th>Giờ bắt đầu</th><th>Giờ kết thúc</th><th>Cọc</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{bookings.map(item => <tr key={item.id}><td><b>{item.bookingCode}</b></td><td>{item.guestName}<small>{item.guestPhone}</small></td><td>{item.courtName}</td><td>{new Date(item.startAt).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric' })}</td><td>{localTime(item.startAt).split(' ')[0]}</td><td>{new Date(item.endAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })}</td><td>{money(item.depositRequired)}</td><td className="status-cell"><span className="badge" title={item.status === 'NO_SHOW' ? 'Khách không đến nhận sân trong 30 phút sau giờ bắt đầu' : undefined}>{item.status}</span></td><td className="actions-cell">{item.status === 'CONFIRMED' && <><span className="action-notice-anchor"><button className="booking-action booking-action-check-in" title={now < checkInAvailableAt(item) ? `Có thể nhận sân từ ${localTime(checkInAvailableAt(item))}` : 'Nhận sân cho khách đã đến'} disabled={checkingInIds.has(item.id)} aria-busy={checkingInIds.has(item.id)} onClick={() => checkInBooking(item)}>{checkingInIds.has(item.id) ? 'Đang nhận sân…' : 'Nhận sân'}</button>{actionNoticeKey === `${item.id}-check-in` && <small className="action-notice" role="status">Nhận sân từ {localTime(checkInAvailableAt(item))}</small>}</span><span className="action-notice-anchor"><button className="booking-action booking-action-no-show" title={now < noShowAvailableAt(item) ? `Có thể đánh dấu sau ${localTime(noShowAvailableAt(item))}` : 'Đánh dấu khách không đến'} disabled={checkingInIds.has(item.id)} onClick={() => Date.now() < noShowAvailableAt(item) ? showActionNotice(`${item.id}-no-show`) : run(() => adminBookingApi.noShow(item.id))}>Không đến</button>{actionNoticeKey === `${item.id}-no-show` && <small className="action-notice" role="status">Chưa đến giờ</small>}</span></>}{item.status === 'CHECKED_IN' && <span className="action-notice-anchor"><button className="booking-action booking-action-complete" title={now < completionAvailableAt(item) ? `Có thể hoàn tất từ ${localTime(completionAvailableAt(item))}` : 'Đánh dấu phiếu đã hoàn tất'} onClick={() => Date.now() < completionAvailableAt(item) ? showActionNotice(`${item.id}-complete`) : run(() => adminBookingApi.complete(item.id))}>Hoàn tất</button>{actionNoticeKey === `${item.id}-complete` && <small className="action-notice" role="status">Hoàn tất từ {localTime(completionAvailableAt(item))}</small>}</span>}{['HOLD','CONFIRMED'].includes(item.status) && <button className="booking-action booking-action-cancel" title="Mở xác nhận hủy phiếu" disabled={checkingInIds.has(item.id)} onClick={() => openCancelDialog(item)}>Hủy phiếu</button>}{checkInErrors[item.id] && <small className="booking-action-error" role="alert">{checkInErrors[item.id]}</small>}</td></tr>)}</tbody></table></div></div>}
+    {tab === 'bookings' && <BookingOperationsPanel bookings={bookings} onAction={runBookingAction} onCancel={openCancelDialog} isAdmin/>}
     {tab === 'courts' && <CourtManagementPanel courts={courts} onChanged={refresh}/>}
     {tab === 'hero' && <TournamentAdmin onSessionExpired={() => { setAdmin(false); setMessage('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'); }}/>}
     {tab === 'orders' && <div className="table-card"><h2>Đơn hàng</h2><div className="table-scroll"><table><thead><tr><th>Mã</th><th>Khách</th><th>Cách nhận</th><th>Tổng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{orders.map(item => <tr key={item.id}><td>{item.orderCode}</td><td>{item.guestName}</td><td>{item.fulfillmentMethod}{item.courtName && ` · ${item.courtName}`}</td><td>{money(item.totalAmount)}</td><td><span className="badge">{item.status}</span></td><td className="actions-cell">{item.status === 'NEW' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/confirm`, { method: 'POST' }))}>Xác nhận</button>}{item.status === 'CONFIRMED' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/prepare`, { method: 'POST' }))}>Chuẩn bị</button>}{item.fulfillmentMethod === 'COURT_DELIVERY' && <button onClick={() => { const username = prompt('Tài khoản nhân viên:'); if (username) run(() => api(`/admin/orders/${item.id}/assign`, { method: 'POST', body: { username } })); }}>Giao nhân viên</button>}</td></tr>)}</tbody></table></div></div>}

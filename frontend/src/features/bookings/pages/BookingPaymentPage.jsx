@@ -142,7 +142,7 @@ export default function BookingPaymentPage({ code }) {
       const updated = await guestBookingApi.release(code, token);
       setBooking(updated);
       setModalOpen(false);
-      navigate(['CONFIRMED', 'CHECKED_IN'].includes(updated.status) ? `/bookings/${code}` : '/courts');
+      navigate(isConfirmedBooking(updated) ? `/bookings/${code}` : '/courts');
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }

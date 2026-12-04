@@ -34,6 +34,8 @@ class BookingServiceIntegrationTest {
     @Autowired CourtRepository courts;
     @Autowired CourtPriceRuleRepository prices;
     @Autowired com.pickleball.court.repository.CourtBlockRepository blocks;
+    @Autowired com.pickleball.payment.service.PaymentService paymentService;
+    @Autowired com.pickleball.booking.service.BookingOperationsQueries operationQueries;
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.pickleball.setting.service.BookingPolicyService policies;
     @org.springframework.test.context.bean.override.mockito.MockitoBean
@@ -250,7 +252,9 @@ class BookingServiceIntegrationTest {
     void checkInStillRejectsLateArrivalAndUnpaidBookings() {
         Booking late = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(31));
         BusinessException lateError = assertThrows(BusinessException.class, () -> bookings.checkIn(late.getId()));
-        assertEquals("ARRIVAL_TOO_LATE", lateError.code());
+        assertEquals("REASON_REQUIRED", lateError.code());
+        assertEquals("CHECKED_IN", bookings.checkIn(late.getId(),
+                new com.pickleball.booking.dto.BookingLifecycleRequest(null, "Nhân viên quên xác nhận khách đến")).status());
         BookingResponse unpaid = bookings.create(request(court.getId(), start, start.plusHours(1)));
         BusinessException unpaidError = assertThrows(BusinessException.class, () -> bookings.checkIn(unpaid.id()));
         assertEquals("INVALID_CHECK_IN", unpaidError.code());
@@ -281,6 +285,106 @@ class BookingServiceIntegrationTest {
         BookingResponse hold = bookings.create(request(court.getId(), start, start.plusHours(2)));
         bookings.confirmPaidDeposit(hold.id());
         assertEquals("CONFIRMED", bookings.releaseUnpaidHold(hold.bookingCode(), hold.guestAccessToken()).status());
+    }
+
+    @Test
+    void arrivalAnHourEarlyWaitsForCourtAndKeepsTheReservedSlotAndPrice() {
+        Booking booking = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).plusHours(1));
+        var arrived = bookings.arrive(booking.getId(), null, false);
+        assertEquals("ARRIVED", arrived.status());
+        assertNotNull(arrived.arrivedAt());
+        assertNull(arrived.checkedInAt());
+        assertEquals(booking.getStartAt().atOffset(ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MILLIS), arrived.startAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
+        assertEquals(0, booking.getTotalAmount().compareTo(arrived.totalAmount()));
+        assertTrue(bookingRecords.hasBlockingBooking(court.getId(), booking.getStartAt(), booking.getEndAt(), LocalDateTime.now(ZoneOffset.UTC)));
+        assertEquals("ARRIVAL_TOO_EARLY", assertThrows(BusinessException.class, () -> bookings.checkIn(booking.getId())).code());
+        assertThrows(BusinessException.class, () -> bookings.noShow(booking.getId()));
+        assertEquals("ARRIVED", bookings.arrive(booking.getId(), null, false).status());
+        org.mockito.Mockito.verify(audit, org.mockito.Mockito.times(1)).record(
+                org.mockito.ArgumentMatchers.eq("BOOKING_ARRIVED"), org.mockito.ArgumentMatchers.eq("BOOKING"),
+                org.mockito.ArgumentMatchers.eq(booking.getId()), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void forgottenArrivalAndCheckInStoreActualTimesSeparatelyFromRecordingTimes() {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        Booking booking = confirmedBookingAt(now.minusHours(1));
+        var request = new com.pickleball.booking.dto.BookingLifecycleRequest(now.minusMinutes(55).atOffset(ZoneOffset.UTC), "Nhân viên quên ghi nhận");
+        assertEquals("REASON_REQUIRED", assertThrows(BusinessException.class, () -> bookings.arrive(booking.getId(), null, false)).code());
+        var arrived = bookings.arrive(booking.getId(), request, false);
+        assertTrue(arrived.arrivedAt().isBefore(arrived.arrivalRecordedAt()));
+        var received = bookings.checkIn(booking.getId(), new com.pickleball.booking.dto.BookingLifecycleRequest(
+                now.minusMinutes(50).atOffset(ZoneOffset.UTC), "Bổ sung giờ bàn giao thực tế"));
+        assertEquals("CHECKED_IN", received.status());
+        assertTrue(received.checkedInAt().isBefore(received.checkInRecordedAt()));
+        assertFalse(received.checkedInAt().isBefore(received.arrivedAt()));
+    }
+
+    @Test
+    void onlyAdminCorrectionCanRestoreNoShowAndItKeepsFeesForReview() {
+        Booking booking = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(45));
+        booking.markNoShow();
+        bookingRecords.saveAndFlush(booking);
+        var request = new com.pickleball.booking.dto.BookingLifecycleRequest(
+                LocalDateTime.now(ZoneOffset.UTC).minusMinutes(40).atOffset(ZoneOffset.UTC), "Khách đã đến, nhân viên đánh dấu nhầm");
+        assertThrows(BusinessException.class, () -> bookings.arrive(booking.getId(), request, false));
+        assertEquals("REASON_REQUIRED", assertThrows(BusinessException.class, () -> bookings.arrive(booking.getId(), null, true)).code());
+        var corrected = bookings.arrive(booking.getId(), request, true);
+        assertEquals("ARRIVED", corrected.status());
+        assertTrue(corrected.noShowReviewRequired());
+        Booking stored = bookingRecords.findById(booking.getId()).orElseThrow();
+        assertNotNull(org.springframework.test.util.ReflectionTestUtils.getField(stored, "noShowAt"));
+        assertEquals(0, booking.getDepositRequired().compareTo((BigDecimal) org.springframework.test.util.ReflectionTestUtils.getField(stored, "noShowFee")));
+    }
+
+    @Test
+    void earlyReturnRequiresReasonFreesTheSlotAndDoesNotReduceTheBill() {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        Booking booking = confirmedBookingAt(now.minusMinutes(10));
+        booking.checkIn(now.minusMinutes(5), now);
+        bookingRecords.saveAndFlush(booking);
+        assertEquals("REASON_REQUIRED", assertThrows(BusinessException.class, () -> bookings.complete(booking.getId())).code());
+        var request = new com.pickleball.booking.dto.BookingLifecycleRequest(null, "Khách trả sân sớm");
+        var completed = bookings.complete(booking.getId(), request);
+        assertEquals("COMPLETED", completed.status());
+        assertTrue(completed.completedAt().isBefore(completed.endAt()));
+        assertEquals(booking.getEndAt().atOffset(ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MILLIS), completed.endAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
+        assertEquals(0, booking.getTotalAmount().compareTo(completed.totalAmount()));
+        assertEquals(0, booking.getDepositRequired().compareTo(completed.depositRequired()));
+        assertFalse(bookingRecords.hasBlockingBooking(court.getId(), booking.getStartAt(), booking.getEndAt(), now));
+        assertEquals(completed.completedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS), bookings.complete(booking.getId(), request).completedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
+        org.mockito.Mockito.verify(audit, org.mockito.Mockito.times(1)).record(
+                org.mockito.ArgumentMatchers.eq("BOOKING_COMPLETED"), org.mockito.ArgumentMatchers.eq("BOOKING"),
+                org.mockito.ArgumentMatchers.eq(booking.getId()), org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void futureEventsAndReturningBeforeReceivingCourtAreRejected() {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        Booking booking = confirmedBookingAt(now.minusMinutes(10));
+        var future = new com.pickleball.booking.dto.BookingLifecycleRequest(now.plusHours(1).atOffset(ZoneOffset.UTC), "Test");
+        assertEquals("INVALID_EVENT_TIME", assertThrows(BusinessException.class, () -> bookings.arrive(booking.getId(), future, false)).code());
+        assertEquals("INVALID_COMPLETION", assertThrows(BusinessException.class, () -> bookings.complete(booking.getId())).code());
+        bookings.checkIn(booking.getId());
+        var beforeReceiving = new com.pickleball.booking.dto.BookingLifecycleRequest(now.minusMinutes(5).atOffset(ZoneOffset.UTC), "Test");
+        assertEquals("INVALID_COMPLETION_TIME", assertThrows(BusinessException.class, () -> bookings.complete(booking.getId(), beforeReceiving)).code());
+    }
+
+    @Test
+    void returningCourtDoesNotMarkMoneyAsPaidAndBalanceCanBeCollectedAfterwards() {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        Booking booking = confirmedBookingAt(now.minusMinutes(10));
+        booking.checkIn(now.minusMinutes(5), now);
+        bookingRecords.saveAndFlush(booking);
+        bookings.complete(booking.getId(), new com.pickleball.booking.dto.BookingLifecycleRequest(null, "Khách trả sân sớm"));
+        var beforePayment = operationQueries.balance(booking.getId(), booking.getTotalAmount());
+        assertEquals(0, BigDecimal.ZERO.compareTo(beforePayment.paidAmount()));
+        assertEquals(0, booking.getTotalAmount().compareTo(beforePayment.remainingAmount()));
+        var received = paymentService.manual(booking.getId(), null, "BALANCE", BigDecimal.valueOf(1000), "CASH", "Test");
+        assertEquals("SUCCEEDED", received.status());
+        assertEquals("COMPLETED", bookings.adminDetail(booking.getId()).status());
+        assertEquals(0, booking.getTotalAmount().subtract(BigDecimal.valueOf(1000)).compareTo(
+                operationQueries.balance(booking.getId(), booking.getTotalAmount()).remainingAmount()));
     }
 
     private Booking confirmedBookingAt(LocalDateTime startAt) {

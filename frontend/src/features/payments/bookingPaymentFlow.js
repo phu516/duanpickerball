@@ -1,6 +1,6 @@
 import { bookingPaymentSuccessKey } from '../../shared/utils/format.js';
 
-export const isConfirmedBooking = booking => ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW'].includes(booking?.status);
+export const isConfirmedBooking = booking => ['CONFIRMED', 'ARRIVED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW'].includes(booking?.status);
 const shownKey = code => `${bookingPaymentSuccessKey(code)}.shown`;
 
 export function queuePaymentSuccess(code, payment, storage) {
