@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { guestBookingApi } from '../api/guestBookingApi';
+import { bookingCheckout } from '../../payments/bookingCheckout';
 import { bookingTimes } from '../bookingTimes';
 import { courtQuote, rateLabel } from '../courtPricing';
 import { defaultBookingSelection } from '../defaultBookingSelection';
@@ -149,6 +150,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
         startAt: offsetDate(date, from), endAt: offsetDate(date, to),
         name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim() || null, note: form.note.trim() || null }, requestKey.current);
       sessionStorage.setItem(bookingTokenKey(booking.bookingCode), booking.guestAccessToken);
+      bookingCheckout.remember(booking, booking.guestAccessToken);
       navigate(`/booking-payments/${booking.bookingCode}`);
     } catch (e) {
       if (e.status === 401 || (e.status === 403 && e.code === 'ACCESS_DENIED')) {

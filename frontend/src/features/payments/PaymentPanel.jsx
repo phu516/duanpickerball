@@ -1,26 +1,28 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import QRCode from 'qrcode';
+import { paymentQr, paymentQrKey } from './paymentQr';
 import { localTime, money } from '../../shared/utils/format';
 import './PaymentPanel.css';
 
-export default function PaymentPanel({ payment, onSandboxComplete, modal = false, isOpen = false, onClose }) {
-  const [qrImage, setQrImage] = useState('');
+export default function PaymentPanel({ payment, onSandboxComplete, modal = false, isOpen = false, onClose, showSuccess = true }) {
+  const qrKey = paymentQrKey(payment);
+  const [qrState, setQrState] = useState({ key: '', image: '', error: false });
+  const qrImage = paymentQr.get(payment) || (qrState.key === qrKey ? qrState.image : '');
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
     let active = true;
-    setQrImage('');
-    if (payment?.provider === 'PAYOS' && payment.qrCode) {
-      QRCode.toDataURL(payment.qrCode, { width: 280, margin: 2, errorCorrectionLevel: 'M' })
-        .then(image => { if (active) setQrImage(image); })
-        .catch(() => { if (active) setQrImage(''); });
+    if (qrKey) {
+      paymentQr.prepare(payment)
+        .then(image => { if (active) setQrState({ key: qrKey, image, error: false }); })
+        .catch(() => { if (active) setQrState({ key: qrKey, image: '', error: true }); });
     }
     return () => { active = false; };
-  }, [payment?.paymentId, payment?.qrCode, payment?.provider]);
+  }, [qrKey]);
 
   useEffect(() => {
     if (payment?.status !== 'PENDING') return undefined;
+    setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, [payment?.status]);
@@ -39,7 +41,7 @@ export default function PaymentPanel({ payment, onSandboxComplete, modal = false
     };
   }, [modal, isOpen, onClose]);
 
-  if (!payment || modal && !isOpen) return null;
+  if (!payment || modal && !isOpen || payment.status === 'SUCCEEDED' && !showSuccess) return null;
   const secondsLeft = payment.expiresAt
     ? Math.max(0, Math.ceil((new Date(payment.expiresAt).getTime() - now) / 1000))
     : null;
@@ -58,7 +60,8 @@ export default function PaymentPanel({ payment, onSandboxComplete, modal = false
       {expired ? <p className="inline-message error">Đã hết thời gian thanh toán. Hệ thống đang kiểm tra trạng thái giao dịch.</p>
         : <p>Quét mã QR bằng ứng dụng ngân hàng. Còn {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')} để thanh toán.</p>}
       {!expired && <div className="payment-checkout-body">
-        {qrImage && <img className="payment-qr" src={qrImage} alt={`Mã QR thanh toán ${money(payment.amount)}`}/>}
+        {qrImage ? <img className="payment-qr" src={qrImage} width="280" height="280" alt={`Mã QR thanh toán ${money(payment.amount)}`}/>
+          : <div className="payment-qr payment-qr-placeholder" role="status">{qrState.key === qrKey && qrState.error ? 'Chưa hiển thị được QR. Vui lòng mở lại thanh toán.' : 'Đang chuẩn bị mã QR…'}</div>}
         <div className="payment-checkout-details">
           {payment.accountName && <p><span>Người nhận</span><b>{payment.accountName}</b></p>}
           {payment.accountNumber && <p><span>Số tài khoản</span><b>{payment.accountNumber}</b></p>}

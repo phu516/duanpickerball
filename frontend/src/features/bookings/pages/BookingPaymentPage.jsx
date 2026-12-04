@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { navigate } from '../../../app/router';
-import { bookingPaymentSuccessKey, bookingTokenKey, money } from '../../../shared/utils/format';
+import { bookingTokenKey, money } from '../../../shared/utils/format';
 import { paymentApi } from '../../payments/api/paymentApi';
 import PaymentPanel from '../../payments/PaymentPanel';
 import { guestBookingApi } from '../api/guestBookingApi';
+import { bookingCheckout } from '../../payments/bookingCheckout';
+import { isConfirmedBooking, queuePaymentSuccess } from '../../payments/bookingPaymentFlow';
 
 export default function BookingPaymentPage({ code }) {
   const token = sessionStorage.getItem(bookingTokenKey(code));
@@ -13,16 +15,40 @@ export default function BookingPaymentPage({ code }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [finishing, setFinishing] = useState(false);
+  const completionRef = useRef(null);
+  useEffect(() => () => { completionRef.current = null; }, [code, token]);
 
   const finishPayment = useCallback(async paidPayment => {
-    const updatedBooking = await guestBookingApi.detail(code, token);
-    setBooking(updatedBooking);
-    if (updatedBooking.status !== 'CONFIRMED') {
-      setMessage('Đã nhận giao dịch nhưng phiếu chưa được xác nhận. Vui lòng liên hệ quản lý.');
-      return;
-    }
-    sessionStorage.setItem(bookingPaymentSuccessKey(code), String(paidPayment.paymentId));
-    navigate(`/bookings/${code}`);
+    if (paidPayment.status !== 'SUCCEEDED') return;
+    const key = `${code}:${paidPayment.paymentId}`;
+    if (completionRef.current?.key === key) return completionRef.current.promise;
+    setFinishing(true);
+    setMessage('');
+    const completion = { key, promise: null };
+    completion.promise = Promise.resolve().then(async () => {
+      const updatedBooking = await guestBookingApi.detail(code, token);
+      if (completionRef.current !== completion) return;
+      setBooking(updatedBooking);
+      if (!isConfirmedBooking(updatedBooking)) {
+        setMessage('Đã nhận giao dịch nhưng phiếu chưa được xác nhận. Vui lòng liên hệ quản lý.');
+        return;
+      }
+      queuePaymentSuccess(code, paidPayment, sessionStorage);
+      navigate(`/bookings/${code}`);
+    }).catch(error => {
+      if (completionRef.current === completion) {
+        setMessage('Đã nhận thanh toán nhưng chưa tải được phiếu. Vui lòng thử xác nhận lại.');
+      }
+      throw error;
+    }).finally(() => {
+      if (completionRef.current === completion) {
+        completionRef.current = null;
+        setFinishing(false);
+      }
+    });
+    completionRef.current = completion;
+    return completion.promise;
   }, [code, token]);
 
   useEffect(() => {
@@ -30,11 +56,12 @@ export default function BookingPaymentPage({ code }) {
     let active = true;
     async function loadPayment() {
       try {
-        const currentBooking = await guestBookingApi.detail(code, token);
+        const returned = new URLSearchParams(location.search);
+        const cancelled = returned.get('cancel') === 'true' || returned.get('status') === 'CANCELLED';
+        const { booking: currentBooking, payment: currentPayment } = await bookingCheckout.load(code, token, { cancelled });
         if (!active) return;
         setBooking(currentBooking);
-        const returned = new URLSearchParams(location.search);
-        if (currentBooking.status === 'HOLD' && (returned.get('cancel') === 'true' || returned.get('status') === 'CANCELLED')) {
+        if (currentBooking.status === 'HOLD' && cancelled) {
           await guestBookingApi.release(code, token);
           returned.delete('cancel');
           returned.delete('status');
@@ -44,7 +71,7 @@ export default function BookingPaymentPage({ code }) {
           return;
         }
         if (currentBooking.status !== 'HOLD') {
-          if (currentBooking.status === 'CONFIRMED' || currentBooking.status === 'CHECKED_IN') {
+          if (isConfirmedBooking(currentBooking)) {
             navigate(`/bookings/${code}`);
           } else {
             setMessage('Phiếu giữ sân không còn hiệu lực. Vui lòng chọn lại khung giờ.');
@@ -55,14 +82,6 @@ export default function BookingPaymentPage({ code }) {
           setMessage('Đã hết thời gian giữ sân. Vui lòng chọn lại khung giờ.');
           return;
         }
-        const list = await paymentApi.bookingList(code, token);
-        if (!active) return;
-        const existing = list.find(item => item.purpose === 'DEPOSIT' && item.status === 'PENDING')
-          ?? list.find(item => item.purpose === 'DEPOSIT' && item.status === 'REVIEW_REQUIRED');
-        const currentPayment = existing
-          ? await paymentApi.bookingDetail(code, token, existing.paymentId)
-          : await paymentApi.booking(code, token, 'DEPOSIT');
-        if (!active) return;
         setPayment(currentPayment);
         setModalOpen(true);
         if (currentPayment.status === 'SUCCEEDED') await finishPayment(currentPayment);
@@ -143,7 +162,9 @@ export default function BookingPaymentPage({ code }) {
     <h1>Hoàn tất thanh toán để đặt sân</h1>
     <p>Phiếu đặt sân sẽ được xác nhận sau khi hệ thống nhận tiền cọc.</p>
     {message && <p className="inline-message error" role="alert">{message}</p>}
-    {loading && <p className="inline-message" role="status">Đang chuẩn bị mã QR thanh toán...</p>}
+    {loading && <div className="payment-qr payment-qr-placeholder" role="status">Đang chuẩn bị mã QR thanh toán…</div>}
+    {finishing && <p className="inline-message" role="status">Đang xác nhận phiếu đặt sân…</p>}
+    {payment?.status === 'SUCCEEDED' && !finishing && <button type="button" className="btn primary" onClick={() => finishPayment(payment).catch(() => {})}>Xác nhận lại phiếu</button>}
     {booking?.status === 'HOLD' && <div className="detail-card">
       <div className="detail-row"><span>Sân</span><b>{booking.courtName}</b></div>
       <div className="detail-row"><span>Tổng tiền sân</span><b>{money(booking.totalAmount)}</b></div>
@@ -152,7 +173,7 @@ export default function BookingPaymentPage({ code }) {
       {payment?.status === 'FAILED' && <button type="button" className="btn primary" disabled={busy} onClick={retryPayment}>{busy ? 'Đang tạo mã QR…' : 'Tạo mã QR mới'}</button>}
       {!payment && !loading && new Date(booking.holdExpiresAt).getTime() > Date.now() && <button type="button" className="btn primary" disabled={busy} onClick={retryPayment}>{busy ? 'Đang tạo mã QR…' : 'Thử tạo mã QR'}</button>}
     </div>}
-    {booking?.status === 'HOLD' && <button type="button" className="btn outline" disabled={busy || loading || payment?.status === 'REVIEW_REQUIRED'} onClick={cancelUnpaid}>{busy ? 'Đang hủy giữ sân…' : 'Hủy thanh toán và về lịch sân'}</button>}
-    <PaymentPanel payment={payment} onSandboxComplete={completeSandbox} modal isOpen={modalOpen} onClose={payment?.status === 'PENDING' || payment?.status === 'FAILED' ? cancelUnpaid : () => setModalOpen(false)}/>
+    {booking?.status === 'HOLD' && <button type="button" className="btn outline" disabled={busy || loading || finishing || ['REVIEW_REQUIRED', 'SUCCEEDED'].includes(payment?.status)} onClick={cancelUnpaid}>{busy ? 'Đang hủy giữ sân…' : 'Hủy thanh toán và về lịch sân'}</button>}
+    <PaymentPanel payment={payment} onSandboxComplete={completeSandbox} modal isOpen={modalOpen} showSuccess={false} onClose={payment?.status === 'PENDING' || payment?.status === 'FAILED' ? cancelUnpaid : () => setModalOpen(false)}/>
   </section>;
 }

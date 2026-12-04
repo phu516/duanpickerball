@@ -3,7 +3,8 @@ import { navigate } from '../../../app/router';
 import { guestBookingApi } from '../api/guestBookingApi';
 import { paymentApi } from '../../payments/api/paymentApi';
 import PaymentPanel from '../../payments/PaymentPanel';
-import { bookingPaymentSuccessKey, bookingTokenKey, localTime, money } from '../../../shared/utils/format';
+import { bookingTokenKey, localTime, money } from '../../../shared/utils/format';
+import { consumePaymentSuccess, isConfirmedBooking, queuePaymentSuccess } from '../../payments/bookingPaymentFlow';
 
 export default function BookingDetailPage({ code }) {
   const token = sessionStorage.getItem(bookingTokenKey(code));
@@ -17,13 +18,16 @@ export default function BookingDetailPage({ code }) {
     let active = true;
     async function loadBooking() {
       try {
-        const payments = await paymentApi.bookingList(code, token);
+        const [payments, loadedBooking] = await Promise.all([
+          paymentApi.bookingList(code, token), guestBookingApi.detail(code, token),
+        ]);
         const deposit = payments.find(item => item.purpose === 'DEPOSIT' && item.status === 'SUCCEEDED')
           ?? payments.find(item => item.purpose === 'DEPOSIT');
-        const currentPayment = deposit
-          ? await paymentApi.bookingDetail(code, token, deposit.paymentId)
-          : null;
-        const currentBooking = await guestBookingApi.detail(code, token);
+        const currentPayment = deposit?.status === 'PENDING'
+          ? await paymentApi.bookingDetail(code, token, deposit.paymentId) : deposit;
+        // A pending payment sync may have just confirmed the booking.
+        const currentBooking = deposit?.status === 'PENDING' && currentPayment.status !== 'PENDING'
+          ? await guestBookingApi.detail(code, token) : loadedBooking;
         if (!active) return;
         if (currentBooking.status === 'HOLD') {
           navigate(`/booking-payments/${code}`);
@@ -31,9 +35,12 @@ export default function BookingDetailPage({ code }) {
         }
         setPayment(currentPayment);
         setBooking(currentBooking);
-        if (currentPayment?.status === 'SUCCEEDED'
-            && sessionStorage.getItem(bookingPaymentSuccessKey(code)) === String(currentPayment.paymentId)) {
-          sessionStorage.removeItem(bookingPaymentSuccessKey(code));
+        // A payOS redirect is only a hint; both server records must confirm success.
+        const returned = new URLSearchParams(location.search);
+        if (returned.get('status') === 'PAID' && isConfirmedBooking(currentBooking)) {
+          queuePaymentSuccess(code, currentPayment, sessionStorage);
+        }
+        if (consumePaymentSuccess(code, currentPayment, currentBooking, sessionStorage)) {
           setDepositModalOpen(true);
         }
       } catch (error) {

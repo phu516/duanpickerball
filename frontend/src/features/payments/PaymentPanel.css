@@ -3,6 +3,7 @@
 .payment-checkout-heading b{color:#006194;font-size:20px}
 .payment-checkout-body{display:flex;align-items:flex-start;gap:26px;margin:18px 0;flex-wrap:wrap}
 .payment-qr{width:280px;height:280px;max-width:100%;background:#fff;border:1px solid #d7e3ee;border-radius:12px}
+.payment-qr-placeholder{display:grid;place-items:center;text-align:center;padding:20px;box-sizing:border-box;color:#617888;background:#f4f8fb}
 .payment-checkout-details{flex:1;min-width:220px}
 .payment-checkout-details p{display:flex;justify-content:space-between;gap:14px;padding:9px 0;margin:0;border-bottom:1px solid #d7e3ee}
 .payment-checkout-details p span{color:#617888}
