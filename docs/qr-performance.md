@@ -1,5 +1,34 @@
 # Chẩn đoán và tối ưu thời gian hiện QR
 
+## Tối ưu bước xác nhận và giữ sân
+
+Đã triển khai trong mã backend, cần deploy lại backend để áp dụng trên hosting:
+
+- `BookingPolicyService.snapshot()` đọc cả năm cấu hình bằng một truy vấn. Một lần tạo phiếu dùng cùng snapshot để tính giá/cọc và ghi hạn giữ sân, thời lượng tối thiểu, thời gian đến trễ. Thay sáu lượt đọc cấu hình cũ bằng một lượt; không giữ cache qua các lần đặt.
+- Tái sử dụng đối tượng sân đã lấy khóa khi tính giá. Khóa sân vẫn được lấy trước các truy vấn snapshot để giữ tính đúng đắn khi có hai yêu cầu đồng thời.
+- Kiểm tra lịch trùng lấy tối đa một ID phiếu đang chặn sân. `HOLD` chỉ chặn nếu còn hạn; `CONFIRMED`, `CHECKED_IN`, `NO_SHOW` giữ nguyên cách chặn cũ. Phiếu hoàn tất/hủy/giữ quá hạn không chặn. Hai khung nối tiếp không bị coi là trùng.
+- Kiểm tra khóa lịch sân dùng truy vấn tồn tại và được bỏ qua khi đã tìm thấy phiếu trùng.
+- `POST /api/v1/guest/bookings` trả `Server-Timing: booking;dur=...`, gồm thời gian service và commit trước khi serialize response. Log `booking_hold` tách `retry_check_ms`, `lock_ms`, `policy_ms`, `quote_ms`, `save_ms`, `elapsed_ms`. `lock_ms` gồm thời gian lấy/đợi khóa; tổng log service chưa gồm commit nên có thể thấp hơn header.
+
+Giá, kiểm tra trùng và token vẫn được xác thực ở máy chủ. Không cần migration database. Chưa có số đo production sau lần tối ưu này; số đo 2.595 ms bên dưới là baseline trước thay đổi.
+
+## Đo bằng trình duyệt sau khi đăng nhập
+
+Ngày 04/12/2026, sau khi người dùng hoàn tất đăng nhập, đã đo một lượt thử Sân 4, 21:00–22:00. Phiếu có ghi chú rõ là kiểm tra tốc độ, không thanh toán. Phiếu ban đầu của người dùng ở Sân 3 được giữ nguyên.
+
+| Mốc quan sát | Thời gian |
+|---|---:|
+| Bấm tiếp tục → tiêu đề trang thanh toán xuất hiện | 2.595 ms |
+| Trang thanh toán xuất hiện → ảnh QR hiện | 1.870 ms |
+| Tổng bấm tiếp tục → QR hiện | 4.465 ms |
+| Tải lại toàn trang thanh toán → QR cũ hiện lại | 2.585 ms |
+
+Đây là một lượt đo bằng đồng hồ phía công cụ trình duyệt và chờ phần tử hiển thị, gồm độ trễ thao tác/quan sát. Không phải thời gian HTTP thuần hoặc thời gian payOS riêng. Lượt tải lại bao gồm tải trang và kiểm tra phiên nên không so trực tiếp với giai đoạn QR 1.870 ms.
+
+Sau khi đo đã đóng thanh toán để giải phóng phiếu thử và xác nhận nút chọn Sân 4 hoạt động lại. Không chuyển tiền. Không hủy hoặc chỉnh phiếu ban đầu của người dùng.
+
+Trong lượt này, tạo phiếu giữ sân chiếm khoảng 58% tổng thời gian đến QR. Mã `BookingService.create` không gọi payOS; nó lấy khóa sân, gọi lại tính giá/kiểm tra lịch, đọc cấu hình rồi lưu phiếu, bản ghi chống tạo trùng và token. `CourtService.quote` đọc ba cấu hình riêng; `BookingService.create` đọc thêm ba cấu hình (có lặp thời lượng tối thiểu), tổng sáu lượt đọc cấu hình trong nhánh tạo phiếu mới. Đề xuất tiếp theo là đọc một snapshot cấu hình dùng chung, tối ưu kiểm tra trùng bằng truy vấn tồn tại và đo từng bước chờ khóa/đọc/ghi DB. Chưa có số đo server riêng để quy toàn bộ 2.595 ms cho database hoặc khóa sân.
+
 ## Đo lại trang đặt sân sau khi deploy API checkout
 
 Ngày 04/12/2026, bundle đang chạy `/assets/index-BFbBhNml.js` đã có `bookingCheckout` gọi endpoint gộp. OPTIONS đến đường dẫn checkout trả 200, `Allow: POST,OPTIONS`, xác nhận backend cũng nhận route mới. Không gửi POST tạo giao dịch thật.

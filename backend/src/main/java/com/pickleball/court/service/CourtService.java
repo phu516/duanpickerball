@@ -68,10 +68,17 @@ public class CourtService {
 
     @Transactional(readOnly = true)
     public BookingQuote quote(Long courtId, OffsetDateTime start, OffsetDateTime end) {
-        int minimumMinutes = policies.get("booking.minimum_minutes");
-        int slotMinutes = policies.get("booking.slot_minutes");
-        int depositPercent = policies.get("booking.deposit_percent");
-        Court court = require(courtId);
+        return quote(require(courtId), start, end, policies.snapshot());
+    }
+
+    // Booking creation supplies its locked court and one server-side policy snapshot.
+    @Transactional(readOnly = true)
+    public BookingQuote quote(Court court, OffsetDateTime start, OffsetDateTime end,
+                              BookingPolicyService.Snapshot policy) {
+        Long courtId = court.getId();
+        int minimumMinutes = policy.minimumMinutes();
+        int slotMinutes = policy.slotMinutes();
+        int depositPercent = policy.depositPercent();
         if (court.isLocked()) {
             throw new BusinessException(HttpStatus.CONFLICT, "COURT_LOCKED", "Sân hiện đang khóa, vui lòng chọn sân khác");
         }
@@ -101,11 +108,8 @@ public class CourtService {
         }
         LocalDateTime fromUtc = LocalDateTime.ofInstant(fromInstant, ZoneOffset.UTC);
         LocalDateTime toUtc = LocalDateTime.ofInstant(toInstant, ZoneOffset.UTC);
-        boolean reserved = bookings.findByCourtIdAndStartAtLessThanAndEndAtGreaterThan(courtId, toUtc, fromUtc)
-                .stream().anyMatch(booking -> booking.blocks(LocalDateTime.now(ZoneOffset.UTC)));
-        boolean blocked = !blocks.findByCourtIdAndActiveTrueAndStartAtLessThanAndEndAtGreaterThan(
-                courtId, toUtc, fromUtc).isEmpty();
-        if (reserved || blocked) {
+        if (bookings.hasBlockingBooking(courtId, fromUtc, toUtc, LocalDateTime.now(ZoneOffset.UTC))
+                || blocks.existsByCourtIdAndActiveTrueAndStartAtLessThanAndEndAtGreaterThan(courtId, toUtc, fromUtc)) {
             throw new BusinessException(HttpStatus.CONFLICT, "COURT_UNAVAILABLE", "Sân đã được đặt hoặc khóa trong khoảng giờ này");
         }
 

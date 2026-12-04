@@ -18,8 +18,15 @@ class BookingPolicyServiceTest {
         assertEquals(30, first.get("booking.slot_minutes"));
         assertEquals(60, first.get("booking.minimum_minutes"));
         assertEquals(40, first.get("booking.deposit_percent"));
+        var snapshot = service.snapshot();
+        assertEquals(30, snapshot.slotMinutes());
+        assertEquals(60, snapshot.minimumMinutes());
+        assertEquals(40, snapshot.depositPercent());
+        assertEquals(30, snapshot.holdMinutes());
+        assertEquals(30, snapshot.arrivalGraceMinutes());
         jdbc.update("update settings set setting_value=? where setting_key=?", "20", "booking.deposit_percent");
         assertEquals(20, service.getAll("booking.deposit_percent").get("booking.deposit_percent"));
+        assertEquals(20, service.snapshot().depositPercent());
         assertThrows(IllegalArgumentException.class, () -> service.getAll("unsupported"));
         assertTrue(service.getAll().isEmpty());
     }

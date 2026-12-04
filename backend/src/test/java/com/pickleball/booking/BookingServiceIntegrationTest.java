@@ -25,13 +25,15 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties = {"spring.config.import=", "spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop"})
+@SpringBootTest(properties = {"spring.config.import=", "spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop",
+        "app.booking.deposit-override-amount=0"})
 @ActiveProfiles("test")
 class BookingServiceIntegrationTest {
     @Autowired BookingService bookings;
     @Autowired BookingRepository bookingRecords;
     @Autowired CourtRepository courts;
     @Autowired CourtPriceRuleRepository prices;
+    @Autowired com.pickleball.court.repository.CourtBlockRepository blocks;
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.pickleball.setting.service.BookingPolicyService policies;
     @org.springframework.test.context.bean.override.mockito.MockitoBean
@@ -46,17 +48,83 @@ class BookingServiceIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        org.mockito.Mockito.when(policies.get("booking.minimum_minutes")).thenReturn(60);
-        org.mockito.Mockito.when(policies.get("booking.slot_minutes")).thenReturn(30);
-        org.mockito.Mockito.when(policies.get("booking.deposit_percent")).thenReturn(30);
-        org.mockito.Mockito.when(policies.get("booking.hold_minutes")).thenReturn(30);
-        org.mockito.Mockito.when(policies.get("booking.arrival_grace_minutes")).thenReturn(30);
+        org.mockito.Mockito.when(policies.snapshot()).thenReturn(
+                new com.pickleball.setting.service.BookingPolicyService.Snapshot(30, 60, 30, 30, 30));
         court = courts.save(new Court("T" + UUID.randomUUID().toString().substring(0, 8),
                 "Sân kiểm thử", "Acrylic", true, ""));
         for (int day = 1; day <= 7; day++) prices.save(new CourtPriceRule(court, day,
                 LocalTime.of(6, 0), LocalTime.of(23, 0), BigDecimal.valueOf(120_000),
                 LocalDate.now().minusDays(1), null));
         start = LocalDate.now().plusDays(2).atTime(17, 0).atOffset(ZoneOffset.ofHours(7));
+    }
+
+    @Test
+    void creationUsesOnePolicySnapshotForPriceDepositAndHold() {
+        org.mockito.Mockito.when(policies.snapshot()).thenReturn(
+                new com.pickleball.setting.service.BookingPolicyService.Snapshot(30, 60, 40, 17, 12));
+        OffsetDateTime before = OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(17);
+        BookingResponse hold = bookings.create(request(court.getId(), start, start.plusHours(1)));
+        assertEquals(0, BigDecimal.valueOf(120000).compareTo(hold.totalAmount()));
+        assertEquals(0, BigDecimal.valueOf(48000).compareTo(hold.depositRequired()));
+        assertEquals(12, hold.lateArrivalGraceMinutes());
+        assertFalse(hold.holdExpiresAt().isBefore(before));
+        assertFalse(hold.holdExpiresAt().isAfter(OffsetDateTime.now(ZoneOffset.UTC).plusMinutes(17)));
+        org.mockito.Mockito.verify(policies, org.mockito.Mockito.times(1)).snapshot();
+        org.mockito.Mockito.verify(policies, org.mockito.Mockito.never()).get(org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    void laterBookingsReadChangedPoliciesInsteadOfAStaleSnapshot() {
+        BookingResponse first = bookings.create(request(court.getId(), start, start.plusHours(1)));
+        org.mockito.Mockito.when(policies.snapshot()).thenReturn(
+                new com.pickleball.setting.service.BookingPolicyService.Snapshot(30, 60, 50, 15, 20));
+        BookingResponse next = bookings.create(request(court.getId(), start.plusHours(1), start.plusHours(2)));
+        assertEquals(0, BigDecimal.valueOf(36000).compareTo(first.depositRequired()));
+        assertEquals(0, BigDecimal.valueOf(60000).compareTo(next.depositRequired()));
+        assertEquals(20, next.lateArrivalGraceMinutes());
+    }
+
+    @Test
+    void confirmedCheckedInAndNoShowBookingsBlockOverlappingSlots() {
+        int day = 0;
+        for (String status : java.util.List.of("CONFIRMED", "CHECKED_IN", "NO_SHOW")) {
+            OffsetDateTime from = start.plusDays(day++);
+            Booking existing = confirmedBookingAt(from.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
+            if (status.equals("CHECKED_IN")) existing.checkIn();
+            if (status.equals("NO_SHOW")) existing.markNoShow();
+            bookingRecords.saveAndFlush(existing);
+            BusinessException error = assertThrows(BusinessException.class,
+                    () -> bookings.create(request(court.getId(), from.plusMinutes(30), from.plusMinutes(90))));
+            assertEquals("COURT_UNAVAILABLE", error.code(), status);
+        }
+    }
+
+    @Test
+    void expiredHoldsCancelledAndCompletedBookingsDoNotBlockNewHolds() {
+        int day = 0;
+        for (String status : java.util.List.of("HOLD", "CANCELLED", "COMPLETED")) {
+            OffsetDateTime from = start.plusDays(day++);
+            Booking old = confirmedBookingAt(from.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
+            if (status.equals("HOLD")) {
+                org.springframework.test.util.ReflectionTestUtils.setField(old, "status", "HOLD");
+                org.springframework.test.util.ReflectionTestUtils.setField(old, "holdExpiresAt", LocalDateTime.now(ZoneOffset.UTC).minusMinutes(5));
+            } else if (status.equals("CANCELLED")) old.cancel("Test");
+            else old.complete();
+            bookingRecords.saveAndFlush(old);
+            assertEquals("HOLD", bookings.create(request(court.getId(), from, from.plusHours(1))).status(), status);
+        }
+    }
+
+    @Test
+    void activeCourtBlockPreventsBookingAndCancellingItFreesTheSlot() {
+        LocalDateTime from = start.withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+        var block = blocks.saveAndFlush(new com.pickleball.court.entity.CourtBlock(court, from, from.plusHours(1), "Test", null));
+        BusinessException error = assertThrows(BusinessException.class,
+                () -> bookings.create(request(court.getId(), start, start.plusHours(1))));
+        assertEquals("COURT_UNAVAILABLE", error.code());
+        block.cancel();
+        blocks.saveAndFlush(block);
+        assertEquals("HOLD", bookings.create(request(court.getId(), start, start.plusHours(1))).status());
     }
 
     @Test

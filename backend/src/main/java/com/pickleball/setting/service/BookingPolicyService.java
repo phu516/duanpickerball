@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class BookingPolicyService {
+    public record Snapshot(int slotMinutes, int minimumMinutes, int depositPercent,
+                           int holdMinutes, int arrivalGraceMinutes) {}
     private final JdbcTemplate jdbc;
     private final Map<String, Integer> defaults;
     public BookingPolicyService(JdbcTemplate jdbc,
@@ -41,6 +43,14 @@ public class BookingPolicyService {
                     while (rs.next()) values.put(rs.getString(1), Integer.parseInt(rs.getString(2)));
                     return values;
                 }, (Object[]) keys);
+    }
+
+    public Snapshot snapshot() {
+        var values = getAll("booking.slot_minutes", "booking.minimum_minutes", "booking.deposit_percent",
+                "booking.hold_minutes", "booking.arrival_grace_minutes");
+        return new Snapshot(values.get("booking.slot_minutes"), values.get("booking.minimum_minutes"),
+                values.get("booking.deposit_percent"), values.get("booking.hold_minutes"),
+                values.get("booking.arrival_grace_minutes"));
     }
     public boolean supported(String key) { return defaults.containsKey(key); }
     public void validate(String key, String value) {

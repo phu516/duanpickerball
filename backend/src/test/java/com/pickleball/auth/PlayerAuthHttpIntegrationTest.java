@@ -115,6 +115,7 @@ class PlayerAuthHttpIntegrationTest {
             csrf = mapper.readTree(send(browser, request("/auth/csrf").GET().build()).body());
             var playerBooking = send(browser, bookingRequest(csrf));
             assertEquals(201, playerBooking.statusCode(), playerBooking.body());
+            assertTrue(playerBooking.headers().firstValue("Server-Timing").orElse("").startsWith("booking;dur="));
             verify(bookings).create(any(BookingRequest.class), eq("player-http-booking"));
 
             csrf = mapper.readTree(send(browser, request("/auth/csrf").GET().build()).body());

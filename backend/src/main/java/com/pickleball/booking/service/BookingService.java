@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class BookingService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BookingService.class);
     private final BookingRepository bookings;
     private final BookingCancellationRepository cancellations;
     private final CourtService courts;
@@ -61,21 +62,27 @@ public class BookingService {
 
     @Transactional
     public BookingResponse create(BookingRequest request, String requestKey) {
+        long started = System.nanoTime();
         var previous = idempotency.previous("BOOKING", requestKey, request);
         if (previous.isPresent()) {
             Booking old = byId(previous.get());
             return BookingResponse.from(old, guestAccess.issue("BOOKING", old.getId(),
                     old.getEndAt().plusDays(30)));
         }
+        long checkedRetry = System.nanoTime();
         Court court = courts.lock(request.courtId());
-        BookingQuote quote = courts.quote(court.getId(), request.startAt(), request.endAt());
+        long locked = System.nanoTime();
+        var policy = policies.snapshot();
+        long readPolicy = System.nanoTime();
+        BookingQuote quote = courts.quote(court, request.startAt(), request.endAt(), policy);
+        long quoted = System.nanoTime();
         String priceSnapshot = mapper.writeValueAsString(quote.segments());
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         String code = "PZ" + UUID.randomUUID().toString().replace("-", "")
                 .substring(0, 12).toUpperCase();
-        int holdMinutes = policies.get("booking.hold_minutes");
-        int minimumMinutes = policies.get("booking.minimum_minutes");
-        int arrivalGraceMinutes = policies.get("booking.arrival_grace_minutes");
+        int holdMinutes = policy.holdMinutes();
+        int minimumMinutes = policy.minimumMinutes();
+        int arrivalGraceMinutes = policy.arrivalGraceMinutes();
         Booking booking = bookings.save(new Booking(code, court, request.name().trim(),
                 request.phone().trim(), request.email(), request.note(),
                 LocalDateTime.ofInstant(request.startAt().toInstant(), ZoneOffset.UTC),
@@ -84,8 +91,14 @@ public class BookingService {
                 "hold=" + holdMinutes + "m;arrival=" + arrivalGraceMinutes + "m;minimum=" + minimumMinutes + "m", now.plusMinutes(holdMinutes),
                 minimumMinutes, arrivalGraceMinutes));
         idempotency.remember("BOOKING", requestKey, request, "BOOKING", booking.getId());
-        return BookingResponse.from(booking, guestAccess.issue("BOOKING", booking.getId(),
+        var result = BookingResponse.from(booking, guestAccess.issue("BOOKING", booking.getId(),
                 booking.getEndAt().plusDays(30)));
+        long saved = System.nanoTime();
+        log.info("booking_hold retry_check_ms={} lock_ms={} policy_ms={} quote_ms={} save_ms={} elapsed_ms={}",
+                (checkedRetry - started) / 1_000_000, (locked - checkedRetry) / 1_000_000,
+                (readPolicy - locked) / 1_000_000, (quoted - readPolicy) / 1_000_000,
+                (saved - quoted) / 1_000_000, (saved - started) / 1_000_000);
+        return result;
     }
 
     @Transactional
