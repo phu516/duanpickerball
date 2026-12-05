@@ -1,6 +1,34 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bookingProofs, checkoutRequest, rememberOrderCheckout, getOrderCheckout, clearOrderCheckout } from './orderCheckout.js';
+import { bookingProofs, checkoutRequest, rememberOrderCheckout, getOrderCheckout, clearOrderCheckout, loadCheckoutContext } from './orderCheckout.js';
+
+test('a transient context 500 is retried once and restores the customer and court', async () => {
+  let calls = 0;
+  const context = { name: 'Khách thử', phone: '0900000001', bookings: [{ bookingCode: 'PZ123' }] };
+  const proofs = [{ code: 'PZ123', token: 'proof' }];
+  const result = await loadCheckoutContext(async request => {
+    assert.equal(request, proofs);
+    if (++calls === 1) throw Object.assign(new Error('500'), { status: 500 });
+    return context;
+  }, proofs);
+  assert.equal(result, context); assert.equal(calls, 2);
+});
+
+test('persistent context failures stop after two reads and allow a manual retry', async () => {
+  let calls = 0;
+  await assert.rejects(loadCheckoutContext(async () => {
+    calls++; throw Object.assign(new Error('offline'), { code: 'NETWORK_ERROR' });
+  }, []), /offline/);
+  assert.equal(calls, 2);
+});
+
+test('context validation and authorization failures are not replayed', async () => {
+  for (const status of [400, 401, 403]) {
+    let calls = 0;
+    await assert.rejects(loadCheckoutContext(async () => { calls++; throw Object.assign(new Error('denied'), { status }); }, []));
+    assert.equal(calls, 1);
+  }
+});
 
 const values = new Map([['picklezone.booking.PZABC123', 'booking-token'], ['picklezone.order.DH123', 'order-token'], ['picklezone.booking.payment-success.PZABC123', 'true']]);
 const storage = { get length() { return values.size; }, key: index => [...values.keys()][index], getItem: key => values.get(key) ?? null };

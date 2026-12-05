@@ -1,20 +1,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, CircleHelp, House, MapPin, Store } from 'lucide-react';
 import { useCart } from '../../../app/providers';
+import { usePlayerAuth } from '../../auth/PlayerAuthContext';
 import ProductPhoto from '../../products/components/ProductPhoto';
 import { orderApi } from '../api/orderApi';
 import { money, orderTokenKey } from '../../../shared/utils/format';
 import { navigate } from '../../../app/router';
-import { bookingProofs, checkoutRequest, rememberOrderCheckout } from '../orderCheckout';
+import { bookingProofs, checkoutRequest, rememberOrderCheckout, loadCheckoutContext } from '../orderCheckout';
 import { paymentQr } from '../../payments/paymentQr';
 import './CheckoutPage.css';
 
 export default function CheckoutPage() {
   const { cart, setCart } = useCart();
+  const { user } = usePlayerAuth();
   const [form, setForm] = useState({ name: '', phone: '', email: '', deliveryAddress: '', bookingCode: '' });
   const [mode, setMode] = useState('onsite');
   const [playing, setPlaying] = useState([]);
   const [contextLoading, setContextLoading] = useState(true);
+  const [contextError, setContextError] = useState('');
+  const [contextAttempt, setContextAttempt] = useState(0);
+  const [quoteError, setQuoteError] = useState('');
   const [editContact, setEditContact] = useState(false);
   const [quoting, setQuoting] = useState(false);
   const [quoteAttempt, setQuoteAttempt] = useState(0);
@@ -28,24 +33,34 @@ export default function CheckoutPage() {
 
   useEffect(() => {
     let active = true;
-    orderApi.context(bookingProofs(sessionStorage)).then(context => {
+    setContextLoading(true); setContextError('');
+    loadCheckoutContext(orderApi.context, bookingProofs(sessionStorage)).then(context => {
       if (!active) return;
       setPlaying(context.bookings);
       const only = context.bookings.length === 1 ? context.bookings[0] : null;
-      setForm(current => ({ ...current, name: context.name || only?.name || '',
-        phone: context.phone || only?.phone || '', email: context.email || '', bookingCode: only?.bookingCode || '' }));
-    }).catch(failure => { if (active) { setError(failure.message); setEditContact(true); } })
+      setForm(current => ({ ...current, name: current.name || context.name || only?.name || '',
+        phone: current.phone || context.phone || only?.phone || '', email: current.email || context.email || '', bookingCode: only?.bookingCode || '' }));
+    }).catch(() => {
+      if (!active) return;
+      setPlaying([]); setForm(current => ({ ...current, bookingCode: '' }));
+      setContextError('Chưa tải được thông tin sân nhận hàng. Hiện đơn sẽ nhận tại quầy; bạn có thể thử tải lại thông tin sân.');
+    })
       .finally(() => { if (active) setContextLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [contextAttempt]);
+
+  useEffect(() => {
+    if (!user) return;
+    setForm(current => ({ ...current, name: current.name || user.fullName || '', phone: current.phone || user.phone || '' }));
+  }, [user]);
 
   const method = mode === 'home' ? 'HOME_DELIVERY' : form.bookingCode && form.bookingCode !== 'PICKUP' ? 'COURT_DELIVERY' : 'STORE_PICKUP';
   useEffect(() => {
     if (!cart.length) return undefined;
     let active = true;
-    setQuote(null); setQuoting(true);
-    orderApi.quote(method).then(value => { if (active) { setQuote({ ...value, fulfillmentMethod: method }); setError(''); } })
-      .catch(failure => { if (active) setError(failure.message); })
+    setQuote(null); setQuoting(true); setQuoteError('');
+    orderApi.quote(method).then(value => { if (active) setQuote({ ...value, fulfillmentMethod: method }); })
+      .catch(failure => { if (active) setQuoteError(failure.message); })
       .finally(() => { if (active) setQuoting(false); });
     return () => { active = false; };
   }, [method, cart, quoteAttempt]);
@@ -91,6 +106,8 @@ export default function CheckoutPage() {
     </div>
 
     {error && <p className="inline-message error" role="alert">{error}</p>}
+    {quoteError && <p className="inline-message error" role="alert">{quoteError}</p>}
+    {contextError && <div className="inline-message" role="status"><p>{contextError}</p><button type="button" className="btn outline" disabled={contextLoading || busy} onClick={() => setContextAttempt(value => value + 1)}>Tải lại thông tin sân</button></div>}
     {!cart.length ? <div className="checkout-empty"><p>Giỏ hàng đang trống, hãy chọn sản phẩm trước khi thanh toán.</p><a className="btn primary" href="#/products">Xem sản phẩm <ArrowRight size={16}/></a></div>
       : <div className="checkout-layout">
         <form className="checkout-form" onSubmit={submit}>

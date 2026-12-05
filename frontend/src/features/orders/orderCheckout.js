@@ -1,5 +1,14 @@
 const ready = new Map();
 
+// This endpoint only reads checkout information. Never reuse this retry for creating orders/payments.
+export async function loadCheckoutContext(load, proofs) {
+  try { return await load(proofs); }
+  catch (error) {
+    if (error.code !== 'NETWORK_ERROR' && ![500, 502, 503, 504].includes(error.status)) throw error;
+    return load(proofs);
+  }
+}
+
 export function rememberOrderCheckout(checkout) {
   ready.set(checkout.order.orderCode, checkout);
   if (ready.size > 8) ready.delete(ready.keys().next().value);

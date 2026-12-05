@@ -33,7 +33,7 @@ public class GuestOrderController {
     }
 
     public record ContextRequest(@jakarta.validation.constraints.Size(max = 50)
-            java.util.List<@Valid BookingProof> bookings) {}
+            java.util.List<@jakarta.validation.constraints.NotNull @Valid BookingProof> bookings) {}
 
     @PostMapping("/order-quotes")
     public OrderService.Quote quote(@CookieValue(GuestCartController.COOKIE_NAME) String cookie,
