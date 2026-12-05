@@ -1,5 +1,10 @@
-.booking-operations .tabs{flex-wrap:wrap}
-.booking-table-hint{font-size:12px;color:#718391;margin:-6px 0 16px}
+.booking-filter-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:20px 0 16px}
+.booking-group-filter{display:grid;gap:7px;width:min(100%,280px)}
+.booking-group-filter>span{font-size:11px;color:#718391;font-weight:600}
+.booking-group-filter select{min-height:44px;border:1px solid #d6e4ed;border-radius:10px;color:#244d65;background:#f9fcfe;font-size:13px;font-weight:700;padding:10px 36px 10px 12px;cursor:pointer}
+.booking-filter-count{font-size:12px;color:#7a8d9a;padding-bottom:12px}
+.booking-filter-count b{color:#345b70;font-weight:700}
+.booking-table-hint{font-size:12px;color:#718391;margin:0 0 16px}
 .booking-operations .booking-overview{table-layout:fixed;width:100%;min-width:0}
 .booking-operations .booking-overview th:nth-child(1){width:24%}
 .booking-operations .booking-overview th:nth-child(2){width:33%}
@@ -29,6 +34,11 @@
 .booking-dialog-header .eyebrow{font-size:10px;overflow-wrap:anywhere}
 .booking-dialog-header h2{font-size:23px;margin:7px 0 0;color:#163a50;letter-spacing:-.025em}
 .booking-dialog-header h2:focus,.booking-operations>h2:focus{outline:none}
+.booking-dialog-navigation{display:flex;gap:20px;padding:0 26px;border-bottom:1px solid #e9eff3;flex:none}
+.booking-dialog-navigation button{border:0;border-bottom:2px solid transparent;background:transparent;padding:13px 2px 12px;color:#7c8e9a;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.booking-dialog-navigation button.active{color:#006194;border-bottom-color:#006194}
+.booking-dialog-navigation button:focus-visible{outline:2px solid #1682b2;outline-offset:-2px;border-radius:4px}
+.booking-dialog-navigation button:disabled{opacity:.5;cursor:not-allowed}
 .booking-dialog-close{display:grid;place-items:center;flex:none;width:34px;height:34px;border:1px solid #e1e9ef;border-radius:50%;background:#f7fafc;color:#577080;font-size:24px;line-height:1;cursor:pointer}
 .booking-dialog-body{padding:24px 26px;overflow:auto;overscroll-behavior:contain}
 .booking-dialog-body h3{font-size:14px;color:#23485d;margin:22px 0 12px}
@@ -75,6 +85,7 @@
 .booking-operation-backdrop{padding:10px}
 .booking-operation-dialog{max-height:95vh;max-height:95dvh;border-radius:15px}
 .booking-dialog-header{padding:20px 18px 16px}
+.booking-dialog-navigation{padding:0 18px}
 .booking-dialog-body{padding:18px}
 .booking-detail-grid{gap:16px;padding:16px}
 .booking-dialog-header h2{font-size:21px}

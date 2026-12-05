@@ -10,7 +10,6 @@ export function bookingActions(booking, { isAdmin = false, canCancel = false } =
   }
   if (booking.status === 'CHECKED_IN') actions.push({ key: 'complete', label: 'Trả sân', tone: 'complete' });
   if (isAdmin && booking.status === 'NO_SHOW') actions.push({ key: 'restore', label: 'Khôi phục phiếu' });
-  actions.push({ key: 'history', label: 'Lịch sử' });
   if (isAdmin && ['CONFIRMED', 'ARRIVED'].includes(booking.status)) {
     const earliest = Date.parse(booking.startAt) + (booking.lateArrivalGraceMinutes ?? 30) * 60_000;
     actions.push({ key: 'noShow', label: 'Không đến', tone: 'warning', disabled: now < earliest,

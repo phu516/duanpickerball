@@ -108,7 +108,7 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
   const newSchedule = dialog?.action === 'reschedule' ? reschedulePreview(dialog.booking, actual) : null;
   return <div className="table-card booking-operations">
     <h2 ref={headingRef} tabIndex={-1}>Phiếu đặt sân</h2>
-    <div className="tabs" aria-label="Nhóm phiếu">{bookingGroups.map(([key, label, statuses]) => <button key={key} type="button" className={group === key ? 'active' : ''} aria-pressed={group === key} onClick={() => setGroup(key)}>{label} ({statuses ? bookings.filter(item => statuses.includes(item.status)).length : bookings.length})</button>)}</div>
+    <BookingGroupFilter bookings={bookings} value={group} onChange={setGroup}/>
     <p className="booking-table-hint">Bấm vào sân hoặc lịch đặt để xem chi tiết và thao tác.</p>
     <div className="table-scroll"><table className="bookings-table booking-overview"><thead><tr><th>Phiếu / Khách</th><th>Sân / Lịch đặt</th><th>Trạng thái</th><th>Giờ thực tế</th></tr></thead><tbody>{rows.map(booking => <tr key={booking.id}>
       <td data-label="Phiếu / Khách"><b>{booking.bookingCode}</b><div>{booking.guestName}</div><small>{booking.guestPhone}</small></td>
@@ -118,15 +118,16 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
     </tr>)}</tbody></table></div>{!rows.length && <p>Không có phiếu trong nhóm này.</p>}
     {dialog && createPortal(<div className="booking-operation-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !submitting.current) setDialog(null); }}><section ref={dialogRef} className="booking-operation-dialog" role="dialog" aria-modal="true" aria-labelledby="booking-operation-title" aria-busy={busy}>
       <header className="booking-dialog-header"><div><span className="eyebrow">PHIẾU ĐẶT SÂN · {currentBooking.bookingCode}</span><h2 id="booking-operation-title" tabIndex={-1}>{actionLabels[dialog.action]}</h2></div><button type="button" className="booking-dialog-close" aria-label="Đóng chi tiết phiếu" disabled={busy} onClick={() => setDialog(null)}>×</button></header>
+      <BookingDialogNavigation action={dialog.action} busy={busy} onSelect={action => open(currentBooking, action)}/>
       <div className="booking-dialog-body">
-      {dialog.action !== 'details' && <button type="button" className="booking-dialog-back" disabled={busy} onClick={() => open(currentBooking)}>← Quay lại chi tiết phiếu</button>}
+      {!['details', 'history'].includes(dialog.action) && <button type="button" className="booking-dialog-back" disabled={busy} onClick={() => open(currentBooking)}>← Quay lại chi tiết phiếu</button>}
       {notice && <p className="inline-message" role="status">{notice}</p>}
       {dialog.action === 'details' ? <>
         <BookingSummary booking={currentBooking}/>
         <div className="booking-detail-times"><h3>Giờ thực tế</h3><BookingTimes booking={currentBooking} recorded/></div>
         {currentBooking.noShowReviewRequired && <p className="inline-message error">Đã sửa phiếu không đến; phí cần quản lý đối soát.</p>}
-        <h3>Thao tác với phiếu</h3>
-        <BookingActionMenu booking={currentBooking} isAdmin={isAdmin} canCancel={!!onCancel} now={now} onSelect={action => open(currentBooking, action)}/>
+        {availableActions.length > 0 && <><h3>Thao tác với phiếu</h3>
+        <BookingActionMenu booking={currentBooking} isAdmin={isAdmin} canCancel={!!onCancel} now={now} onSelect={action => open(currentBooking, action)}/></>}
       </> : <>
       <p className="booking-dialog-context"><b>{currentBooking.guestName}</b> · {currentBooking.courtName}<br/>{scheduleText(currentBooking)}</p>
       {detailsLoading && <p role="status">Đang tải thông tin…</p>}
@@ -188,4 +189,15 @@ export function BookingSettlement({ balance }) {
 export function BookingReasonField({ action, required, reason, busy, onChange }) {
   if (!required || ['complete', 'reschedule'].includes(action)) return null;
   return <label>{action === 'cancel' ? 'Lý do hủy phiếu' : action === 'checkIn' ? 'Lý do nhận sân muộn' : 'Lý do'} <span aria-hidden="true">*</span><textarea rows="3" maxLength={action === 'cancel' ? 500 : 400} disabled={busy} required value={reason} placeholder={action === 'checkIn' ? 'Ví dụ: khách đến trễ, nhân viên quên bấm nhận sân…' : ''} onChange={event => onChange(event.target.value)}/></label>;
+}
+
+export function BookingGroupFilter({ bookings, value, onChange }) {
+  const selected = bookingGroups.find(([key]) => key === value)?.[2];
+  const count = selected ? bookings.filter(booking => selected.includes(booking.status)).length : bookings.length;
+  return <div className="booking-filter-toolbar"><label className="booking-group-filter"><span>Nhóm phiếu</span><select value={value} onChange={event => onChange(event.target.value)}>{bookingGroups.map(([key, label, statuses]) => <option key={key} value={key}>{label} ({statuses ? bookings.filter(booking => statuses.includes(booking.status)).length : bookings.length})</option>)}</select></label><span className="booking-filter-count" role="status">Hiển thị <b>{count}</b> / {bookings.length} phiếu</span></div>;
+}
+
+export function BookingDialogNavigation({ action, busy, onSelect }) {
+  if (!['details', 'history'].includes(action)) return null;
+  return <nav className="booking-dialog-navigation" aria-label="Thông tin và lịch sử phiếu">{[['details', 'Chi tiết phiếu'], ['history', 'Lịch sử']].map(([key, label]) => <button key={key} type="button" className={action === key ? 'active' : ''} aria-pressed={action === key} disabled={busy} onClick={() => onSelect(key)}>{label}</button>)}</nav>;
 }

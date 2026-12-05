@@ -62,7 +62,7 @@ async function loadPanel() {
   const code = result.code.replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')));
   const module = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
   return Object.assign(module.default, { ActionMenu: module.BookingActionMenu, Times: module.BookingTimes,
-    RecordingTime: module.LifecycleRecordingTime, ReasonField: module.BookingReasonField, Settlement: module.BookingSettlement });
+    RecordingTime: module.LifecycleRecordingTime, ReasonField: module.BookingReasonField, Settlement: module.BookingSettlement, GroupFilter: module.BookingGroupFilter, Navigation: module.BookingDialogNavigation });
 }
 
 test('arriving an hour early renders waiting status and cannot immediately receive the court', async () => {
@@ -99,12 +99,12 @@ test('the overview has exactly four columns and only the schedule opens a dialog
 
 test('actions preserve role and status permissions inside the dialog', () => {
   const keys = (status, options = {}) => bookingActions({ ...booking, status }, options, now).map(item => item.key);
-  assert.deepEqual(keys('CONFIRMED'), ['checkIn', 'reschedule', 'history']);
-  assert.deepEqual(keys('CHECKED_IN', { isAdmin: true, canCancel: true }), ['complete', 'history']);
-  assert.deepEqual(keys('ARRIVED', { isAdmin: true, canCancel: true }), ['checkIn', 'reschedule', 'history', 'noShow', 'cancel']);
-  assert.deepEqual(keys('NO_SHOW'), ['history']);
-  assert.deepEqual(keys('NO_SHOW', { isAdmin: true }), ['restore', 'history']);
-  for (const status of ['COMPLETED', 'CANCELLED', 'EXPIRED']) assert.deepEqual(keys(status, { isAdmin: true, canCancel: true }), ['history']);
+  assert.deepEqual(keys('CONFIRMED'), ['checkIn', 'reschedule']);
+  assert.deepEqual(keys('CHECKED_IN', { isAdmin: true, canCancel: true }), ['complete']);
+  assert.deepEqual(keys('ARRIVED', { isAdmin: true, canCancel: true }), ['checkIn', 'reschedule', 'noShow', 'cancel']);
+  assert.deepEqual(keys('NO_SHOW'), []);
+  assert.deepEqual(keys('NO_SHOW', { isAdmin: true }), ['restore']);
+  for (const status of ['COMPLETED', 'CANCELLED', 'EXPIRED']) assert.deepEqual(keys(status, { isAdmin: true, canCancel: true }), []);
   assert.equal(bookingActions(booking, { isAdmin: true }, now).find(item => item.key === 'noShow').disabled, true);
 });
 
@@ -151,4 +151,30 @@ test('reason input is absent on time and on checkout, required only for late che
   assert.match(render('checkIn', true), /textarea[^>]*required/);
   assert.match(render('checkIn', true), /khách đến trễ, nhân viên quên bấm/);
   assert.match(render('cancel', true), /Lý do hủy phiếu/);
+});
+
+
+test('booking groups use one labelled dropdown with accurate live counts', async () => {
+  const Panel = await loadPanel();
+  const data = ['CONFIRMED', 'ARRIVED', 'CHECKED_IN', 'COMPLETED', 'NO_SHOW', 'CANCELLED'].map((status, id) => ({ ...booking, id, status }));
+  const html = renderToStaticMarkup(React.createElement(Panel.GroupFilter, { bookings: data, value: 'waiting', onChange: () => {} }));
+  assert.equal((html.match(/<select/g) || []).length, 1);
+  assert.equal((html.match(/<option/g) || []).length, bookingGroups.length);
+  assert.match(html, /Chưa nhận sân \(2\)/);
+  assert.match(html, /Đang phục vụ \(3\)/);
+  assert.match(html, /Tất cả \(6\)/);
+  assert.match(html, /Hiển thị <b>2<\/b> \/ 6 phiếu/);
+  assert.doesNotMatch(html, /<button/);
+});
+
+test('history is a separate navigation section and absent from mutation actions', async () => {
+  const Panel = await loadPanel();
+  for (const status of ['CONFIRMED', 'CHECKED_IN', 'COMPLETED', 'CANCELLED']) {
+    assert.equal(bookingActions({ ...booking, status }, { isAdmin: true }).some(action => action.key === 'history'), false);
+  }
+  const html = renderToStaticMarkup(React.createElement(Panel.Navigation, { action: 'history', onSelect: () => {} }));
+  assert.match(html, /aria-label="Thông tin và lịch sử phiếu"/);
+  assert.match(html, /aria-pressed="true"[^>]*>Lịch sử<\/button>/);
+  assert.match(html, />Chi tiết phiếu<\/button>/);
+  assert.equal(renderToStaticMarkup(React.createElement(Panel.Navigation, { action: 'checkIn', onSelect: () => {} })), '');
 });
