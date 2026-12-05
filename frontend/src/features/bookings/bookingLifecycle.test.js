@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFile } from 'node:fs/promises';
 import { transformWithEsbuild } from 'vite';
 import { bookingGroups, bookingStatusLabel, needsLifecycleReason, bookingStartTime, reschedulePreview } from './bookingLifecycle.js';
+import { bookingActions } from './bookingActions.js';
 
 test('moving 08:00–10:00 to 07:45 keeps two hours and Vietnam date', () => {
   const original = { startAt: '2030-01-02T01:00:00Z', endAt: '2030-01-02T03:00:00Z' };
@@ -53,31 +54,61 @@ async function loadPanel() {
     .replace("from '../../shared/api/apiClient'", `from '${new URL('../../shared/api/apiClient.js', import.meta.url)}'`)
     .replace("from '../../shared/utils/format'", `from '${new URL('../../shared/utils/format.js', import.meta.url)}'`)
     .replace("from './bookingLifecycle'", `from '${new URL('./bookingLifecycle.js', import.meta.url)}'`);
+  source = source.replace("from './bookingActions'", `from '${new URL('./bookingActions.js', import.meta.url)}'`);
   const result = await transformWithEsbuild(source, 'BookingOperationsPanel.jsx', { loader: 'jsx', jsx: 'automatic' });
   const code = result.code.replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')));
-  return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)).default;
+  const module = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
+  return Object.assign(module.default, { ActionMenu: module.BookingActionMenu, Times: module.BookingTimes });
 }
 
 test('arriving an hour early renders waiting status and cannot immediately receive the court', async () => {
   const Panel = await loadPanel();
-  const html = renderToStaticMarkup(React.createElement(Panel, { bookings: [{ ...booking, status: 'ARRIVED', startAt: new Date(Date.now() + 60 * 60_000).toISOString() }], onAction: async () => {}, isAdmin: true }));
-  assert.match(html, /Đã đến – chờ sân/);
+  const html = renderToStaticMarkup(React.createElement(Panel.ActionMenu, { booking: { ...booking, status: 'ARRIVED', startAt: new Date(Date.now() + 60 * 60_000).toISOString() }, onSelect: () => {}, isAdmin: true }));
   assert.match(html, /<button[^>]*disabled=""[^>]*>Nhận sân<\/button>/);
   assert.doesNotMatch(html, /<button[^>]*>Không đến<\/button>/);
 });
 
 test('a customer currently playing can return the court before the reserved end', async () => {
   const Panel = await loadPanel();
-  const html = renderToStaticMarkup(React.createElement(Panel, { bookings: [{ ...booking, status: 'CHECKED_IN', endAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString() }], onAction: async () => {} }));
-  assert.match(html, /<button[^>]*>Trả sân \/ Hoàn tất<\/button>/);
-  assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>Trả sân \/ Hoàn tất<\/button>/);
+  const html = renderToStaticMarkup(React.createElement(Panel.ActionMenu, { booking: { ...booking, status: 'CHECKED_IN', endAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString() }, onSelect: () => {} }));
+  assert.match(html, /<button[^>]*>Trả sân<\/button>/);
+  assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>Trả sân<\/button>/);
   assert.doesNotMatch(html, />Đổi giờ<\/button>/);
 });
 
 test('admin and staff can reschedule before check-in, including arrived customers', async () => {
   const Panel = await loadPanel();
   for (const status of ['CONFIRMED', 'ARRIVED']) for (const isAdmin of [true, false]) {
-    const html = renderToStaticMarkup(React.createElement(Panel, { bookings: [{ ...booking, status }], onAction: async () => {}, isAdmin }));
+    const html = renderToStaticMarkup(React.createElement(Panel.ActionMenu, { booking: { ...booking, status }, onSelect: () => {}, isAdmin }));
     assert.match(html, /<button[^>]*>Đổi giờ<\/button>/);
   }
+});
+
+test('the overview has exactly four columns and only the schedule opens a dialog', async () => {
+  const Panel = await loadPanel();
+  const html = renderToStaticMarkup(React.createElement(Panel, { bookings: [booking], onAction: async () => {}, onCancel: async () => {}, isAdmin: true }));
+  assert.equal((html.match(/<th>/g) || []).length, 4);
+  assert.doesNotMatch(html, /<th>Thao tác<\/th>|>Nhận sân<\/button>|>Đổi giờ<\/button>|>Hủy phiếu<\/button>/);
+  assert.match(html, /aria-haspopup="dialog"/);
+  assert.match(html, /Mở chi tiết phiếu TEST, Sân 4/);
+});
+
+test('actions preserve role and status permissions inside the dialog', () => {
+  const keys = (status, options = {}) => bookingActions({ ...booking, status }, options, now).map(item => item.key);
+  assert.deepEqual(keys('CONFIRMED'), ['arrive', 'checkIn', 'reschedule', 'history']);
+  assert.deepEqual(keys('CHECKED_IN', { isAdmin: true, canCancel: true }), ['complete', 'history']);
+  assert.deepEqual(keys('ARRIVED', { isAdmin: true, canCancel: true }), ['checkIn', 'reschedule', 'history', 'cancel']);
+  assert.deepEqual(keys('NO_SHOW'), ['history']);
+  assert.deepEqual(keys('NO_SHOW', { isAdmin: true }), ['arrive', 'history']);
+  for (const status of ['COMPLETED', 'CANCELLED', 'EXPIRED']) assert.deepEqual(keys(status, { isAdmin: true, canCancel: true }), ['history']);
+  assert.equal(bookingActions(booking, { isAdmin: true }, now).find(item => item.key === 'noShow').disabled, true);
+});
+
+test('recording timestamps are shown in details while the outer table stays compact', async () => {
+  const Panel = await loadPanel();
+  const data = { ...booking, arrivedAt: booking.startAt, arrivalRecordedAt: booking.startAt };
+  const overview = renderToStaticMarkup(React.createElement(Panel.Times, { booking: data }));
+  const details = renderToStaticMarkup(React.createElement(Panel.Times, { booking: data, recorded: true }));
+  assert.doesNotMatch(overview, /Ghi nhận:/);
+  assert.match(details, /Ghi nhận:/);
 });

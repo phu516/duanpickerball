@@ -29,9 +29,12 @@ export default function StaffPage() {
   }, [loggedIn]);
   async function bookingAction(id, name, body) {
     const path = { arrive: 'arrive', checkIn: 'check-in', complete: 'complete', reschedule: 'reschedule' }[name];
+    let saved;
     await bookingSync.update(id, () => api(`/staff/bookings/${id}/${path}`, { method: 'POST', body }), updated => {
+      saved = updated;
       setBookings(current => current.map(item => item.id === updated.id ? updated : item));
     });
+    return saved;
   }
   useEffect(() => { load(); }, []);
   async function load() {

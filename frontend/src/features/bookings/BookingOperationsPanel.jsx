@@ -3,12 +3,15 @@ import { createPortal } from 'react-dom';
 import { api } from '../../shared/api/apiClient';
 import { localTime, money } from '../../shared/utils/format';
 import { bookingGroups, bookingStatusLabel, localInputTime, needsLifecycleReason, bookingStartTime, reschedulePreview } from './bookingLifecycle';
+import { bookingActions } from './bookingActions';
 import './BookingOperationsPanel.css';
 
-const actionLabels = { reschedule: 'Đổi giờ đặt sân', arrive: 'Ghi nhận khách đã đến', checkIn: 'Bàn giao / nhận sân', complete: 'Trả sân / hoàn tất', noShow: 'Đánh dấu không đến', history: 'Lịch sử phiếu' };
+const actionLabels = { details: 'Chi tiết phiếu', cancel: 'Hủy phiếu đặt sân', reschedule: 'Đổi giờ đặt sân', arrive: 'Ghi nhận khách đã đến', checkIn: 'Bàn giao / nhận sân', complete: 'Trả sân / hoàn tất', noShow: 'Đánh dấu không đến', history: 'Lịch sử phiếu' };
 const historyLabels = { BOOKING_RESCHEDULED: 'Đổi giờ đặt sân', BOOKING_ARRIVED: 'Khách đã đến', BOOKING_ARRIVAL_CORRECTED: 'Sửa phiếu không đến', BOOKING_CHECKED_IN: 'Bàn giao sân', BOOKING_COMPLETED: 'Trả sân', BOOKING_NO_SHOW: 'Không đến', BOOKING_CANCELLED: 'Hủy phiếu' };
 
 export default function BookingOperationsPanel({ bookings, onAction, onCancel, isAdmin = false }) {
+  const headingRef = useRef(null);
+  const [notice, setNotice] = useState('');
   const [group, setGroup] = useState('active');
   const [dialog, setDialog] = useState(null);
   const [actual, setActual] = useState('');
@@ -46,65 +49,81 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
       if (event.key === 'Escape' && !submitting.current) setDialog(null);
       if (event.key !== 'Tab') return;
       const nodes = dialogRef.current?.querySelectorAll('button:not([disabled]),input:not([disabled]),textarea:not([disabled])');
-      if (!nodes?.length) return;
+      if (!nodes?.length) { event.preventDefault(); return; }
       const first = nodes[0], last = nodes[nodes.length - 1];
+      if (![...nodes].includes(document.activeElement)) { event.preventDefault(); (event.shiftKey ? last : first).focus(); return; }
       if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
       else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
     };
     window.addEventListener('keydown', onKey);
-    return () => { document.body.style.overflow = previousOverflow; window.removeEventListener('keydown', onKey); previousFocus?.focus(); };
+    return () => { document.body.style.overflow = previousOverflow; window.removeEventListener('keydown', onKey); if (previousFocus?.isConnected) previousFocus.focus(); else headingRef.current?.focus(); };
   }, [!!dialog]);
-  function open(booking, action) {
+  useEffect(() => {
+    if (!dialog) return;
+    const target = dialogRef.current?.querySelector('form input:not([disabled]),form textarea:not([disabled])') || dialogRef.current?.querySelector('h2');
+    target?.focus();
+  }, [dialog?.booking.id, dialog?.action]);
+  const currentBooking = dialog ? bookings.find(item => item.id === dialog.booking.id) || dialog.booking : null;
+  const availableActions = currentBooking ? bookingActions(currentBooking, { isAdmin, canCancel: !!onCancel }, now) : [];
+
+  function open(booking, action = 'details') {
+    if (submitting.current) return;
+    setDetailsLoading(['complete', 'history'].includes(action)); setNotice('');
     setActual(action === 'reschedule' ? bookingStartTime(booking) : localInputTime()); setChangedTime(false); setReason(''); setError(''); setBalance(null); setHistory([]);
     setDialog({ booking, action });
   }
   async function submit(event) {
     event.preventDefault();
     if (submitting.current) return;
+    const permitted = availableActions.find(item => item.key === dialog.action);
+    if (!permitted || permitted.disabled) { setError('Phiếu đã thay đổi hoặc chưa đủ điều kiện. Vui lòng quay lại chi tiết phiếu.'); return; }
+    if (dialog.action === 'cancel' && !reason.trim()) { setError('Vui lòng nhập lý do hủy phiếu.'); return; }
     const preview = dialog.action === 'reschedule' ? reschedulePreview(dialog.booking, actual) : null;
     if (dialog.action === 'reschedule' && (!preview || !preview.withinHours)) {
       setError('Lịch mới phải nằm trong 06:00–23:00 cùng ngày và giữ nguyên thời lượng.'); return;
     }
     const occurredAt = dialog.action !== 'reschedule' && changedTime ? new Date(actual).toISOString() : null;
-    if (needsLifecycleReason(dialog.booking, dialog.action, occurredAt) && !reason.trim()) {
+    if (dialog.action !== 'cancel' && needsLifecycleReason(dialog.booking, dialog.action, occurredAt) && !reason.trim()) {
       setError('Vui lòng nhập lý do xác nhận muộn, sửa phiếu hoặc trả sân sớm.'); return;
     }
     submitting.current = true; setBusy(true); setError('');
     try {
-      await onAction(dialog.booking.id, dialog.action, preview
+      const saved = dialog.action === 'cancel' ? await onCancel(currentBooking, reason.trim()) : await onAction(dialog.booking.id, dialog.action, preview
         ? { startAt: preview.startAt, expectedStartAt: dialog.booking.startAt }
         : { occurredAt, reason: reason.trim() || null });
-      setDialog(null);
+      setDialog({ booking: saved || currentBooking, action: 'details' });
+      setBalance(null); setHistory([]); setDetailsLoading(false);
+      setNotice('Đã cập nhật phiếu thành công.');
     } catch (failure) { setError(failure.message); }
     finally { submitting.current = false; setBusy(false); }
   }
   const selected = bookingGroups.find(item => item[0] === group)?.[2];
   const rows = selected ? bookings.filter(booking => selected.includes(booking.status)) : bookings;
-  const requiredReason = dialog && needsLifecycleReason(dialog.booking, dialog.action, changedTime ? actual : null, now);
+  const requiredReason = dialog && (dialog.action === 'cancel' || needsLifecycleReason(dialog.booking, dialog.action, changedTime ? actual : null, now));
   const newSchedule = dialog?.action === 'reschedule' ? reschedulePreview(dialog.booking, actual) : null;
   return <div className="table-card booking-operations">
-    <h2>Phiếu đặt sân</h2>
+    <h2 ref={headingRef} tabIndex={-1}>Phiếu đặt sân</h2>
     <div className="tabs" aria-label="Nhóm phiếu">{bookingGroups.map(([key, label, statuses]) => <button key={key} type="button" className={group === key ? 'active' : ''} aria-pressed={group === key} onClick={() => setGroup(key)}>{label} ({statuses ? bookings.filter(item => statuses.includes(item.status)).length : bookings.length})</button>)}</div>
-    <div className="table-scroll"><table className="bookings-table"><thead><tr><th>Phiếu / Khách</th><th>Sân / Lịch đặt</th><th>Trạng thái</th><th>Giờ thực tế</th><th>Thao tác</th></tr></thead><tbody>{rows.map(booking => <tr key={booking.id}>
-      <td><b>{booking.bookingCode}</b><div>{booking.guestName}</div><small>{booking.guestPhone}</small></td>
-      <td><b>{booking.courtName}</b><div>{localTime(booking.startAt)} – {localTime(booking.endAt)}</div><small>Tiền sân: {money(booking.totalAmount)}</small></td>
-      <td><span className="badge">{bookingStatusLabel(booking.status)}</span>{booking.noShowReviewRequired && <p className="booking-operation-warning">Đã sửa phiếu không đến; phí cần quản lý đối soát.</p>}</td>
-      <td>{[['Đến', booking.arrivedAt, booking.arrivalRecordedAt], ['Nhận sân', booking.checkedInAt, booking.checkInRecordedAt], ['Trả sân', booking.completedAt, booking.completionRecordedAt]].map(([label, time, recorded]) => time && <div key={label}>{label}: {localTime(time)}<small>Ghi nhận: {localTime(recorded)}</small></div>)}</td>
-      <td className="actions-cell">
-        {['CONFIRMED', 'ARRIVED'].includes(booking.status) && <button type="button" className="booking-action" onClick={() => open(booking, 'reschedule')}>Đổi giờ</button>}
-        {booking.status === 'CONFIRMED' && <button type="button" className="booking-action booking-action-check-in" onClick={() => open(booking, 'arrive')}>Khách đã đến</button>}
-        {['CONFIRMED', 'ARRIVED'].includes(booking.status) && <button type="button" className="booking-action booking-action-check-in" disabled={now < Date.parse(booking.startAt) - 30 * 60_000} title={`Bàn giao sân từ ${localTime(Date.parse(booking.startAt) - 30 * 60_000)}`} onClick={() => open(booking, 'checkIn')}>Nhận sân</button>}
-        {booking.status === 'CHECKED_IN' && <button type="button" className="booking-action booking-action-complete" onClick={() => open(booking, 'complete')}>Trả sân / Hoàn tất</button>}
-        {isAdmin && booking.status === 'CONFIRMED' && <button type="button" className="booking-action booking-action-no-show" disabled={now < Date.parse(booking.startAt) + (booking.lateArrivalGraceMinutes ?? 30) * 60_000} onClick={() => open(booking, 'noShow')}>Không đến</button>}
-        {isAdmin && booking.status === 'NO_SHOW' && <button type="button" className="booking-action" onClick={() => open(booking, 'arrive')}>Sửa thành đã đến</button>}
-        {onCancel && ['HOLD', 'CONFIRMED', 'ARRIVED'].includes(booking.status) && <button type="button" className="booking-action booking-action-cancel" onClick={() => onCancel(booking)}>Hủy phiếu</button>}
-        <button type="button" className="booking-action" onClick={() => open(booking, 'history')}>Lịch sử</button>
-      </td>
+    <p className="booking-table-hint">Bấm vào sân hoặc lịch đặt để xem chi tiết và thao tác.</p>
+    <div className="table-scroll"><table className="bookings-table booking-overview"><thead><tr><th>Phiếu / Khách</th><th>Sân / Lịch đặt</th><th>Trạng thái</th><th>Giờ thực tế</th></tr></thead><tbody>{rows.map(booking => <tr key={booking.id}>
+      <td data-label="Phiếu / Khách"><b>{booking.bookingCode}</b><div>{booking.guestName}</div><small>{booking.guestPhone}</small></td>
+      <td data-label="Sân / Lịch đặt" className="booking-schedule-cell"><button type="button" className="booking-schedule-button" aria-haspopup="dialog" aria-label={`Mở chi tiết phiếu ${booking.bookingCode}, ${booking.courtName}`} onClick={() => open(booking)}><b>{booking.courtName}</b><span>{scheduleText(booking)}</span><small>Tiền sân: {money(booking.totalAmount)}</small><span className="booking-open-hint">Xem chi tiết <span aria-hidden="true">↗</span></span></button></td>
+      <td data-label="Trạng thái"><span className="badge" data-status={booking.status}>{bookingStatusLabel(booking.status)}</span>{booking.noShowReviewRequired && <p className="booking-operation-warning">Phí cần quản lý đối soát.</p>}</td>
+      <td data-label="Giờ thực tế"><BookingTimes booking={booking}/></td>
     </tr>)}</tbody></table></div>{!rows.length && <p>Không có phiếu trong nhóm này.</p>}
-    {dialog && createPortal(<div className="booking-operation-backdrop"><section ref={dialogRef} className="booking-operation-dialog" role="dialog" aria-modal="true" aria-labelledby="booking-operation-title">
-      <button type="button" className="btn outline" disabled={busy} onClick={() => setDialog(null)}>Đóng</button>
-      <h2 id="booking-operation-title">{actionLabels[dialog.action]}</h2><p><b>{dialog.booking.bookingCode}</b> · {dialog.booking.guestName} · {dialog.booking.courtName}</p>
-      <p>Lịch đặt: {localTime(dialog.booking.startAt)} – {localTime(dialog.booking.endAt)}</p>
+    {dialog && createPortal(<div className="booking-operation-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !submitting.current) setDialog(null); }}><section ref={dialogRef} className="booking-operation-dialog" role="dialog" aria-modal="true" aria-labelledby="booking-operation-title" aria-busy={busy}>
+      <header className="booking-dialog-header"><div><span className="eyebrow">PHIẾU ĐẶT SÂN · {currentBooking.bookingCode}</span><h2 id="booking-operation-title" tabIndex={-1}>{actionLabels[dialog.action]}</h2></div><button type="button" className="booking-dialog-close" aria-label="Đóng chi tiết phiếu" disabled={busy} onClick={() => setDialog(null)}>×</button></header>
+      <div className="booking-dialog-body">
+      {dialog.action !== 'details' && <button type="button" className="booking-dialog-back" disabled={busy} onClick={() => open(currentBooking)}>← Quay lại chi tiết phiếu</button>}
+      {notice && <p className="inline-message" role="status">{notice}</p>}
+      {dialog.action === 'details' ? <>
+        <BookingSummary booking={currentBooking}/>
+        <div className="booking-detail-times"><h3>Giờ thực tế</h3><BookingTimes booking={currentBooking} recorded/></div>
+        {currentBooking.noShowReviewRequired && <p className="inline-message error">Đã sửa phiếu không đến; phí cần quản lý đối soát.</p>}
+        <h3>Thao tác với phiếu</h3>
+        <BookingActionMenu booking={currentBooking} isAdmin={isAdmin} canCancel={!!onCancel} now={now} onSelect={action => open(currentBooking, action)}/>
+      </> : <>
+      <p className="booking-dialog-context"><b>{currentBooking.guestName}</b> · {currentBooking.courtName}<br/>{scheduleText(currentBooking)}</p>
       {detailsLoading && <p role="status">Đang tải thông tin…</p>}
       {dialog.action === 'history' ? <div>{history.map((entry, index) => <article className="booking-operation-history" key={index}><b>{historyLabels[entry.action] || entry.action}</b><p>{entry.reason}</p><small>{entry.actor || 'Hệ thống'} · Ghi nhận {localTime(entry.recordedAt)}</small></article>)}{!detailsLoading && !history.length && !error && <p>Chưa có thao tác được ghi nhận.</p>}</div>
         : <form className="form-stack" onSubmit={submit}>
@@ -112,14 +131,41 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
             <label>Giờ bắt đầu mới<input type="time" step="60" min="06:00" max="23:00" required disabled={busy} value={actual} onChange={event => setActual(event.target.value)}/></label>
             {newSchedule && <div className="detail-card"><p><b>Lịch mới:</b> {localTime(newSchedule.startAt)} – {localTime(newSchedule.endAt)}</p><p>Giữ nguyên thời lượng, tiền sân {money(dialog.booking.totalAmount)} và tiền cọc.</p>{!newSchedule.withinHours && <p className="inline-message error">Lịch mới vượt giờ mở cửa 06:00–23:00.</p>}</div>}
             <p>Hệ thống kiểm tra sân trống khi xác nhận. Đổi giờ chưa bàn giao sân cho khách.</p>
-          </> : dialog.action !== 'noShow' && <label>Giờ thực tế<input type="datetime-local" required max={localInputTime(now)} value={actual} onChange={event => { setActual(event.target.value); setChangedTime(true); }}/></label>}
+          </> : !['noShow', 'cancel'].includes(dialog.action) && <label>Giờ thực tế<input type="datetime-local" required disabled={busy} max={localInputTime(now)} value={actual} onChange={event => { setActual(event.target.value); setChangedTime(true); }}/></label>}
+          {dialog.action === 'cancel' && <p>Hủy phiếu đặt sân này. Vui lòng nhập lý do; các khoản thanh toán được đối soát theo quy trình hiện tại.</p>}
           {dialog.action === 'arrive' && <p>Ghi nhận khách đã đến và đang chờ; giờ đặt và giá sân được giữ nguyên.</p>}
           {dialog.action === 'checkIn' && <p>Ghi nhận thời điểm thực tế bàn giao sân. Khách đến sớm có thể tiếp tục chờ trước giờ được nhận sân.</p>}
           {dialog.action === 'complete' && <><p>Trả sân ngay khi khách rời sân và mở lại thời gian còn dư. Tiền sân vẫn tính theo lịch đã đặt.</p>{balance && <div className="detail-card"><div className="detail-row"><span>Tổng tiền sân</span><b>{money(balance.totalAmount)}</b></div><div className="detail-row"><span>Đã thu (sau hoàn tiền)</span><b>{money(balance.paidAmount)}</b></div><div className="detail-row"><span>Còn phải thu</span><b>{money(balance.remainingAmount)}</b></div><p>Hoàn tất chỉ ghi nhận trả sân; việc thu hoặc hoàn tiền được xử lý riêng.</p></div>}</>}
-          {dialog.action !== 'reschedule' && <label>Lý do {requiredReason ? '*' : '(không bắt buộc)'}<textarea maxLength={400} required={!!requiredReason} value={reason} onChange={event => setReason(event.target.value)}/></label>}
-          <button type="submit" className="btn primary" disabled={busy || detailsLoading || (dialog.action === 'complete' && !balance) || (dialog.action === 'reschedule' && !newSchedule?.withinHours)}>{busy ? 'Đang lưu…' : dialog.action === 'reschedule' ? 'Xác nhận đổi giờ' : 'Xác nhận'}</button>
+          {dialog.action !== 'reschedule' && <label>{dialog.action === 'cancel' ? 'Lý do hủy phiếu' : 'Lý do'} {requiredReason ? '*' : '(không bắt buộc)'}<textarea maxLength={dialog.action === 'cancel' ? 500 : 400} disabled={busy} required={!!requiredReason} value={reason} onChange={event => setReason(event.target.value)}/></label>}
+          <button type="submit" className={`btn ${dialog.action === 'cancel' ? 'danger' : 'primary'}`}  disabled={busy || detailsLoading || (dialog.action === 'complete' && !balance) || (dialog.action === 'reschedule' && !newSchedule?.withinHours)}>{busy ? 'Đang lưu…' : dialog.action === 'reschedule' ? 'Xác nhận đổi giờ' : dialog.action === 'cancel' ? 'Xác nhận hủy phiếu' : 'Xác nhận'}</button>
         </form>}
+      </>}
       {error && <p className="inline-message error" role="alert">{error}</p>}
+      </div>
     </section></div>, document.body)}
   </div>;
+}
+
+
+function scheduleText(booking) {
+  const from = localTime(booking.startAt), to = localTime(booking.endAt);
+  const sameDate = from.slice(6) === to.slice(6);
+  return sameDate ? `${from.slice(0, 5)}–${to.slice(0, 5)} · ${from.slice(6)}` : `${from} – ${to}`;
+}
+
+export function BookingTimes({ booking, recorded = false }) {
+  const times = [['Đến', booking.arrivedAt, booking.arrivalRecordedAt], ['Nhận sân', booking.checkedInAt, booking.checkInRecordedAt], ['Trả sân', booking.completedAt, booking.completionRecordedAt]].filter(([, time]) => time);
+  return times.length ? <div className="booking-times">{times.map(([label, time, saved]) => <div key={label}><span>{label}: {localTime(time)}</span>{recorded && saved && <small>Ghi nhận: {localTime(saved)}</small>}</div>)}</div> : <span className="booking-empty-time">Chưa ghi nhận</span>;
+}
+
+function BookingSummary({ booking }) {
+  return <div className="booking-detail-grid"><div><small>Khách hàng</small><b>{booking.guestName}</b><span>{booking.guestPhone}</span></div><div><small>Trạng thái</small><span className="badge" data-status={booking.status}>{bookingStatusLabel(booking.status)}</span></div><div><small>Sân / Lịch đặt</small><b>{booking.courtName}</b><span>{scheduleText(booking)}</span></div><div><small>Tiền sân</small><b>{money(booking.totalAmount)}</b></div></div>;
+}
+
+export function BookingActionMenu({ booking, isAdmin, canCancel, now, onSelect }) {
+  const actions = bookingActions(booking, { isAdmin, canCancel }, now);
+  return <>{[false, true].map(danger => {
+    const group = actions.filter(item => ['danger', 'warning'].includes(item.tone) === danger);
+    return group.length > 0 && <div key={String(danger)} className={`booking-dialog-actions${danger ? ' booking-dialog-actions-danger' : ''}`}>{group.map(action => <div key={action.key}><button type="button" className={`booking-dialog-action ${action.tone || 'neutral'}`} disabled={action.disabled} title={action.hint || undefined} onClick={() => onSelect(action.key)}>{action.label}</button>{action.hint && <small>{action.hint}</small>}</div>)}</div>;
+  })}</>;
 }
