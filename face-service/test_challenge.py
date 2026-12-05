@@ -10,6 +10,14 @@ import app
 
 
 class ChallengeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_health_checks_model_readiness(self):
+        with patch.object(app, "models", return_value=(None, None)):
+            self.assertEqual(await app.health(), {"status": "ok"})
+        with patch.object(app, "models", side_effect=HTTPException(503, "missing model")):
+            with self.assertRaises(HTTPException) as error:
+                await app.health()
+            self.assertEqual(error.exception.status_code, 503)
+
     async def asyncSetUp(self):
         self.key = (await app.start("identify"))["challenge"]
         self.frame = cv2.imencode(".jpg", np.zeros((240, 320, 3), np.uint8))[1].tobytes()
@@ -60,6 +68,10 @@ class ChallengeTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_face_lost(self):
         await self.send("front")
-        with self.assertRaises(HTTPException):
-            await app.advance(self.key, UploadFile(io.BytesIO(self.frame)))
+        with patch.object(app, "observe", return_value=None):
+            for _ in range(4):
+                result = await app.advance(self.key, UploadFile(io.BytesIO(self.frame)))
+                self.assertEqual(result["completed"], 0)
+            with self.assertRaises(HTTPException):
+                await app.advance(self.key, UploadFile(io.BytesIO(self.frame)))
         self.assertNotIn(self.key, app.sessions)

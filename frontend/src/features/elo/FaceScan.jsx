@@ -1,40 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 
-const base = (import.meta.env.VITE_FACE_API_URL || '/face-api').replace(/\/$/, '');
+import { createFaceClient } from './faceApi.js';
+
+const post = createFaceClient(import.meta.env.VITE_FACE_API_URL || '/face-api');
 const prompts = {
   front: 'Nhìn thẳng vào camera',
   left: 'Quay nhẹ sang trái của bạn',
   right: 'Quay nhẹ sang phải của bạn',
 };
-
-async function post(path, signal, body) {
-  let response;
-  try {
-    response = await fetch(base + path, { method: 'POST', signal, body });
-  } catch (error) {
-    if (signal.aborted) throw error;
-    throw new Error('Không kết nối được dịch vụ quét mặt. Hãy kiểm tra dịch vụ ở cổng 8001 rồi thử lại.');
-  }
-  const contentType = response.headers.get('content-type') || '';
-  const responseText = await response.text();
-  let result = null;
-  if (contentType.includes('json')) {
-    try { result = JSON.parse(responseText); } catch { /* Keep the raw body for diagnostics below. */ }
-  }
-  if (!response.ok) {
-    if (result?.detail) throw new Error(result.detail);
-    if (response.status === 404) {
-      throw new Error('Không tìm thấy API quét mặt. Hãy khởi động lại Vite để áp dụng proxy /face-api tới cổng 8001.');
-    }
-    if (response.status >= 500) {
-      const detail = responseText.trim().replace(/\s+/g, ' ').slice(0, 240);
-      throw new Error(`HTTP ${response.status} từ ${new URL(response.url).host}${detail ? `: ${detail}` : ` (${contentType || 'không có Content-Type'})`}.`);
-    }
-    throw new Error(`Dịch vụ quét mặt từ chối yêu cầu (HTTP ${response.status}). Vui lòng thử lại.`);
-  }
-  if (!result) throw new Error('Dịch vụ quét mặt trả về dữ liệu không hợp lệ.');
-  return result;
-}
 
 export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
   const dialog = useRef(null);

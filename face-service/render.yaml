@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: picklezone-face
+    runtime: docker
+    rootDir: face-service
+    healthCheckPath: /health
+    numInstances: 1
+    envVars:
+      - key: FRONTEND_ORIGIN
+        value: https://picklezone.io.vn

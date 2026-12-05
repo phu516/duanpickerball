@@ -22,7 +22,7 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 logger = logging.getLogger("face-service")
-app.add_middleware(CORSMiddleware, allow_origins=[os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")], allow_methods=["POST"], allow_headers=["*"], allow_credentials=True)
+app.add_middleware(CORSMiddleware, allow_origins=[origin.strip().rstrip("/") for origin in os.getenv("FRONTEND_ORIGIN", "http://localhost:5173").split(",") if origin.strip()], allow_methods=["GET", "POST"], allow_headers=["*"], allow_credentials=True)
 
 MODEL_DIR = os.path.join(os.path.dirname(__file__), "models")
 DETECTOR = os.path.join(MODEL_DIR, "face_detection_yunet_2023mar.onnx")
@@ -34,6 +34,12 @@ RECOGNIZER = os.path.join(MODEL_DIR, "face_recognition_sface_2021dec.onnx")
 # One worker owns the short-lived challenges and one-use proofs.
 sessions = {}
 proofs = {}
+
+
+@app.get("/health")
+async def health():
+    models()
+    return {"status": "ok"}
 
 
 def prune():
