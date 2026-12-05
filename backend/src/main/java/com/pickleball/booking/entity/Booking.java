@@ -102,6 +102,11 @@ public class Booking {
     }
 
     public void confirm() { transition("CONFIRMED"); }
+    public void reschedule(LocalDateTime start, LocalDateTime end) {
+        startAt = start;
+        endAt = end;
+        updatedAt = LocalDateTime.now(java.time.ZoneOffset.UTC);
+    }
     public void checkIn() { transition("CHECKED_IN"); }
     public void complete() { transition("COMPLETED"); }
     public void arrive(LocalDateTime actual, LocalDateTime recorded) {

@@ -284,6 +284,10 @@ class PlayerAuthHttpIntegrationTest {
             verify(bookings).arrive(eq(123L), any(), eq(false));
             assertEquals(200, post(browser, "/staff/bookings/123/complete", token, "{\"reason\":\"Khách trả sân sớm\"}").statusCode());
             verify(bookings).complete(eq(123L), any());
+            assertEquals(200, post(browser, "/staff/bookings/123/reschedule", token,
+                    "{\"startAt\":\"2030-01-01T07:45:00+07:00\",\"expectedStartAt\":\"2030-01-01T08:00:00+07:00\"}").statusCode());
+            verify(bookings).reschedule(eq(123L), any());
+            assertEquals(400, post(browser, "/staff/bookings/123/reschedule", token, "{}").statusCode());
             assertEquals(403, post(browser, "/admin/bookings/123/arrive", token, "{\"reason\":\"Sửa phiếu\"}").statusCode());
             verify(bookings, never()).arrive(eq(123L), any(), eq(true));
             assertEquals(403, post(browser, "/admin/bookings/123/cancel", token, "{\"reason\":\"Test\"}").statusCode());

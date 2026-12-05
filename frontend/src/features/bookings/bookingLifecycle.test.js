@@ -4,7 +4,23 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFile } from 'node:fs/promises';
 import { transformWithEsbuild } from 'vite';
-import { bookingGroups, bookingStatusLabel, needsLifecycleReason } from './bookingLifecycle.js';
+import { bookingGroups, bookingStatusLabel, needsLifecycleReason, bookingStartTime, reschedulePreview } from './bookingLifecycle.js';
+
+test('moving 08:00–10:00 to 07:45 keeps two hours and Vietnam date', () => {
+  const original = { startAt: '2030-01-02T01:00:00Z', endAt: '2030-01-02T03:00:00Z' };
+  assert.equal(bookingStartTime(original), '08:00');
+  assert.deepEqual(reschedulePreview(original, '07:45'), { startAt: '2030-01-02T00:45:00.000Z', endAt: '2030-01-02T02:45:00.000Z', withinHours: true });
+  assert.equal(needsLifecycleReason(original, 'reschedule', '07:45'), false);
+});
+
+test('rescheduling supports any minute and rejects malformed times or closing-hour overflow', () => {
+  const original = { startAt: '2030-01-01T23:00:00Z', endAt: '2030-01-02T01:00:00Z' };
+  assert.equal(reschedulePreview(original, '07:43').startAt, '2030-01-02T00:43:00.000Z');
+  assert.equal(reschedulePreview(original, '05:59').withinHours, false);
+  assert.equal(reschedulePreview(original, '21:00').withinHours, true);
+  assert.equal(reschedulePreview(original, '21:01').withinHours, false);
+  for (const value of ['', '24:00', '07:60', '07:45:30']) assert.equal(reschedulePreview(original, value), null);
+});
 
 const now = Date.parse('2026-12-04T11:00:00Z');
 const booking = { id: 1, bookingCode: 'TEST', guestName: 'Khách thử', guestPhone: '0900000001', courtName: 'Sân 4', totalAmount: 120000,
@@ -55,4 +71,13 @@ test('a customer currently playing can return the court before the reserved end'
   const html = renderToStaticMarkup(React.createElement(Panel, { bookings: [{ ...booking, status: 'CHECKED_IN', endAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString() }], onAction: async () => {} }));
   assert.match(html, /<button[^>]*>Trả sân \/ Hoàn tất<\/button>/);
   assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>Trả sân \/ Hoàn tất<\/button>/);
+  assert.doesNotMatch(html, />Đổi giờ<\/button>/);
+});
+
+test('admin and staff can reschedule before check-in, including arrived customers', async () => {
+  const Panel = await loadPanel();
+  for (const status of ['CONFIRMED', 'ARRIVED']) for (const isAdmin of [true, false]) {
+    const html = renderToStaticMarkup(React.createElement(Panel, { bookings: [{ ...booking, status }], onAction: async () => {}, isAdmin }));
+    assert.match(html, /<button[^>]*>Đổi giờ<\/button>/);
+  }
 });

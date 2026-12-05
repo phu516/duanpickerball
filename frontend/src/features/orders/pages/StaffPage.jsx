@@ -28,7 +28,7 @@ export default function StaffPage() {
     return () => { active = false; clearInterval(timer); window.removeEventListener('focus', loadBookings); };
   }, [loggedIn]);
   async function bookingAction(id, name, body) {
-    const path = { arrive: 'arrive', checkIn: 'check-in', complete: 'complete' }[name];
+    const path = { arrive: 'arrive', checkIn: 'check-in', complete: 'complete', reschedule: 'reschedule' }[name];
     await bookingSync.update(id, () => api(`/staff/bookings/${id}/${path}`, { method: 'POST', body }), updated => {
       setBookings(current => current.map(item => item.id === updated.id ? updated : item));
     });

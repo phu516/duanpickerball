@@ -66,15 +66,39 @@ public class CourtService {
         return court;
     }
 
+    @Transactional
+    public void assertRescheduleAllowed(Court court, Long bookingId, LocalDateTime start, LocalDateTime end) {
+        if (court.isLocked() || !"ACTIVE".equals(court.getStatus())) {
+            throw new BusinessException(HttpStatus.CONFLICT, "COURT_CLOSED", "Sân đang khóa hoặc ngừng hoạt động.");
+        }
+        var localStart = start.atZone(ZoneOffset.UTC).withZoneSameInstant(LOCAL_ZONE);
+        var localEnd = end.atZone(ZoneOffset.UTC).withZoneSameInstant(LOCAL_ZONE);
+        if (!localStart.toLocalDate().equals(localEnd.toLocalDate())
+                || localStart.toLocalTime().isBefore(LocalTime.of(6, 0))
+                || localEnd.toLocalTime().isAfter(LocalTime.of(23, 0))) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "OUTSIDE_OPENING_HOURS", "Lịch mới phải nằm trong 06:00–23:00 cùng ngày.");
+        }
+        tournaments.assertBookingAllowed(localStart, localEnd);
+        if (!bookings.findBlockingIdsForUpdate(court.getId(), start, end, LocalDateTime.now(ZoneOffset.UTC), bookingId).isEmpty()
+                || blocks.existsByCourtIdAndActiveTrueAndStartAtLessThanAndEndAtGreaterThan(court.getId(), end, start)) {
+            throw new BusinessException(HttpStatus.CONFLICT, "COURT_UNAVAILABLE", "Lịch mới trùng phiếu khác, lượt giữ sân hoặc lịch khóa sân.");
+        }
+    }
+
     @Transactional(readOnly = true)
     public BookingQuote quote(Long courtId, OffsetDateTime start, OffsetDateTime end) {
-        return quote(require(courtId), start, end, policies.snapshot());
+        return quote(require(courtId), start, end, policies.snapshot(), false);
     }
 
     // Booking creation supplies its locked court and one server-side policy snapshot.
-    @Transactional(readOnly = true)
+    @Transactional
     public BookingQuote quote(Court court, OffsetDateTime start, OffsetDateTime end,
                               BookingPolicyService.Snapshot policy) {
+        return quote(court, start, end, policy, true);
+    }
+
+    private BookingQuote quote(Court court, OffsetDateTime start, OffsetDateTime end,
+                              BookingPolicyService.Snapshot policy, boolean currentRead) {
         Long courtId = court.getId();
         int minimumMinutes = policy.minimumMinutes();
         int slotMinutes = policy.slotMinutes();
@@ -108,7 +132,10 @@ public class CourtService {
         }
         LocalDateTime fromUtc = LocalDateTime.ofInstant(fromInstant, ZoneOffset.UTC);
         LocalDateTime toUtc = LocalDateTime.ofInstant(toInstant, ZoneOffset.UTC);
-        if (bookings.hasBlockingBooking(courtId, fromUtc, toUtc, LocalDateTime.now(ZoneOffset.UTC))
+        boolean booked = currentRead
+                ? bookings.hasBlockingBookingCurrent(courtId, fromUtc, toUtc, LocalDateTime.now(ZoneOffset.UTC))
+                : bookings.hasBlockingBooking(courtId, fromUtc, toUtc, LocalDateTime.now(ZoneOffset.UTC));
+        if (booked
                 || blocks.existsByCourtIdAndActiveTrueAndStartAtLessThanAndEndAtGreaterThan(courtId, toUtc, fromUtc)) {
             throw new BusinessException(HttpStatus.CONFLICT, "COURT_UNAVAILABLE", "Sân đã được đặt hoặc khóa trong khoảng giờ này");
         }

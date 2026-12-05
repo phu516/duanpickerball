@@ -387,6 +387,162 @@ class BookingServiceIntegrationTest {
                 operationQueries.balance(booking.getId(), booking.getTotalAmount()).remainingAmount()));
     }
 
+    @Test
+    void rescheduleToQuarterHourKeepsDurationMoneyStatusAndHistory() {
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        var moved = bookings.reschedule(original.getId(), moveRequest(original, 7, 45));
+        assertEquals(localStart(7, 45), moved.startAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
+        assertEquals(localStart(9, 45), moved.endAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
+        assertEquals("CONFIRMED", moved.status());
+        assertEquals(original.getId(), moved.id());
+        assertEquals(original.getBookingCode(), moved.bookingCode());
+        assertEquals(0, original.getTotalAmount().compareTo(moved.totalAmount()));
+        assertEquals(0, original.getDepositRequired().compareTo(moved.depositRequired()));
+        org.mockito.Mockito.verify(audit).record(org.mockito.ArgumentMatchers.eq("BOOKING_RESCHEDULED"),
+                org.mockito.ArgumentMatchers.eq("BOOKING"), org.mockito.ArgumentMatchers.eq(original.getId()),
+                org.mockito.ArgumentMatchers.argThat(text -> text.contains("08:00") && text.contains("07:45") && text.contains("09:45")));
+        assertFalse(bookingRecords.hasBlockingBooking(court.getId(), localStart(9, 45), localStart(10, 0), LocalDateTime.now(ZoneOffset.UTC)));
+        assertTrue(bookingRecords.hasBlockingBooking(court.getId(), localStart(7, 45), localStart(8, 0), LocalDateTime.now(ZoneOffset.UTC)));
+    }
+
+    @Test
+    void arrivedCustomerCanMoveScheduleWithoutReceivingTheCourt() {
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        original.arrive(localStart(7, 0), LocalDateTime.now(ZoneOffset.UTC));
+        bookingRecords.saveAndFlush(original);
+        var moved = bookings.reschedule(original.getId(), moveRequest(original, 7, 43));
+        assertEquals("ARRIVED", moved.status());
+        assertNotNull(moved.arrivedAt()); assertNull(moved.checkedInAt());
+        assertEquals(localStart(9, 43), moved.endAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
+    }
+
+    @Test
+    void touchingPreviousBookingAndSelfOverlapDoNotBlockReschedule() {
+        Booking previous = confirmedBookingAt(localStart(6, 0));
+        previous.reschedule(localStart(6, 0), localStart(7, 45)); bookingRecords.saveAndFlush(previous);
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        assertEquals(localStart(7, 45), bookings.reschedule(original.getId(), moveRequest(original, 7, 45))
+                .startAt().withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime());
+    }
+
+    @Test
+    void overlappingPreviousBookingsRejectChangeAndKeepOriginalSchedule() {
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        for (int[] time : new int[][]{{6, 0}, {7, 0}, {6, 30}}) {
+            Booking previous = confirmedBookingAt(localStart(time[0], time[1]));
+            previous.reschedule(previous.getStartAt(), localStart(8, 0)); bookingRecords.saveAndFlush(previous);
+            assertEquals("COURT_UNAVAILABLE", assertThrows(BusinessException.class,
+                    () -> bookings.reschedule(original.getId(), moveRequest(original, 7, 45))).code());
+            assertEquals(localStart(8, 0), bookingRecords.findById(original.getId()).orElseThrow().getStartAt());
+            bookingRecords.deleteById(previous.getId());
+        }
+    }
+
+    @Test
+    void activeHoldsAndBlocksAreRespectedButExpiredHoldsAreIgnored() {
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        Booking hold = confirmedBookingAt(localStart(6, 0));
+        org.springframework.test.util.ReflectionTestUtils.setField(hold, "status", "HOLD");
+        bookingRecords.saveAndFlush(hold);
+        assertEquals("COURT_UNAVAILABLE", assertThrows(BusinessException.class,
+                () -> bookings.reschedule(original.getId(), moveRequest(original, 7, 45))).code());
+        org.springframework.test.util.ReflectionTestUtils.setField(hold, "holdExpiresAt", LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1));
+        bookingRecords.saveAndFlush(hold);
+        var block = blocks.saveAndFlush(new com.pickleball.court.entity.CourtBlock(court, localStart(7, 30), localStart(8, 0), "Test", null));
+        assertEquals("COURT_UNAVAILABLE", assertThrows(BusinessException.class,
+                () -> bookings.reschedule(original.getId(), moveRequest(original, 7, 45))).code());
+        block.cancel(); blocks.saveAndFlush(block);
+        assertEquals("CONFIRMED", bookings.reschedule(original.getId(), moveRequest(original, 7, 45)).status());
+    }
+
+    @Test
+    void checkedInAndClosedBookingsCannotMove() {
+        for (String status : java.util.List.of("HOLD", "CHECKED_IN", "COMPLETED", "CANCELLED", "NO_SHOW", "EXPIRED")) {
+            Booking original = confirmedBookingAt(localStart(8, 0));
+            org.springframework.test.util.ReflectionTestUtils.setField(original, "status", status); bookingRecords.saveAndFlush(original);
+            assertEquals("RESCHEDULE_NOT_ALLOWED", assertThrows(BusinessException.class,
+                    () -> bookings.reschedule(original.getId(), moveRequest(original, 7, 45))).code(), status);
+        }
+    }
+
+    @Test
+    void outsideOpeningHoursPastDatesSecondsAndStaleSchedulesAreRejected() {
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        for (int[] time : new int[][]{{5, 59}, {21, 1}}) assertEquals("OUTSIDE_OPENING_HOURS",
+                assertThrows(BusinessException.class, () -> bookings.reschedule(original.getId(), moveRequest(original, time[0], time[1]))).code());
+        var expected = original.getStartAt().atOffset(ZoneOffset.UTC);
+        for (var invalid : java.util.List.of(expected.minusDays(5), expected.plusSeconds(1))) {
+            assertEquals("INVALID_RESCHEDULE_TIME", assertThrows(BusinessException.class, () -> bookings.reschedule(original.getId(),
+                    new com.pickleball.booking.dto.BookingRescheduleRequest(invalid, expected))).code());
+        }
+        assertEquals("RESCHEDULE_DIFFERENT_DATE", assertThrows(BusinessException.class, () -> bookings.reschedule(original.getId(),
+                new com.pickleball.booking.dto.BookingRescheduleRequest(expected.plusDays(1), expected))).code());
+        bookings.reschedule(original.getId(), moveRequest(original, 7, 45));
+        assertEquals("BOOKING_SCHEDULE_CHANGED", assertThrows(BusinessException.class,
+                () -> bookings.reschedule(original.getId(), moveRequest(original, 7, 30))).code());
+    }
+
+    @Test
+    void lockedCourtAndTournamentRestrictionsPreventRescheduling() {
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        court.setLocked(true); courts.saveAndFlush(court);
+        assertEquals("COURT_CLOSED", assertThrows(BusinessException.class,
+                () -> bookings.reschedule(original.getId(), moveRequest(original, 7, 45))).code());
+        court.setLocked(false); courts.saveAndFlush(court);
+        org.mockito.Mockito.doThrow(new BusinessException(org.springframework.http.HttpStatus.CONFLICT, "TOURNAMENT_BLOCKED", "Test"))
+                .when(tournaments).assertBookingAllowed(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+        assertEquals("TOURNAMENT_BLOCKED", assertThrows(BusinessException.class,
+                () -> bookings.reschedule(original.getId(), moveRequest(original, 7, 45))).code());
+    }
+
+    @Test
+    void simultaneousReschedulesCannotOccupySameInterval() throws Exception {
+        Booking first = confirmedBookingAt(localStart(8, 0));
+        Booking second = confirmedBookingAt(localStart(14, 0));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2), go = new CountDownLatch(1);
+        try {
+            java.util.function.Function<Booking, Callable<Boolean>> attempt = booking -> () -> {
+                ready.countDown(); go.await();
+                try { bookings.reschedule(booking.getId(), moveRequest(booking, 11, 0)); return true; }
+                catch (BusinessException failure) { assertEquals("COURT_UNAVAILABLE", failure.code()); return false; }
+            };
+            Future<Boolean> a = pool.submit(attempt.apply(first)), b = pool.submit(attempt.apply(second));
+            assertTrue(ready.await(5, TimeUnit.SECONDS)); go.countDown();
+            assertNotEquals(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test
+    void onlineBookingAndRescheduleCannotBothTakeSameFreeSlot() throws Exception {
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2), go = new CountDownLatch(1);
+        Callable<Boolean> move = () -> {
+            ready.countDown(); go.await();
+            try { bookings.reschedule(original.getId(), moveRequest(original, 11, 0)); return true; }
+            catch (BusinessException failure) { assertEquals("COURT_UNAVAILABLE", failure.code()); return false; }
+        };
+        Callable<Boolean> create = () -> {
+            ready.countDown(); go.await();
+            try { bookings.create(request(court.getId(), start.withHour(11).withMinute(0), start.withHour(13).withMinute(0))); return true; }
+            catch (BusinessException failure) { assertEquals("COURT_UNAVAILABLE", failure.code()); return false; }
+        };
+        try {
+            Future<Boolean> a = pool.submit(move), b = pool.submit(create);
+            assertTrue(ready.await(5, TimeUnit.SECONDS)); go.countDown();
+            assertNotEquals(a.get(10, TimeUnit.SECONDS), b.get(10, TimeUnit.SECONDS));
+        } finally { pool.shutdownNow(); }
+    }
+
+    private LocalDateTime localStart(int hour, int minute) {
+        return start.withHour(hour).withMinute(minute).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
+    }
+
+    private com.pickleball.booking.dto.BookingRescheduleRequest moveRequest(Booking booking, int hour, int minute) {
+        return new com.pickleball.booking.dto.BookingRescheduleRequest(localStart(hour, minute).atOffset(ZoneOffset.UTC), booking.getStartAt().atOffset(ZoneOffset.UTC));
+    }
+
     private Booking confirmedBookingAt(LocalDateTime startAt) {
         Booking booking = new Booking("PZ" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
                 court, "Khách thử", "0901234567", null, null, startAt, startAt.plusHours(2),

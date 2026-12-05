@@ -48,6 +48,11 @@ public class AdminBookingController {
     @PostMapping("/{id}/check-in")
     public BookingResponse checkIn(@PathVariable("id") Long id, @Valid @RequestBody(required = false) BookingLifecycleRequest request) { return bookings.checkIn(id, request); }
 
+    @PostMapping("/{id}/reschedule")
+    public BookingResponse reschedule(@PathVariable Long id, @Valid @RequestBody com.pickleball.booking.dto.BookingRescheduleRequest request) {
+        return bookings.reschedule(id, request);
+    }
+
     @PostMapping("/{id}/arrive")
     public BookingResponse arrive(@PathVariable("id") Long id, @Valid @RequestBody(required = false) BookingLifecycleRequest request) { return bookings.arrive(id, request, true); }
 

@@ -35,6 +35,10 @@ public class StaffBookingController {
     public BookingOperationsQueries.Balance balance(@PathVariable Long id) {
         return operations.balance(id, bookings.adminDetail(id).totalAmount());
     }
+    @PostMapping("/{id}/reschedule")
+    public BookingResponse reschedule(@PathVariable Long id, @Valid @RequestBody com.pickleball.booking.dto.BookingRescheduleRequest request) {
+        return bookings.reschedule(id, request);
+    }
     @GetMapping("/{id}/history")
     public List<BookingOperationsQueries.Entry> history(@PathVariable Long id) {
         bookings.adminDetail(id);

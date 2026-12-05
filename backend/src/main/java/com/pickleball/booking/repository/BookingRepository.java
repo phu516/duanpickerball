@@ -24,6 +24,20 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
                 org.springframework.data.domain.PageRequest.of(0, 1)).isEmpty();
     }
 
+    default boolean hasBlockingBookingCurrent(Long courtId, LocalDateTime start, LocalDateTime end, LocalDateTime now) {
+        return !findBlockingIdsForUpdate(courtId, start, end, now, -1L).isEmpty();
+    }
+
+    // Current locking read also sees reservations committed while waiting for the court lock
+    // on MySQL REPEATABLE READ. Both creation and rescheduling serialize on that court.
+    @Query(value = "select id from bookings where court_id=:courtId and id<>:excludeId and start_at<:end and end_at>:start "
+            + "and (status in ('CONFIRMED','ARRIVED','CHECKED_IN','NO_SHOW') or (status='HOLD' and hold_expires_at>:now)) limit 1 for update", nativeQuery = true)
+    List<Long> findBlockingIdsForUpdate(@Param("courtId") Long courtId, @Param("start") LocalDateTime start,
+            @Param("end") LocalDateTime end, @Param("now") LocalDateTime now, @Param("excludeId") Long excludeId);
+
+    @Query("select b.court.id from Booking b where b.id=:id")
+    Optional<Long> findCourtId(@Param("id") Long id);
+
     @Query(value = "select * from bookings where booking_code = :code for update", nativeQuery = true)
     Optional<Booking> findLockedByBookingCode(@Param("code") String code);
 

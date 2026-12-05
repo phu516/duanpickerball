@@ -173,6 +173,42 @@ public class BookingService {
     @Transactional(readOnly = true)
     public BookingResponse adminDetail(Long id) { return BookingResponse.from(byId(id), null); }
 
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public BookingResponse reschedule(Long id, BookingRescheduleRequest request) {
+        Long courtId = bookings.findCourtId(id).orElseThrow(() -> new BusinessException(
+                HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy phiếu"));
+        Court court = courts.lock(courtId);
+        Booking booking = lockById(id);
+        if (!List.of("CONFIRMED", "ARRIVED").contains(booking.getStatus())) {
+            throw conflict("RESCHEDULE_NOT_ALLOWED", "Chỉ đổi giờ trước khi nhận sân, cho phiếu chưa đến hoặc đã đến chờ sân.");
+        }
+        LocalDateTime expected = LocalDateTime.ofInstant(request.expectedStartAt().toInstant(), ZoneOffset.UTC);
+        LocalDateTime start = LocalDateTime.ofInstant(request.startAt().toInstant(), ZoneOffset.UTC);
+        if (!booking.getStartAt().equals(expected)) {
+            throw conflict("BOOKING_SCHEDULE_CHANGED", "Lịch phiếu đã thay đổi. Vui lòng đóng và mở lại phiếu để kiểm tra lịch mới.");
+        }
+        if (start.equals(booking.getStartAt())) return BookingResponse.from(booking, null);
+        if (start.getSecond() != 0 || start.getNano() != 0
+                || start.isBefore(LocalDateTime.now(ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MINUTES))) {
+            throw conflict("INVALID_RESCHEDULE_TIME", "Chọn giờ bắt đầu từ phút hiện tại trở đi, chính xác đến phút.");
+        }
+        if (!start.atZone(ZoneOffset.UTC).withZoneSameInstant(CourtService.LOCAL_ZONE).toLocalDate()
+                .equals(booking.getStartAt().atZone(ZoneOffset.UTC).withZoneSameInstant(CourtService.LOCAL_ZONE).toLocalDate())) {
+            throw conflict("RESCHEDULE_DIFFERENT_DATE", "Chức năng đổi giờ giữ nguyên ngày chơi của phiếu.");
+        }
+        LocalDateTime oldStart = booking.getStartAt(), oldEnd = booking.getEndAt();
+        LocalDateTime end = start.plus(Duration.between(oldStart, oldEnd));
+        courts.assertRescheduleAllowed(court, id, start, end);
+        booking.reschedule(start, end);
+        var format = java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
+        java.util.function.Function<LocalDateTime, String> display = time -> time.atZone(ZoneOffset.UTC)
+                .withZoneSameInstant(CourtService.LOCAL_ZONE).format(format);
+        audit.record("BOOKING_RESCHEDULED", "BOOKING", id, "Lịch cũ: " + display.apply(oldStart) + " – " + display.apply(oldEnd)
+                + ". Lịch mới: " + display.apply(start) + " – " + display.apply(end) + ". Giữ nguyên thời lượng, tiền sân và tiền cọc.");
+        publisher.publishEvent(new BookingUpdates.LifecycleChanged(id));
+        return BookingResponse.from(booking, null);
+    }
+
     @Transactional
     public BookingResponse adminCancel(Long id, String reason) {
         Booking booking = byId(id);
