@@ -46,6 +46,11 @@ public class GuestAccessService {
         if (!allowed) throw forbidden();
     }
 
+    public java.util.List<Long> permittedResourceIds(java.util.List<String> tokens, String type) {
+        var hashes = tokens.stream().filter(token -> token != null && !token.isBlank()).map(this::hash).distinct().toList();
+        return hashes.isEmpty() ? java.util.List.of() : repository.permittedResourceIds(hashes, type, LocalDateTime.now(ZoneOffset.UTC));
+    }
+
     private BusinessException forbidden() {
         return new BusinessException(HttpStatus.FORBIDDEN, "GUEST_ACCESS_DENIED",
                 "Quyền truy cập phiếu hoặc đơn hàng không hợp lệ");

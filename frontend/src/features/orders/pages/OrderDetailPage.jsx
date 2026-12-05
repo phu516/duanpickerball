@@ -1,22 +1,38 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { orderApi } from '../api/orderApi';
 import { paymentApi } from '../../payments/api/paymentApi';
 import PaymentPanel from '../../payments/PaymentPanel';
 import { money, orderTokenKey } from '../../../shared/utils/format';
+import { getOrderCheckout, clearOrderCheckout } from '../orderCheckout';
 
 export default function OrderDetailPage({ code }) {
   const token = sessionStorage.getItem(orderTokenKey(code));
-  const [order, setOrder] = useState(null);
-  const [payment, setPayment] = useState(null);
-  const [message, setMessage] = useState('');
-  const [paymentOpen, setPaymentOpen] = useState(false);
+  const initial = getOrderCheckout(code);
+  const preparedCheckout = useRef(initial);
+  const [order, setOrder] = useState(initial?.order || null);
+  const [payment, setPayment] = useState(initial?.payment || null);
+  const [message, setMessage] = useState(initial?.paymentError || '');
+  const [paymentOpen, setPaymentOpen] = useState(!!initial?.payment);
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const startingPayment = useRef(false);
 
   useEffect(() => {
     if (!token) return;
-    orderApi.detail(code, token).then(setOrder).catch(error => setMessage(error.message));
+    let active = true;
+    const prepared = preparedCheckout.current?.order.orderCode === code ? preparedCheckout.current : getOrderCheckout(code);
+    preparedCheckout.current = prepared;
+    clearOrderCheckout(code);
+    if (prepared) {
+      setOrder(prepared.order); setPayment(prepared.payment);
+      setMessage(prepared.paymentError || ''); setPaymentOpen(!!prepared.payment);
+      return;
+    }
+    setOrder(null); setPayment(null); setPaymentOpen(false); setMessage('');
+    orderApi.detail(code, token).then(value => { if (active) setOrder(value); }).catch(error => { if (active) setMessage(error.message); });
     paymentApi.orderList(code, token).then(list => {
-      if (list.length) paymentApi.orderDetail(code, token, list[0].paymentId).then(setPayment);
-    }).catch(error => setMessage(error.message));
+      if (list.length) return paymentApi.orderDetail(code, token, list[0].paymentId).then(value => { if (active) setPayment(value); });
+    }).catch(error => { if (active) setMessage(error.message); });
+    return () => { active = false; };
   }, [code, token]);
 
   useEffect(() => {
@@ -43,12 +59,15 @@ export default function OrderDetailPage({ code }) {
   }, [code, token, payment?.paymentId, payment?.status]);
 
   async function startPayment() {
+    if (startingPayment.current) return;
+    startingPayment.current = true; setPaymentBusy(true);
     try {
       const created = payment?.status === 'PENDING' ? payment : await paymentApi.order(code, token);
       setPayment(created);
       setPaymentOpen(true);
       setMessage(created.provider === 'PAYOS' ? 'Quét QR để thanh toán đơn hàng.' : 'Đã tạo khoản thanh toán thử.');
     } catch (error) { setMessage(error.message); }
+    finally { startingPayment.current = false; setPaymentBusy(false); }
   }
 
   async function completeSandbox() {
@@ -79,7 +98,7 @@ export default function OrderDetailPage({ code }) {
       {order.deliveryAddress && <p><b>{order.fulfillmentMethod === 'COURT_DELIVERY' ? 'Ghi chú điểm giao:' : 'Địa chỉ nhận hàng:'}</b> {order.deliveryAddress}</p>}
       {order.items.map((item, index) => <div key={index} className="detail-row"><span>{item.productName} × {item.quantity}</span><b>{money(item.unitPrice * item.quantity)}</b></div>)}
       <div className="detail-row total"><span>Tổng cộng</span><b>{money(order.totalAmount)}</b></div>
-      {order.status === 'NEW' && <div className="button-row">{payment?.status !== 'SUCCEEDED' && <button className="btn primary" onClick={startPayment}>{payment?.status === 'PENDING' ? 'Tiếp tục thanh toán' : 'Thanh toán'}</button>}<button className="btn outline" onClick={cancel}>Hủy đơn</button></div>}
+      {order.status === 'NEW' && <div className="button-row">{payment?.status !== 'SUCCEEDED' && <button className="btn primary" disabled={paymentBusy} onClick={startPayment}>{paymentBusy ? 'Đang tải QR…' : payment?.status === 'PENDING' ? 'Tiếp tục thanh toán' : 'Thanh toán QR'}</button>}<button className="btn outline" disabled={paymentBusy} onClick={cancel}>Hủy đơn</button></div>}
       <PaymentPanel payment={payment} onSandboxComplete={completeSandbox} modal isOpen={paymentOpen} onClose={() => setPaymentOpen(false)}/>
     </div>}
   </section>;

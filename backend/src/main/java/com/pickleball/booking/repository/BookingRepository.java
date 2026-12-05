@@ -9,6 +9,10 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
+    @Query("select b from Booking b join fetch b.court where b.id in :ids and b.status = 'CHECKED_IN' and b.endAt > :now order by b.startAt, b.id")
+    List<Booking> findPlayingByIds(@Param("ids") List<Long> ids, @Param("now") LocalDateTime now);
+    @Query("select b from Booking b join fetch b.court where b.userId = :userId and b.status = 'CHECKED_IN' and b.endAt > :now order by b.startAt, b.id")
+    List<Booking> findPlayingByOwner(@Param("userId") Long userId, @Param("now") LocalDateTime now);
     @Query("select b.id from Booking b where b.court.id = :courtId and b.startAt < :end and b.endAt > :start "
             + "and (b.status in ('CONFIRMED','ARRIVED','CHECKED_IN','NO_SHOW') or (b.status = 'HOLD' and b.holdExpiresAt > :now))")
     List<Long> findBlockingIds(@Param("courtId") Long courtId, @Param("start") LocalDateTime start,

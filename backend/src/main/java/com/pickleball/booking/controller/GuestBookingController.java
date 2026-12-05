@@ -11,16 +11,18 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/guest/bookings")
 public class GuestBookingController {
     private final BookingService bookings;
+    private final com.pickleball.auth.repository.UserAccountRepository users;
 
-    public GuestBookingController(BookingService bookings) { this.bookings = bookings; }
+    public GuestBookingController(BookingService bookings, com.pickleball.auth.repository.UserAccountRepository users) { this.bookings = bookings; this.users = users; }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public BookingResponse create(@Valid @RequestBody BookingRequest request,
             @RequestHeader(value = "Idempotency-Key", required = false) String requestKey,
-            HttpServletResponse response) {
+            HttpServletResponse response, org.springframework.security.core.Authentication authentication) {
         long started = System.nanoTime();
-        BookingResponse result = bookings.create(request, requestKey);
+        Long userId = authentication == null ? null : users.findByUsername(authentication.getName()).map(com.pickleball.auth.entity.UserAccount::getId).orElse(null);
+        BookingResponse result = bookings.create(request, requestKey, userId);
         response.setHeader("Server-Timing", "booking;dur=" + (System.nanoTime() - started) / 1_000_000);
         return result;
     }

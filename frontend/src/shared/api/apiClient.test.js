@@ -69,3 +69,41 @@ test('admin CSRF retry refreshes only the admin token', async t => {
   assert.equal(calls.filter(call => call.url === '/api/v1/auth/csrf').length, 1);
   assert.equal(calls.filter(call => call.url === '/api/v1/admin/courts/1/lock').length, 2);
 });
+
+test('a network/CORS failure before login displays a server connection error and sends no credentials', async t => {
+  const { api, calls } = await client(t, () => { throw new TypeError('Failed to fetch'); });
+  await assert.rejects(api('/auth/login', { method: 'POST' }), error => error.code === 'NETWORK_ERROR' && /Không kết nối được máy chủ/.test(error.message));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, '/api/v1/auth/csrf');
+});
+
+test('a login network failure does not automatically replay the POST', async t => {
+  const { api, calls } = await client(t, url => {
+    if (url.endsWith('/csrf')) return tokenResponse(url);
+    throw new TypeError('Failed to fetch');
+  });
+  await assert.rejects(api('/auth/login', { method: 'POST' }), error => error.code === 'NETWORK_ERROR');
+  assert.equal(calls.filter(call => call.method === 'POST').length, 1);
+});
+
+test('a Render HTML 502 during CSRF loading is reported as an outage', async t => {
+  const { api } = await client(t, () => new Response('<html>Bad Gateway</html>', { status: 502 }));
+  await assert.rejects(api('/auth/login', { method: 'POST' }), error => error.status === 502 && error.code === 'API_UNAVAILABLE');
+});
+
+test('gateway failure after CSRF loading is reported without JSON parsing errors', async t => {
+  const { api, calls } = await client(t, url => url.endsWith('/csrf') ? tokenResponse(url) : new Response('Unavailable', { status: 503 }));
+  await assert.rejects(api('/auth/login', { method: 'POST' }), error => error.status === 503 && error.code === 'API_UNAVAILABLE');
+  assert.equal(calls.length, 2);
+});
+
+test('incorrect passwords keep the authentication error instead of becoming network errors', async t => {
+  const { api } = await client(t, url => url.endsWith('/csrf') ? tokenResponse(url) : json({ code: 'LOGIN_FAILED', message: 'Sai tài khoản hoặc mật khẩu' }, 401));
+  await assert.rejects(api('/auth/login', { method: 'POST' }), error => error.status === 401 && error.code === 'LOGIN_FAILED');
+});
+
+test('a proxy returning HTML with HTTP 200 cannot be used as a CSRF token', async t => {
+  const { api, calls } = await client(t, () => new Response('<html>Proxy error</html>'));
+  await assert.rejects(api('/auth/login', { method: 'POST' }), error => error.code === 'INVALID_API_RESPONSE');
+  assert.equal(calls.length, 1);
+});

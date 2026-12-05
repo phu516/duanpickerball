@@ -229,14 +229,18 @@ public class OrderService {
                 yield null;
             }
             case "COURT_DELIVERY" -> {
-                if (request.bookingCode() == null || request.bookingToken() == null) {
+                if (request.bookingCode() == null || request.bookingCode().isBlank()) {
                     throw bad("BOOKING_REQUIRED", "Cần phiếu và quyền truy cập phiếu sân");
                 }
                 Booking booking = bookings.byCode(request.bookingCode());
-                guestAccess.require(request.bookingToken(), "BOOKING", booking.getId());
+                var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+                boolean owner = auth != null && auth.isAuthenticated() && users.findByUsername(auth.getName())
+                        .filter(user -> user.isEnabled() && user.getId().equals(booking.getUserId())).isPresent();
+                if (!owner) guestAccess.require(request.bookingToken(), "BOOKING", booking.getId());
                 LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
                 if (!booking.getStatus().equals("CHECKED_IN")
-                        || now.isBefore(booking.getStartAt()) || !now.isBefore(booking.getEndAt())) {
+                        || now.isBefore(booking.getCheckedInAt() == null ? booking.getStartAt() : booking.getCheckedInAt())
+                        || !now.isBefore(booking.getEndAt())) {
                     throw conflict("BOOKING_NOT_PLAYING", "Phiếu sân chưa trong giờ chơi hoặc chưa nhận sân");
                 }
                 yield booking;

@@ -7,6 +7,11 @@
 .checkout-heading>p{margin:0;color:#647784;font-size:14px}
 .checkout-layout{display:grid;grid-template-columns:minmax(0,1fr) 350px;align-items:start;gap:22px}
 .checkout-form{display:grid;gap:16px;min-width:0}
+.checkout-fields{display:grid;gap:16px;border:0;padding:0;margin:0;min-width:0}
+.checkout-modes{grid-template-columns:repeat(2,minmax(0,1fr))}
+.checkout-contact-preview{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+.checkout-contact-preview p{margin:0;font-size:13px;color:#344f5f}
+.checkout-form-actions>span{font-size:12px;color:#647784}
 .checkout-panel,.checkout-summary,.checkout-empty{background:#fff;border:1px solid #e0e9ed;border-radius:17px;box-shadow:0 10px 30px #063f5c0b}
 .checkout-panel{padding:24px}
 .checkout-section-title{display:flex;align-items:flex-start;gap:13px;margin-bottom:20px}

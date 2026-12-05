@@ -78,7 +78,7 @@ export default function PaymentPanel({ payment, onSandboxComplete, modal = false
   return createPortal(<div className="payment-modal-backdrop" onMouseDown={event => {
     if (event.target === event.currentTarget) onClose?.();
   }}>
-    <div className={`payment-modal-dialog${payment.status === 'SUCCEEDED' ? ' is-success' : ''}`} role="dialog" aria-modal="true" aria-label={payment.status === 'SUCCEEDED' ? 'Thanh toán thành công' : 'Thanh toán tiền cọc'}>
+    <div className={`payment-modal-dialog${payment.status === 'SUCCEEDED' ? ' is-success' : ''}`} role="dialog" aria-modal="true" aria-label={payment.status === 'SUCCEEDED' ? 'Thanh toán thành công' : payment.purpose === 'ORDER' ? 'Thanh toán đơn hàng' : 'Thanh toán tiền cọc'}>
       <button type="button" className="payment-modal-close" aria-label="Đóng cửa sổ thanh toán" onClick={onClose}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
       </button>

@@ -17,11 +17,39 @@ export function invalidateCache(prefix) {
 
 const sessionRealm = path => /^\/(admin|staff)(\/|$)/.test(path) ? 'admin' : 'player';
 
+async function fetchResponse(path, options) {
+  try {
+    return await fetch(`${baseUrl}${path}`, options);
+  } catch (cause) {
+    if (!(cause instanceof TypeError)) throw cause;
+    const error = new Error('Không kết nối được máy chủ. Vui lòng kiểm tra mạng hoặc thử lại sau.', { cause });
+    error.code = 'NETWORK_ERROR';
+    throw error;
+  }
+}
+
+function unavailableError(status) {
+  const error = new Error(`Máy chủ đang tạm thời gián đoạn (${status}). Vui lòng thử lại sau.`);
+  error.status = status;
+  error.code = 'API_UNAVAILABLE';
+  return error;
+}
+
 async function loadCsrf(realm) {
   const path = realm === 'admin' ? '/admin/auth/csrf' : '/auth/csrf';
-  const response = await fetch(`${baseUrl}${path}`, { credentials: 'include' });
-  if (!response.ok) throw new Error('Không lấy được phiên bảo mật.');
-  const csrf = await response.json();
+  const response = await fetchResponse(path, { credentials: 'include' });
+  if ([502, 503, 504].includes(response.status)) throw unavailableError(response.status);
+  if (!response.ok) {
+    const error = new Error('Không lấy được phiên bảo mật. Vui lòng thử lại sau.');
+    error.status = response.status;
+    throw error;
+  }
+  const csrf = await response.json().catch(() => null);
+  if (!csrf || typeof csrf.headerName !== 'string' || !csrf.headerName || typeof csrf.token !== 'string' || !csrf.token) {
+    const error = new Error('Máy chủ trả về phiên bảo mật không hợp lệ. Vui lòng tải lại trang hoặc thử lại sau.');
+    error.code = 'INVALID_API_RESPONSE';
+    throw error;
+  }
   csrfTokens.set(realm, csrf);
   return csrf;
 }
@@ -37,10 +65,11 @@ export async function api(path, { method = 'GET', body, token, form = false, req
   if (csrf && method !== 'GET') headers[csrf.headerName] = csrf.token;
   if (token) headers['X-Guest-Access-Token'] = token;
   if (requestKey) headers['Idempotency-Key'] = requestKey;
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await fetchResponse(path, {
     method, credentials: 'include', headers,
     body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   });
+  if ([502, 503, 504].includes(response.status)) throw unavailableError(response.status);
   const data = response.status === 204 ? null : await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 403 && data?.code === 'CSRF_INVALID' && csrfRetry) {

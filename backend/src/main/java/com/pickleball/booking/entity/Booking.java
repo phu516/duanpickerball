@@ -68,6 +68,8 @@ public class Booking {
     }
 
     public Long getId() { return id; }
+    public Long getUserId() { return userId; }
+    public void assignOwner(Long userId) { this.userId = userId; }
     public String getBookingCode() { return bookingCode; }
     public Court getCourt() { return court; }
     public LocalDateTime getCreatedAt() { return createdAt; }

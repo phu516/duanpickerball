@@ -1,21 +1,24 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, CircleHelp, House, MapPin, Store } from 'lucide-react';
 import { useCart } from '../../../app/providers';
 import ProductPhoto from '../../products/components/ProductPhoto';
 import { orderApi } from '../api/orderApi';
-import { bookingTokenKey, money, orderTokenKey } from '../../../shared/utils/format';
+import { money, orderTokenKey } from '../../../shared/utils/format';
 import { navigate } from '../../../app/router';
+import { bookingProofs, checkoutRequest, rememberOrderCheckout } from '../orderCheckout';
+import { paymentQr } from '../../payments/paymentQr';
 import './CheckoutPage.css';
-
-const fulfillmentChoices = [
-  { value: 'HOME_DELIVERY', title: 'Giao tận nơi', detail: 'Nhận tại địa chỉ của bạn', Icon: House },
-  { value: 'COURT_DELIVERY', title: 'Giao đến sân', detail: 'Trong giờ chơi đã đặt', Icon: MapPin },
-  { value: 'STORE_PICKUP', title: 'Nhận tại cửa hàng', detail: 'Chủ động đến lấy hàng', Icon: Store },
-];
 
 export default function CheckoutPage() {
   const { cart, setCart } = useCart();
-  const [form, setForm] = useState({ name: '', phone: '', email: '', fulfillmentMethod: 'STORE_PICKUP', deliveryAddress: '', bookingCode: '' });
+  const [form, setForm] = useState({ name: '', phone: '', email: '', deliveryAddress: '', bookingCode: '' });
+  const [mode, setMode] = useState('onsite');
+  const [playing, setPlaying] = useState([]);
+  const [contextLoading, setContextLoading] = useState(true);
+  const [editContact, setEditContact] = useState(false);
+  const [quoting, setQuoting] = useState(false);
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
+  const submitting = useRef(false);
   const [error, setError] = useState('');
   const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -23,76 +26,108 @@ export default function CheckoutPage() {
   const total = cart.reduce((sum, item) => sum + Number(item.lineTotal), 0);
   const count = cart.reduce((sum, item) => sum + item.quantity, 0);
 
-  async function onQuote() {
-    try { setQuote(await orderApi.quote(form.fulfillmentMethod)); setError(''); }
-    catch (e) { setError(e.message); }
-  }
+  useEffect(() => {
+    let active = true;
+    orderApi.context(bookingProofs(sessionStorage)).then(context => {
+      if (!active) return;
+      setPlaying(context.bookings);
+      const only = context.bookings.length === 1 ? context.bookings[0] : null;
+      setForm(current => ({ ...current, name: context.name || only?.name || '',
+        phone: context.phone || only?.phone || '', email: context.email || '', bookingCode: only?.bookingCode || '' }));
+    }).catch(failure => { if (active) { setError(failure.message); setEditContact(true); } })
+      .finally(() => { if (active) setContextLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const method = mode === 'home' ? 'HOME_DELIVERY' : form.bookingCode && form.bookingCode !== 'PICKUP' ? 'COURT_DELIVERY' : 'STORE_PICKUP';
+  useEffect(() => {
+    if (!cart.length) return undefined;
+    let active = true;
+    setQuote(null); setQuoting(true);
+    orderApi.quote(method).then(value => { if (active) { setQuote({ ...value, fulfillmentMethod: method }); setError(''); } })
+      .catch(failure => { if (active) setError(failure.message); })
+      .finally(() => { if (active) setQuoting(false); });
+    return () => { active = false; };
+  }, [method, cart, quoteAttempt]);
+  const quoteReady = quote?.fulfillmentMethod === method;
 
   async function submit(event) {
-    event.preventDefault(); setBusy(true); setError('');
+    event.preventDefault();
+    if (submitting.current || contextLoading || !quoteReady || quoting) return;
+    if (mode === 'onsite' && playing.length > 1 && !form.bookingCode) {
+      setError('Vui lòng chọn sân nhận hàng hoặc nhận tại quầy.'); return;
+    }
+    submitting.current = true; setBusy(true); setError('');
     try {
-      const bookingToken = form.bookingCode ? sessionStorage.getItem(bookingTokenKey(form.bookingCode)) : null;
-      const order = await orderApi.create({ ...form, bookingToken }, requestKey.current);
-      sessionStorage.setItem(orderTokenKey(order.orderCode), order.guestAccessToken);
-      setCart([]); navigate(`/orders/${order.orderCode}`);
-    } catch (e) { setError(e.message); }
-    finally { setBusy(false); }
+      const request = checkoutRequest(form, mode, sessionStorage);
+      const result = await orderApi.checkout(request, requestKey.current);
+      sessionStorage.setItem(orderTokenKey(result.order.orderCode), result.order.guestAccessToken);
+      rememberOrderCheckout(result);
+      if (result.payment) paymentQr.prepare(result.payment).catch(() => {});
+      setCart([]); navigate(`/orders/${result.order.orderCode}`);
+    } catch (failure) { setError(failure.message); }
+    finally { submitting.current = false; setBusy(false); }
   }
 
-  function field(name, value) { setForm(current => ({ ...current, [name]: value })); }
-  function selectFulfillment(value) {
-    setForm(current => ({ ...current, fulfillmentMethod: value,
-      bookingCode: value === 'COURT_DELIVERY' ? current.bookingCode : '',
-      deliveryAddress: value === 'STORE_PICKUP' ? '' : current.deliveryAddress }));
-    setQuote(null);
+  function field(name, value) {
+    if (submitting.current) return;
+    const selectedBooking = name === 'bookingCode' ? playing.find(booking => booking.bookingCode === value) : null;
+    setForm(current => ({ ...current, [name]: value,
+      ...(selectedBooking ? { name: current.name || selectedBooking.name, phone: current.phone || selectedBooking.phone } : {}) }));
+    requestKey.current = crypto.randomUUID();
   }
+  function selectMode(value) {
+    if (submitting.current) return;
+    setMode(value); setError(''); requestKey.current = crypto.randomUUID();
+  }
+  const showContact = mode === 'home' || editContact || !form.name.trim() || !/^[0-9+() .-]{9,16}$/.test(form.phone);
 
   return <section className="container section checkout-page">
     <div className="checkout-heading">
       <a href="#/cart" className="checkout-back"><ArrowLeft size={16}/> Quay lại giỏ hàng</a>
       <span className="eyebrow">PICKLEZONE SHOP · THANH TOÁN AN TOÀN</span>
       <h1>Hoàn tất đơn hàng</h1>
-      <p>Điền thông tin nhận hàng để PickleZone chuẩn bị đơn của bạn.</p>
+      <p>Mua nhanh tại sân hoặc chọn giao hàng về nhà.</p>
     </div>
 
     {error && <p className="inline-message error" role="alert">{error}</p>}
     {!cart.length ? <div className="checkout-empty"><p>Giỏ hàng đang trống, hãy chọn sản phẩm trước khi thanh toán.</p><a className="btn primary" href="#/products">Xem sản phẩm <ArrowRight size={16}/></a></div>
       : <div className="checkout-layout">
         <form className="checkout-form" onSubmit={submit}>
+          <fieldset className="checkout-fields" disabled={busy || contextLoading}>
           <section className="checkout-panel">
-            <div className="checkout-section-title"><span>01</span><div><h2>Thông tin liên hệ</h2><p>Để chúng tôi xác nhận và cập nhật tình trạng đơn hàng.</p></div></div>
+            <div className="checkout-section-title"><span>01</span><div><h2>Bạn muốn nhận hàng ở đâu?</h2><p>Chọn cách nhận trước khi thanh toán.</p></div></div>
+            <div className="fulfillment-options checkout-modes">
+              {[['onsite', 'Mua tại sân', 'Nhận tại sân đang chơi hoặc tại quầy', Store], ['home', 'Giao về nhà', 'Nhận hàng tại địa chỉ của bạn', House]].map(([value, title, detail, Icon]) => <label key={value} className={`fulfillment-choice ${mode === value ? 'selected' : ''}`}>
+                <input type="radio" name="checkoutMode" checked={mode === value} onChange={() => selectMode(value)}/>
+                <span className="fulfillment-icon"><Icon size={19}/></span><span className="fulfillment-copy"><b>{title}</b><small>{detail}</small></span><span className="fulfillment-check"><Check size={14}/></span>
+              </label>)}
+            </div>
+            {contextLoading && <p role="status">Đang lấy thông tin nhận hàng…</p>}
+            {mode === 'onsite' && !contextLoading && <>
+              {playing.length > 0 ? <label className="checkout-address-field">Nơi nhận hàng <i>*</i><select required value={form.bookingCode} onChange={event => field('bookingCode', event.target.value)}>{playing.length > 1 && <option value="">Chọn sân hoặc quầy</option>}{playing.map(booking => <option key={booking.bookingCode} value={booking.bookingCode}>{booking.courtName} · {booking.bookingCode}</option>)}<option value="PICKUP">Nhận tại quầy</option></select></label>
+                : <div className="checkout-pickup-note"><MapPin size={17}/><span>Nhận hàng tại quầy PickleZone.</span></div>}
+              {!showContact && <div className="checkout-contact-preview"><p>{form.name} · {form.phone}</p><button type="button" className="btn outline" onClick={() => setEditContact(true)}>Sửa thông tin</button></div>}
+            </>}
+          </section>
+          {showContact && <section className="checkout-panel">
+            <div className="checkout-section-title"><span>02</span><div><h2>Thông tin liên hệ</h2><p>Để chúng tôi xác nhận và cập nhật tình trạng đơn hàng.</p></div></div>
             <div className="checkout-contact-grid">
               <label>Họ và tên <i>*</i><input autoComplete="name" required value={form.name} onChange={e => field('name', e.target.value)} placeholder="Tên người nhận"/></label>
               <label>Số điện thoại <i>*</i><input autoComplete="tel" inputMode="tel" required pattern="[0-9+() .-]{9,16}" value={form.phone} onChange={e => field('phone', e.target.value)} placeholder="09xx xxx xxx"/></label>
               <label className="checkout-full-field">Email <span>(không bắt buộc)</span><input autoComplete="email" type="email" value={form.email} onChange={e => field('email', e.target.value)} placeholder="ban@example.com"/></label>
             </div>
-          </section>
+          </section>}
 
-          <section className="checkout-panel">
-            <div className="checkout-section-title"><span>02</span><div><h2>Cách nhận hàng</h2><p>Chọn cách nhận phù hợp với các sản phẩm trong giỏ.</p></div></div>
-            <div className="fulfillment-options">
-              {fulfillmentChoices.map(({ value, title, detail, Icon }) => <label key={value} className={`fulfillment-choice ${form.fulfillmentMethod === value ? 'selected' : ''}`}>
-                <input type="radio" name="fulfillmentMethod" value={value} checked={form.fulfillmentMethod === value} onChange={() => selectFulfillment(value)}/>
-                <span className="fulfillment-icon"><Icon size={19}/></span>
-                <span className="fulfillment-copy"><b>{title}</b><small>{detail}</small></span>
-                <span className="fulfillment-check"><Check size={14}/></span>
-              </label>)}
-            </div>
-            {form.fulfillmentMethod === 'HOME_DELIVERY' && <label className="checkout-address-field">Địa chỉ giao hàng <i>*</i>
-              <textarea autoComplete="street-address" required rows="3" value={form.deliveryAddress} onChange={e => field('deliveryAddress', e.target.value)} placeholder="Số nhà, tên đường, phường/xã, quận/huyện, tỉnh/thành phố"/>
-              <small>Vui lòng ghi địa chỉ chi tiết để nhân viên giao hàng tìm đúng nơi.</small>
-            </label>}
-            {form.fulfillmentMethod === 'COURT_DELIVERY' && <div className="checkout-delivery-fields">
-              <label>Mã phiếu sân đang chơi <i>*</i><input required value={form.bookingCode} onChange={e => field('bookingCode', e.target.value.toUpperCase())} placeholder="Nhập mã phiếu đặt sân"/><small>Mã phiếu xác định sân nhận hàng và cần đang trong giờ chơi trên trình duyệt này.</small></label>
-              <label>Ghi chú vị trí giao <span>(không bắt buộc)</span><textarea rows="2" value={form.deliveryAddress} onChange={e => field('deliveryAddress', e.target.value)} placeholder="Ví dụ: sân số 2, gần quầy lễ tân"/><small>Mã phiếu đã xác định sân; ghi thêm vị trí cụ thể nếu cần.</small></label>
-            </div>}
-            {form.fulfillmentMethod === 'STORE_PICKUP' && <div className="checkout-pickup-note"><Store size={17}/><span>Đơn hàng sẽ được chuẩn bị để bạn nhận tại cửa hàng PickleZone.</span></div>}
-          </section>
 
+          {mode === 'home' && <section className="checkout-panel"><div className="checkout-section-title"><span>03</span><div><h2>Địa chỉ nhận hàng</h2></div></div>
+            <label className="checkout-address-field">Địa chỉ giao hàng <i>*</i><textarea autoComplete="street-address" required rows="3" value={form.deliveryAddress} onChange={event => field('deliveryAddress', event.target.value)} placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố"/></label>
+          </section>}
+          </fieldset>
           <div className="checkout-trust-note"><CircleHelp size={16}/><span>Phí giao hàng và tổng tiền cuối cùng sẽ được xác nhận trước khi đặt đơn.</span></div>
           <div className="checkout-form-actions">
-            <button type="button" className="btn outline" onClick={onQuote}>Kiểm tra giá</button>
-            <button className="btn primary" disabled={!cart.length || busy}>{busy ? 'Đang tạo đơn…' : 'Đặt hàng'} <ArrowRight size={17}/></button>
+            {!quoting && !quoteReady ? <button type="button" className="btn outline" disabled={busy} onClick={() => setQuoteAttempt(value => value + 1)}>Thử lại kiểm tra giá</button> : <span>{quoting ? 'Đang kiểm tra giá…' : 'Đã kiểm tra giá và phí nhận hàng'}</span>}
+            <button className="btn primary" disabled={!cart.length || busy || contextLoading || quoting || !quoteReady}>{busy ? 'Đang chuẩn bị thanh toán…' : 'Thanh toán QR'} <ArrowRight size={17}/></button>
           </div>
         </form>
 
@@ -105,7 +140,7 @@ export default function CheckoutPage() {
           </div>)}</div>
           <div className="checkout-summary-lines"><div><span>Tạm tính</span><b>{money(total)}</b></div><div><span>Giao hàng</span><span>{quote ? money(quote.deliveryFee) : 'Xác nhận sau'}</span></div></div>
           <div className="checkout-summary-total"><span>Tổng thanh toán</span><strong>{quote ? money(quote.totalAmount) : money(total)}</strong></div>
-          {!quote && <p className="checkout-quote-hint">Kiểm tra giá để xem phí giao hàng áp dụng.</p>}
+          {!quote && <p className="checkout-quote-hint">Đang xác nhận tổng tiền theo cách nhận hàng đã chọn.</p>}
           <div className="checkout-secure"><Check size={15}/><span>Thông tin đơn hàng được bảo vệ an toàn.</span></div>
         </aside>
       </div>}

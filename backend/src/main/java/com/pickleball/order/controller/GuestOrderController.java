@@ -3,6 +3,8 @@ package com.pickleball.order.controller;
 import com.pickleball.cart.controller.GuestCartController;
 import com.pickleball.order.dto.OrderResponse;
 import com.pickleball.order.service.OrderService;
+import com.pickleball.order.service.OrderCheckoutService;
+import com.pickleball.order.service.OrderCheckoutService.BookingProof;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -11,8 +13,27 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/guest")
 public class GuestOrderController {
     private final OrderService orders;
+    private final OrderCheckoutService checkout;
 
-    public GuestOrderController(OrderService orders) { this.orders = orders; }
+    public GuestOrderController(OrderService orders, OrderCheckoutService checkout) { this.orders = orders; this.checkout = checkout; }
+
+    @PostMapping("/order-checkout-context")
+    public OrderCheckoutService.Context context(
+            org.springframework.security.core.Authentication auth, @Valid @RequestBody ContextRequest request) {
+        return checkout.context(auth, request.bookings());
+    }
+
+    @PostMapping("/order-checkout")
+    @ResponseStatus(HttpStatus.CREATED)
+    public OrderCheckoutService.Checkout checkout(
+            @CookieValue(GuestCartController.COOKIE_NAME) String cookie,
+            @Valid @RequestBody OrderService.CreateOrder request,
+            @RequestHeader("Idempotency-Key") String requestKey) {
+        return checkout.checkout(cookie, request, requestKey);
+    }
+
+    public record ContextRequest(@jakarta.validation.constraints.Size(max = 50)
+            java.util.List<@Valid BookingProof> bookings) {}
 
     @PostMapping("/order-quotes")
     public OrderService.Quote quote(@CookieValue(GuestCartController.COOKIE_NAME) String cookie,

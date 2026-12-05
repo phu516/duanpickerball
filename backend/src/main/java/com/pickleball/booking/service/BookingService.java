@@ -62,6 +62,11 @@ public class BookingService {
 
     @Transactional
     public BookingResponse create(BookingRequest request, String requestKey) {
+        return create(request, requestKey, null);
+    }
+
+    @Transactional
+    public BookingResponse create(BookingRequest request, String requestKey, Long userId) {
         long started = System.nanoTime();
         var previous = idempotency.previous("BOOKING", requestKey, request);
         if (previous.isPresent()) {
@@ -90,6 +95,7 @@ public class BookingService {
                 quote.totalAmount(), quote.depositRequired(), priceSnapshot,
                 "hold=" + holdMinutes + "m;arrival=" + arrivalGraceMinutes + "m;minimum=" + minimumMinutes + "m", now.plusMinutes(holdMinutes),
                 minimumMinutes, arrivalGraceMinutes));
+        booking.assignOwner(userId);
         idempotency.remember("BOOKING", requestKey, request, "BOOKING", booking.getId());
         var result = BookingResponse.from(booking, guestAccess.issue("BOOKING", booking.getId(),
                 booking.getEndAt().plusDays(30)));
