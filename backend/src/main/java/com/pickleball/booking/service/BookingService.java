@@ -265,15 +265,15 @@ public class BookingService {
             throw conflict("INVALID_CHECK_IN", "Chỉ nhận sân cho phiếu đã xác nhận và chưa nhận sân.");
         }
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        LocalDateTime actual = actualTime(request, now);
+        LocalDateTime actual = recordingTime(request, now);
         if (actual.isBefore(booking.getStartAt().minusMinutes(30))) {
             throw conflict("ARRIVAL_TOO_EARLY", "Chỉ có thể nhận sân từ 30 phút trước giờ bắt đầu");
         }
         if (actual.isAfter(booking.getEndAt()) || booking.getArrivedAt() != null && actual.isBefore(booking.getArrivedAt())) {
             throw conflict("INVALID_CHECK_IN_TIME", "Giờ nhận sân phải từ lúc khách đến đến giờ kết thúc đã đặt.");
         }
-        String reason = lifecycleReason(request, now.isAfter(booking.getStartAt()
-                .plusMinutes(booking.getLateArrivalGraceMinutesSnapshot())) || actual.isBefore(now.minusMinutes(5)));
+        String reason = lifecycleReason(request, now.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+                .isAfter(booking.getStartAt().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)));
         booking.checkIn(actual, now);
         lifecycleAudit("BOOKING_CHECKED_IN", booking, actual, reason);
         return BookingResponse.from(booking, null);
@@ -290,10 +290,10 @@ public class BookingService {
             throw conflict("INVALID_COMPLETION", "Chỉ trả sân cho phiếu đã nhận sân.");
         }
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
-        LocalDateTime actual = actualTime(request, now);
+        LocalDateTime actual = recordingTime(request, now);
         LocalDateTime earliest = booking.getCheckedInAt() == null ? booking.getStartAt().minusMinutes(30) : booking.getCheckedInAt();
         if (actual.isBefore(earliest)) throw conflict("INVALID_COMPLETION_TIME", "Giờ trả sân không được trước giờ nhận sân.");
-        String reason = lifecycleReason(request, actual.isBefore(booking.getEndAt()) || actual.isBefore(now.minusMinutes(5)));
+        String reason = lifecycleReason(request, false);
         booking.complete(actual, now);
         lifecycleAudit("BOOKING_COMPLETED", booking, actual, reason);
         return BookingResponse.from(booking, null);
@@ -376,9 +376,16 @@ public class BookingService {
         return actual;
     }
 
+    private LocalDateTime recordingTime(BookingLifecycleRequest request, LocalDateTime now) {
+        if (request != null && request.occurredAt() != null) {
+            throw conflict("EVENT_TIME_READ_ONLY", "Giờ nhận và trả sân do hệ thống ghi nhận khi xác nhận, không được chỉnh sửa.");
+        }
+        return now;
+    }
+
     private String lifecycleReason(BookingLifecycleRequest request, boolean required) {
         String reason = request == null || request.reason() == null ? "" : request.reason().trim();
-        if (required && reason.isBlank()) throw conflict("REASON_REQUIRED", "Vui lòng nhập lý do xác nhận muộn, sửa phiếu hoặc trả sân sớm.");
+        if (required && reason.isBlank()) throw conflict("REASON_REQUIRED", "Vui lòng nhập lý do nhận sân muộn hoặc xử lý phiếu.");
         if (reason.length() > 400) throw conflict("INVALID_REASON", "Lý do tối đa 400 ký tự.");
         return reason;
     }

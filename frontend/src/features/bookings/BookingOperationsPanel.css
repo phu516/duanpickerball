@@ -53,6 +53,19 @@
 .booking-operation-dialog label{display:grid;gap:7px;margin:0}
 .booking-operation-dialog textarea{min-height:90px}
 .booking-operation-dialog .form-stack{gap:18px}
+.booking-recording-time{display:flex;align-items:center;justify-content:space-between;gap:20px;border:1px solid #dde9f0;background:#f6fafc;border-radius:12px;padding:16px 18px}
+.booking-recording-time>div{display:grid;gap:5px}
+.booking-recording-time span{color:#34576d;font-size:13px;font-weight:700}
+.booking-recording-time small{font-size:11px;color:#7b8e9b}
+.booking-recording-time time{color:#075f89;font-size:28px;font-weight:800;letter-spacing:.02em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.booking-operation-dialog .booking-late-notice{padding:11px 14px;border-radius:9px;background:#fff7e9;color:#936420;font-size:12px;line-height:1.6}
+.booking-settlement{border:1px solid #e1ebf1;border-radius:12px;padding:4px 18px 14px;background:#fff}
+.booking-settlement>div{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-bottom:1px solid #eaf0f4;font-size:13px}
+.booking-settlement span{color:#708391}
+.booking-settlement b{color:#294d63;white-space:nowrap}
+.booking-settlement .booking-settlement-remaining{border-bottom:0}
+.booking-settlement-remaining strong{color:#006194;font-size:20px;white-space:nowrap}
+.booking-settlement>small{display:block;color:#82939e;font-size:11px;line-height:1.6}
 .booking-operation-dialog .btn.danger{background:#af353d;border:1px solid #af353d;color:#fff}
 .booking-operation-history{padding:14px 0;border-bottom:1px solid #e6edf2;font-size:13px;line-height:1.7}
 .booking-operation-history:first-child{padding-top:0}

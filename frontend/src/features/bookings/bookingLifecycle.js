@@ -12,11 +12,11 @@ export const bookingGroups = [
 ];
 
 export function needsLifecycleReason(booking, action, actual, now = Date.now()) {
-  if (action === 'reschedule') return false;
+  if (action === 'reschedule' || action === 'complete') return false;
   if (action === 'noShow' || action === 'restore' || booking.status === 'NO_SHOW') return true;
+  if (action === 'checkIn') return Math.floor(now / 60_000) > Math.floor(Date.parse(booking.startAt) / 60_000);
   const time = actual ? new Date(actual).getTime() : now;
   if (time < now - 5 * 60_000) return true;
-  if (action === 'complete') return time < new Date(booking.endAt).getTime();
   return now > new Date(booking.startAt).getTime() + (booking.lateArrivalGraceMinutes ?? 30) * 60_000;
 }
 
@@ -24,6 +24,10 @@ export const localInputTime = (value = Date.now()) => {
   const date = new Date(value);
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
+
+export const lifecycleClock = value => new Intl.DateTimeFormat('vi-VN', {
+  timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+}).format(new Date(value));
 
 // Court schedules stay in Vietnam time even when an employee's browser uses another zone.
 export const bookingStartTime = booking => new Date(Date.parse(booking.startAt) + 7 * 60 * 60_000).toISOString().slice(11, 16);

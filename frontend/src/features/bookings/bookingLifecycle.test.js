@@ -4,7 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFile } from 'node:fs/promises';
 import { transformWithEsbuild } from 'vite';
-import { bookingGroups, bookingStatusLabel, needsLifecycleReason, bookingStartTime, reschedulePreview } from './bookingLifecycle.js';
+import { bookingGroups, bookingStatusLabel, needsLifecycleReason, bookingStartTime, reschedulePreview, lifecycleClock } from './bookingLifecycle.js';
 import { bookingActions } from './bookingActions.js';
 
 test('moving 08:00–10:00 to 07:45 keeps two hours and Vietnam date', () => {
@@ -27,15 +27,16 @@ const now = Date.parse('2026-12-04T11:00:00Z');
 const booking = { id: 1, bookingCode: 'TEST', guestName: 'Khách thử', guestPhone: '0900000001', courtName: 'Sân 4', totalAmount: 120000,
   status: 'CONFIRMED', startAt: '2026-12-04T12:00:00Z', endAt: '2026-12-04T14:00:00Z', lateArrivalGraceMinutes: 30 };
 
-test('late and backdated check-in and restoring no-show require a reason', () => {
+test('only check-in after the scheduled minute requires a reason', () => {
   assert.equal(needsLifecycleReason(booking, 'checkIn', null, now), false);
-  assert.equal(needsLifecycleReason(booking, 'checkIn', '2026-12-04T10:40:00Z', now), true);
+  assert.equal(needsLifecycleReason(booking, 'checkIn', null, Date.parse(booking.startAt) + 59_000), false);
+  assert.equal(needsLifecycleReason(booking, 'checkIn', null, Date.parse(booking.startAt) + 60_000), true);
   assert.equal(needsLifecycleReason({ ...booking, startAt: '2026-12-04T10:00:00Z' }, 'checkIn', null, now), true);
   assert.equal(needsLifecycleReason({ ...booking, status: 'NO_SHOW' }, 'restore', null, now), true);
 });
 
-test('early return requires a reason and ordinary completion after the booked end does not', () => {
-  assert.equal(needsLifecycleReason(booking, 'complete', null, now), true);
+test('returning court never requires a reason, including early return', () => {
+  assert.equal(needsLifecycleReason(booking, 'complete', null, now), false);
   assert.equal(needsLifecycleReason(booking, 'complete', null, Date.parse('2026-12-04T15:00:00Z')), false);
 });
 
@@ -60,7 +61,8 @@ async function loadPanel() {
   const result = await transformWithEsbuild(source, 'BookingOperationsPanel.jsx', { loader: 'jsx', jsx: 'automatic' });
   const code = result.code.replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')));
   const module = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);
-  return Object.assign(module.default, { ActionMenu: module.BookingActionMenu, Times: module.BookingTimes });
+  return Object.assign(module.default, { ActionMenu: module.BookingActionMenu, Times: module.BookingTimes,
+    RecordingTime: module.LifecycleRecordingTime, ReasonField: module.BookingReasonField, Settlement: module.BookingSettlement });
 }
 
 test('arriving an hour early renders waiting status and cannot immediately receive the court', async () => {
@@ -130,4 +132,23 @@ test('legacy arrival timestamps remain in details, but new check-in does not sho
   const checkedIn = { ...booking, arrivedAt: booking.startAt, arrivalRecordedAt: booking.startAt, checkedInAt: booking.startAt, checkInRecordedAt: booking.startAt };
   const html = renderToStaticMarkup(React.createElement(Panel.Times, { booking: checkedIn, recorded: true }));
   assert.match(html, /Nhận sân:/); assert.doesNotMatch(html, /Đến/);
+});
+
+test('time display uses HH:mm in Vietnam and contains no editable date/time input', async () => {
+  assert.equal(lifecycleClock('2026-12-05T12:39:00Z'), '19:39');
+  const Panel = await loadPanel();
+  for (const action of ['checkIn', 'complete']) {
+    const html = renderToStaticMarkup(React.createElement(Panel.RecordingTime, { now: Date.parse('2026-12-05T12:39:00Z'), action }));
+    assert.match(html, />19:39<\/time>/); assert.doesNotMatch(html, /<input|<select/);
+    assert.match(html, /Tự động ghi nhận/);
+  }
+});
+
+test('reason input is absent on time and on checkout, required only for late check-in', async () => {
+  const Panel = await loadPanel();
+  const render = (action, required) => renderToStaticMarkup(React.createElement(Panel.ReasonField, { action, required, reason: '', onChange: () => {} }));
+  assert.equal(render('checkIn', false), ''); assert.equal(render('complete', true), '');
+  assert.match(render('checkIn', true), /textarea[^>]*required/);
+  assert.match(render('checkIn', true), /khách đến trễ, nhân viên quên bấm/);
+  assert.match(render('cancel', true), /Lý do hủy phiếu/);
 });
