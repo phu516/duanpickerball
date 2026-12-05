@@ -535,6 +535,44 @@ class BookingServiceIntegrationTest {
         } finally { pool.shutdownNow(); }
     }
 
+    @Test
+    void checkInDoesNotRequireAnArrivalStepAndLegacyArrivalsStillWork() {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        Booking fresh = confirmedBookingAt(now.minusMinutes(5));
+        assertNull(fresh.getArrivedAt());
+        var playing = bookings.checkIn(fresh.getId());
+        assertEquals("CHECKED_IN", playing.status()); assertNotNull(playing.checkedInAt());
+        Booking legacy = confirmedBookingAt(now.minusMinutes(5));
+        legacy.arrive(now.minusMinutes(10), now.minusMinutes(10)); bookingRecords.saveAndFlush(legacy);
+        var received = bookings.checkIn(legacy.getId());
+        assertEquals("CHECKED_IN", received.status());
+        assertEquals(now.minusMinutes(10).truncatedTo(java.time.temporal.ChronoUnit.MILLIS), received.arrivedAt().toLocalDateTime().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
+    }
+
+    @Test
+    void legacyWaitingBookingCanBeMarkedNoShowWithoutLosingArrivalHistory() {
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        Booking legacy = confirmedBookingAt(now.minusMinutes(40));
+        legacy.arrive(now.minusMinutes(50), now.minusMinutes(50)); bookingRecords.saveAndFlush(legacy);
+        var missed = bookings.noShow(legacy.getId(), new com.pickleball.booking.dto.BookingLifecycleRequest(null, "Chưa nhận sân"));
+        assertEquals("NO_SHOW", missed.status()); assertNotNull(missed.arrivedAt());
+    }
+
+    @Test
+    void restoringNoShowReturnsToConfirmedAndPreservesFeesForReview() {
+        Booking missed = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(40));
+        missed.markNoShow(); bookingRecords.saveAndFlush(missed);
+        assertEquals("REASON_REQUIRED", assertThrows(BusinessException.class, () -> bookings.restoreNoShow(missed.getId(), null)).code());
+        var restored = bookings.restoreNoShow(missed.getId(), new com.pickleball.booking.dto.BookingLifecycleRequest(null, "Đánh dấu nhầm"));
+        assertEquals("CONFIRMED", restored.status()); assertNull(restored.checkedInAt());
+        assertTrue(restored.noShowReviewRequired());
+        Booking stored = bookingRecords.findById(missed.getId()).orElseThrow();
+        assertNotNull(org.springframework.test.util.ReflectionTestUtils.getField(stored, "noShowAt"));
+        assertEquals(0, missed.getDepositRequired().compareTo((BigDecimal) org.springframework.test.util.ReflectionTestUtils.getField(stored, "noShowFee")));
+        org.mockito.Mockito.verify(audit).record("BOOKING_NO_SHOW_RESTORED", "BOOKING", missed.getId(), "Đánh dấu nhầm");
+        assertEquals("CHECKED_IN", bookings.checkIn(missed.getId(), new com.pickleball.booking.dto.BookingLifecycleRequest(null, "Nhận sân muộn")).status());
+    }
+
     private LocalDateTime localStart(int hour, int minute) {
         return start.withHour(hour).withMinute(minute).withOffsetSameInstant(ZoneOffset.UTC).toLocalDateTime();
     }

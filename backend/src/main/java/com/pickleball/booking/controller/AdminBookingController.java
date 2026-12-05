@@ -62,6 +62,11 @@ public class AdminBookingController {
     @PostMapping("/{id}/no-show")
     public BookingResponse noShow(@PathVariable("id") Long id, @Valid @RequestBody(required = false) BookingLifecycleRequest request) { return bookings.noShow(id, request); }
 
+    @PostMapping("/{id}/restore")
+    public BookingResponse restore(@PathVariable Long id, @Valid @RequestBody BookingLifecycleRequest request) {
+        return bookings.restoreNoShow(id, request);
+    }
+
     @GetMapping("/{id}/balance")
     public BookingOperationsQueries.Balance balance(@PathVariable("id") Long id) {
         return operations.balance(id, bookings.adminDetail(id).totalAmount());

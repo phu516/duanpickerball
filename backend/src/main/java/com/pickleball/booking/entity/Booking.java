@@ -102,6 +102,10 @@ public class Booking {
     }
 
     public void confirm() { transition("CONFIRMED"); }
+    public void restoreNoShow() {
+        noShowReviewRequired = true;
+        transition("CONFIRMED");
+    }
     public void reschedule(LocalDateTime start, LocalDateTime end) {
         startAt = start;
         endAt = end;

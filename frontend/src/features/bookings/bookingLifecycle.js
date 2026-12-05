@@ -1,19 +1,19 @@
 export const bookingStatusLabel = status => ({
-  HOLD: 'Chờ cọc', CONFIRMED: 'Chưa đến', ARRIVED: 'Đã đến – chờ sân',
+  HOLD: 'Chờ cọc', CONFIRMED: 'Chưa nhận sân', ARRIVED: 'Chưa nhận sân',
   CHECKED_IN: 'Đang chơi', COMPLETED: 'Đã trả sân', NO_SHOW: 'Không đến',
   CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn',
 }[status] || status);
 
 export const bookingGroups = [
   ['active', 'Đang phục vụ', ['CONFIRMED', 'ARRIVED', 'CHECKED_IN']],
-  ['waiting', 'Chưa đến', ['CONFIRMED']], ['arrived', 'Đã đến, chờ sân', ['ARRIVED']],
+  ['waiting', 'Chưa nhận sân', ['CONFIRMED', 'ARRIVED']],
   ['playing', 'Đang chơi', ['CHECKED_IN']], ['done', 'Đã trả sân', ['COMPLETED']],
   ['noShow', 'Không đến', ['NO_SHOW']], ['all', 'Tất cả', null],
 ];
 
 export function needsLifecycleReason(booking, action, actual, now = Date.now()) {
   if (action === 'reschedule') return false;
-  if (action === 'noShow' || booking.status === 'NO_SHOW') return true;
+  if (action === 'noShow' || action === 'restore' || booking.status === 'NO_SHOW') return true;
   const time = actual ? new Date(actual).getTime() : now;
   if (time < now - 5 * 60_000) return true;
   if (action === 'complete') return time < new Date(booking.endAt).getTime();

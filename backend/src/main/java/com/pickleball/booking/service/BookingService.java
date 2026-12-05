@@ -180,7 +180,7 @@ public class BookingService {
         Court court = courts.lock(courtId);
         Booking booking = lockById(id);
         if (!List.of("CONFIRMED", "ARRIVED").contains(booking.getStatus())) {
-            throw conflict("RESCHEDULE_NOT_ALLOWED", "Chỉ đổi giờ trước khi nhận sân, cho phiếu chưa đến hoặc đã đến chờ sân.");
+            throw conflict("RESCHEDULE_NOT_ALLOWED", "Chỉ đổi giờ cho phiếu chưa nhận sân.");
         }
         LocalDateTime expected = LocalDateTime.ofInstant(request.expectedStartAt().toInstant(), ZoneOffset.UTC);
         LocalDateTime start = LocalDateTime.ofInstant(request.startAt().toInstant(), ZoneOffset.UTC);
@@ -246,11 +246,23 @@ public class BookingService {
     public BookingResponse checkIn(Long id) { return checkIn(id, null); }
 
     @Transactional
+    public BookingResponse restoreNoShow(Long id, BookingLifecycleRequest request) {
+        Booking booking = lockById(id);
+        if ("CONFIRMED".equals(booking.getStatus())) return BookingResponse.from(booking, null);
+        if (!"NO_SHOW".equals(booking.getStatus())) throw conflict("INVALID_NO_SHOW_RESTORE", "Chỉ khôi phục phiếu đã đánh dấu không đến.");
+        String reason = lifecycleReason(request, true);
+        booking.restoreNoShow();
+        audit.record("BOOKING_NO_SHOW_RESTORED", "BOOKING", id, reason);
+        publisher.publishEvent(new BookingUpdates.LifecycleChanged(id));
+        return BookingResponse.from(booking, null);
+    }
+
+    @Transactional
     public BookingResponse checkIn(Long id, BookingLifecycleRequest request) {
         Booking booking = lockById(id);
         if (booking.getStatus().equals("CHECKED_IN")) return BookingResponse.from(booking, null);
         if (!List.of("CONFIRMED", "ARRIVED").contains(booking.getStatus())) {
-            throw conflict("INVALID_CHECK_IN", "Chỉ nhận sân cho phiếu đã xác nhận hoặc khách đã đến.");
+            throw conflict("INVALID_CHECK_IN", "Chỉ nhận sân cho phiếu đã xác nhận và chưa nhận sân.");
         }
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         LocalDateTime actual = actualTime(request, now);
@@ -293,7 +305,7 @@ public class BookingService {
     @Transactional
     public BookingResponse noShow(Long id, BookingLifecycleRequest request) {
         Booking booking = lockById(id);
-        if (!booking.getStatus().equals("CONFIRMED")
+        if (!List.of("CONFIRMED", "ARRIVED").contains(booking.getStatus())
                 || LocalDateTime.now(ZoneOffset.UTC).isBefore(booking.getStartAt()
                         .plusMinutes(booking.getLateArrivalGraceMinutesSnapshot()))) {
             throw conflict("NO_SHOW_TOO_EARLY", "Chưa đủ 30 phút sau giờ bắt đầu hoặc khách đã nhận sân");

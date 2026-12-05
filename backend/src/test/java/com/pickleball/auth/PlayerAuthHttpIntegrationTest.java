@@ -291,6 +291,20 @@ class PlayerAuthHttpIntegrationTest {
             assertEquals(403, post(browser, "/admin/bookings/123/arrive", token, "{\"reason\":\"Sửa phiếu\"}").statusCode());
             verify(bookings, never()).arrive(eq(123L), any(), eq(true));
             assertEquals(403, post(browser, "/admin/bookings/123/cancel", token, "{\"reason\":\"Test\"}").statusCode());
+            assertEquals(403, post(browser, "/admin/bookings/123/restore", token, "{\"reason\":\"Test\"}").statusCode());
+            verify(bookings, never()).restoreNoShow(anyLong(), any());
+        }
+    }
+
+    @Test
+    void adminCanRestoreNoShowToUnreceivedBooking() throws Exception {
+        String username = "restore-admin-" + java.util.UUID.randomUUID();
+        users.save(new UserAccount(username, passwords.encode("Password123"), "ADMIN"));
+        try (var browser = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+            login(browser, "/admin/auth", username);
+            var token = csrf(browser, "/admin/auth");
+            assertEquals(200, post(browser, "/admin/bookings/123/restore", token, "{\"reason\":\"Đánh dấu nhầm\"}").statusCode());
+            verify(bookings).restoreNoShow(eq(123L), any());
         }
     }
 

@@ -27,11 +27,11 @@ const now = Date.parse('2026-12-04T11:00:00Z');
 const booking = { id: 1, bookingCode: 'TEST', guestName: 'Khách thử', guestPhone: '0900000001', courtName: 'Sân 4', totalAmount: 120000,
   status: 'CONFIRMED', startAt: '2026-12-04T12:00:00Z', endAt: '2026-12-04T14:00:00Z', lateArrivalGraceMinutes: 30 };
 
-test('early arrival is allowed without a reason, but late/backdated/corrected events need one', () => {
-  assert.equal(needsLifecycleReason(booking, 'arrive', null, now), false);
-  assert.equal(needsLifecycleReason(booking, 'arrive', '2026-12-04T10:40:00Z', now), true);
+test('late and backdated check-in and restoring no-show require a reason', () => {
+  assert.equal(needsLifecycleReason(booking, 'checkIn', null, now), false);
+  assert.equal(needsLifecycleReason(booking, 'checkIn', '2026-12-04T10:40:00Z', now), true);
   assert.equal(needsLifecycleReason({ ...booking, startAt: '2026-12-04T10:00:00Z' }, 'checkIn', null, now), true);
-  assert.equal(needsLifecycleReason({ ...booking, status: 'NO_SHOW' }, 'arrive', null, now), true);
+  assert.equal(needsLifecycleReason({ ...booking, status: 'NO_SHOW' }, 'restore', null, now), true);
 });
 
 test('early return requires a reason and ordinary completion after the booked end does not', () => {
@@ -39,9 +39,11 @@ test('early return requires a reason and ordinary completion after the booked en
   assert.equal(needsLifecycleReason(booking, 'complete', null, Date.parse('2026-12-04T15:00:00Z')), false);
 });
 
-test('arrived customers stay in an active waiting group separate from playing and returned customers', () => {
-  assert.equal(bookingStatusLabel('ARRIVED'), 'Đã đến – chờ sân');
-  assert.ok(bookingGroups.find(([key]) => key === 'arrived')[2].includes('ARRIVED'));
+test('legacy arrived bookings share the waiting group and label without a separate arrival stage', () => {
+  assert.equal(bookingStatusLabel('ARRIVED'), 'Chưa nhận sân');
+  assert.equal(bookingStatusLabel('CONFIRMED'), 'Chưa nhận sân');
+  assert.deepEqual(bookingGroups.find(([key]) => key === 'waiting')[2], ['CONFIRMED', 'ARRIVED']);
+  assert.equal(bookingGroups.some(([key]) => key === 'arrived'), false);
   assert.ok(bookingGroups.find(([key]) => key === 'active')[2].includes('ARRIVED'));
   assert.ok(!bookingGroups.find(([key]) => key === 'active')[2].includes('COMPLETED'));
 });
@@ -65,7 +67,7 @@ test('arriving an hour early renders waiting status and cannot immediately recei
   const Panel = await loadPanel();
   const html = renderToStaticMarkup(React.createElement(Panel.ActionMenu, { booking: { ...booking, status: 'ARRIVED', startAt: new Date(Date.now() + 60 * 60_000).toISOString() }, onSelect: () => {}, isAdmin: true }));
   assert.match(html, /<button[^>]*disabled=""[^>]*>Nhận sân<\/button>/);
-  assert.doesNotMatch(html, /<button[^>]*>Không đến<\/button>/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>Không đến<\/button>/);
 });
 
 test('a customer currently playing can return the court before the reserved end', async () => {
@@ -95,11 +97,11 @@ test('the overview has exactly four columns and only the schedule opens a dialog
 
 test('actions preserve role and status permissions inside the dialog', () => {
   const keys = (status, options = {}) => bookingActions({ ...booking, status }, options, now).map(item => item.key);
-  assert.deepEqual(keys('CONFIRMED'), ['arrive', 'checkIn', 'reschedule', 'history']);
+  assert.deepEqual(keys('CONFIRMED'), ['checkIn', 'reschedule', 'history']);
   assert.deepEqual(keys('CHECKED_IN', { isAdmin: true, canCancel: true }), ['complete', 'history']);
-  assert.deepEqual(keys('ARRIVED', { isAdmin: true, canCancel: true }), ['checkIn', 'reschedule', 'history', 'cancel']);
+  assert.deepEqual(keys('ARRIVED', { isAdmin: true, canCancel: true }), ['checkIn', 'reschedule', 'history', 'noShow', 'cancel']);
   assert.deepEqual(keys('NO_SHOW'), ['history']);
-  assert.deepEqual(keys('NO_SHOW', { isAdmin: true }), ['arrive', 'history']);
+  assert.deepEqual(keys('NO_SHOW', { isAdmin: true }), ['restore', 'history']);
   for (const status of ['COMPLETED', 'CANCELLED', 'EXPIRED']) assert.deepEqual(keys(status, { isAdmin: true, canCancel: true }), ['history']);
   assert.equal(bookingActions(booking, { isAdmin: true }, now).find(item => item.key === 'noShow').disabled, true);
 });
@@ -111,4 +113,21 @@ test('recording timestamps are shown in details while the outer table stays comp
   const details = renderToStaticMarkup(React.createElement(Panel.Times, { booking: data, recorded: true }));
   assert.doesNotMatch(overview, /Ghi nhận:/);
   assert.match(details, /Ghi nhận:/);
+});
+
+
+test('neither admin nor staff sees an arrival action for any booking state', async () => {
+  const Panel = await loadPanel();
+  for (const status of ['CONFIRMED', 'ARRIVED', 'CHECKED_IN', 'NO_SHOW', 'COMPLETED']) for (const isAdmin of [true, false]) {
+    const html = renderToStaticMarkup(React.createElement(Panel.ActionMenu, { booking: { ...booking, status }, isAdmin, canCancel: isAdmin, onSelect: () => {} }));
+    assert.doesNotMatch(html, /Khách đã đến|Sửa thành đã đến/);
+    assert.equal(bookingActions({ ...booking, status }, { isAdmin }).some(action => action.key === 'arrive'), false);
+  }
+});
+
+test('legacy arrival timestamps remain in details, but new check-in does not show a duplicate arrival time', async () => {
+  const Panel = await loadPanel();
+  const checkedIn = { ...booking, arrivedAt: booking.startAt, arrivalRecordedAt: booking.startAt, checkedInAt: booking.startAt, checkInRecordedAt: booking.startAt };
+  const html = renderToStaticMarkup(React.createElement(Panel.Times, { booking: checkedIn, recorded: true }));
+  assert.match(html, /Nhận sân:/); assert.doesNotMatch(html, /Đến/);
 });

@@ -6,8 +6,8 @@ import { bookingGroups, bookingStatusLabel, localInputTime, needsLifecycleReason
 import { bookingActions } from './bookingActions';
 import './BookingOperationsPanel.css';
 
-const actionLabels = { details: 'Chi tiết phiếu', cancel: 'Hủy phiếu đặt sân', reschedule: 'Đổi giờ đặt sân', arrive: 'Ghi nhận khách đã đến', checkIn: 'Bàn giao / nhận sân', complete: 'Trả sân / hoàn tất', noShow: 'Đánh dấu không đến', history: 'Lịch sử phiếu' };
-const historyLabels = { BOOKING_RESCHEDULED: 'Đổi giờ đặt sân', BOOKING_ARRIVED: 'Khách đã đến', BOOKING_ARRIVAL_CORRECTED: 'Sửa phiếu không đến', BOOKING_CHECKED_IN: 'Bàn giao sân', BOOKING_COMPLETED: 'Trả sân', BOOKING_NO_SHOW: 'Không đến', BOOKING_CANCELLED: 'Hủy phiếu' };
+const actionLabels = { details: 'Chi tiết phiếu', cancel: 'Hủy phiếu đặt sân', reschedule: 'Đổi giờ đặt sân', restore: 'Khôi phục phiếu chưa nhận sân', checkIn: 'Bàn giao / nhận sân', complete: 'Trả sân / hoàn tất', noShow: 'Đánh dấu không đến', history: 'Lịch sử phiếu' };
+const historyLabels = { BOOKING_RESCHEDULED: 'Đổi giờ đặt sân', BOOKING_ARRIVED: 'Khách đã đến', BOOKING_ARRIVAL_CORRECTED: 'Sửa phiếu không đến', BOOKING_NO_SHOW_RESTORED: 'Khôi phục phiếu chưa nhận sân', BOOKING_CHECKED_IN: 'Bàn giao sân', BOOKING_COMPLETED: 'Trả sân', BOOKING_NO_SHOW: 'Không đến', BOOKING_CANCELLED: 'Hủy phiếu' };
 
 export default function BookingOperationsPanel({ bookings, onAction, onCancel, isAdmin = false }) {
   const headingRef = useRef(null);
@@ -131,10 +131,10 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
             <label>Giờ bắt đầu mới<input type="time" step="60" min="06:00" max="23:00" required disabled={busy} value={actual} onChange={event => setActual(event.target.value)}/></label>
             {newSchedule && <div className="detail-card"><p><b>Lịch mới:</b> {localTime(newSchedule.startAt)} – {localTime(newSchedule.endAt)}</p><p>Giữ nguyên thời lượng, tiền sân {money(dialog.booking.totalAmount)} và tiền cọc.</p>{!newSchedule.withinHours && <p className="inline-message error">Lịch mới vượt giờ mở cửa 06:00–23:00.</p>}</div>}
             <p>Hệ thống kiểm tra sân trống khi xác nhận. Đổi giờ chưa bàn giao sân cho khách.</p>
-          </> : !['noShow', 'cancel'].includes(dialog.action) && <label>Giờ thực tế<input type="datetime-local" required disabled={busy} max={localInputTime(now)} value={actual} onChange={event => { setActual(event.target.value); setChangedTime(true); }}/></label>}
+          </> : !['noShow', 'cancel', 'restore'].includes(dialog.action) && <label>Giờ thực tế<input type="datetime-local" required disabled={busy} max={localInputTime(now)} value={actual} onChange={event => { setActual(event.target.value); setChangedTime(true); }}/></label>}
           {dialog.action === 'cancel' && <p>Hủy phiếu đặt sân này. Vui lòng nhập lý do; các khoản thanh toán được đối soát theo quy trình hiện tại.</p>}
-          {dialog.action === 'arrive' && <p>Ghi nhận khách đã đến và đang chờ; giờ đặt và giá sân được giữ nguyên.</p>}
-          {dialog.action === 'checkIn' && <p>Ghi nhận thời điểm thực tế bàn giao sân. Khách đến sớm có thể tiếp tục chờ trước giờ được nhận sân.</p>}
+          {dialog.action === 'restore' && <p>Đưa phiếu về Chưa nhận sân để quản lý tiếp tục xử lý. Phí không đến và các khoản thanh toán được giữ lại để đối soát.</p>}
+          {dialog.action === 'checkIn' && <p>Xác nhận khách đã vào chơi và ghi nhận giờ bàn giao sân thực tế.</p>}
           {dialog.action === 'complete' && <><p>Trả sân ngay khi khách rời sân và mở lại thời gian còn dư. Tiền sân vẫn tính theo lịch đã đặt.</p>{balance && <div className="detail-card"><div className="detail-row"><span>Tổng tiền sân</span><b>{money(balance.totalAmount)}</b></div><div className="detail-row"><span>Đã thu (sau hoàn tiền)</span><b>{money(balance.paidAmount)}</b></div><div className="detail-row"><span>Còn phải thu</span><b>{money(balance.remainingAmount)}</b></div><p>Hoàn tất chỉ ghi nhận trả sân; việc thu hoặc hoàn tiền được xử lý riêng.</p></div>}</>}
           {dialog.action !== 'reschedule' && <label>{dialog.action === 'cancel' ? 'Lý do hủy phiếu' : 'Lý do'} {requiredReason ? '*' : '(không bắt buộc)'}<textarea maxLength={dialog.action === 'cancel' ? 500 : 400} disabled={busy} required={!!requiredReason} value={reason} onChange={event => setReason(event.target.value)}/></label>}
           <button type="submit" className={`btn ${dialog.action === 'cancel' ? 'danger' : 'primary'}`}  disabled={busy || detailsLoading || (dialog.action === 'complete' && !balance) || (dialog.action === 'reschedule' && !newSchedule?.withinHours)}>{busy ? 'Đang lưu…' : dialog.action === 'reschedule' ? 'Xác nhận đổi giờ' : dialog.action === 'cancel' ? 'Xác nhận hủy phiếu' : 'Xác nhận'}</button>
@@ -154,7 +154,8 @@ function scheduleText(booking) {
 }
 
 export function BookingTimes({ booking, recorded = false }) {
-  const times = [['Đến', booking.arrivedAt, booking.arrivalRecordedAt], ['Nhận sân', booking.checkedInAt, booking.checkInRecordedAt], ['Trả sân', booking.completedAt, booking.completionRecordedAt]].filter(([, time]) => time);
+  const earlierArrival = recorded && booking.arrivedAt && (!booking.checkedInAt || Date.parse(booking.arrivedAt) !== Date.parse(booking.checkedInAt));
+  const times = [...(earlierArrival ? [['Đến (lịch sử)', booking.arrivedAt, booking.arrivalRecordedAt]] : []), ['Nhận sân', booking.checkedInAt, booking.checkInRecordedAt], ['Trả sân', booking.completedAt, booking.completionRecordedAt]].filter(([, time]) => time);
   return times.length ? <div className="booking-times">{times.map(([label, time, saved]) => <div key={label}><span>{label}: {localTime(time)}</span>{recorded && saved && <small>Ghi nhận: {localTime(saved)}</small>}</div>)}</div> : <span className="booking-empty-time">Chưa ghi nhận</span>;
 }
 
