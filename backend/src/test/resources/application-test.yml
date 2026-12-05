@@ -4,5 +4,7 @@ spring:
     username: sa
     password: ""
 app:
+  booking:
+    auto-complete-enabled: false
   seed:
     enabled: false

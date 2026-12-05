@@ -9,6 +9,11 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
+    @Query(value = "select b.id from bookings b where b.status='CHECKED_IN' and b.end_at<=:now "
+            + "and (select coalesce(sum(p.amount),0) from payments p where p.booking_id=b.id and p.status='SUCCEEDED') "
+            + "- (select coalesce(sum(r.amount),0) from refunds r join payments p on p.id=r.payment_id where p.booking_id=b.id and r.status='SUCCEEDED') >= b.total_amount "
+            + "order by b.end_at,b.id limit 100", nativeQuery = true)
+    List<Long> findPaidBookingsPastEnd(@Param("now") LocalDateTime now);
     @Query("select b from Booking b join fetch b.court where b.id in :ids and b.status = 'CHECKED_IN' and b.endAt > :now order by b.startAt, b.id")
     List<Booking> findPlayingByIds(@Param("ids") List<Long> ids, @Param("now") LocalDateTime now);
     @Query("select b from Booking b join fetch b.court where b.userId = :userId and b.status = 'CHECKED_IN' and b.endAt > :now order by b.startAt, b.id")

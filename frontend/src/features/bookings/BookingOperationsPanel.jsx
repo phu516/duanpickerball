@@ -7,7 +7,7 @@ import { bookingActions } from './bookingActions';
 import './BookingOperationsPanel.css';
 
 const actionLabels = { details: 'Chi tiết phiếu', cancel: 'Hủy phiếu đặt sân', reschedule: 'Đổi giờ đặt sân', restore: 'Khôi phục phiếu chưa nhận sân', checkIn: 'Bàn giao / nhận sân', complete: 'Trả sân / hoàn tất', noShow: 'Đánh dấu không đến', history: 'Lịch sử phiếu' };
-const historyLabels = { BOOKING_RESCHEDULED: 'Đổi giờ đặt sân', BOOKING_ARRIVED: 'Khách đã đến', BOOKING_ARRIVAL_CORRECTED: 'Sửa phiếu không đến', BOOKING_NO_SHOW_RESTORED: 'Khôi phục phiếu chưa nhận sân', BOOKING_CHECKED_IN: 'Bàn giao sân', BOOKING_COMPLETED: 'Trả sân', BOOKING_NO_SHOW: 'Không đến', BOOKING_CANCELLED: 'Hủy phiếu' };
+const historyLabels = { BOOKING_RESCHEDULED: 'Đổi giờ đặt sân', BOOKING_ARRIVED: 'Khách đã đến', BOOKING_ARRIVAL_CORRECTED: 'Sửa phiếu không đến', BOOKING_NO_SHOW_RESTORED: 'Khôi phục phiếu chưa nhận sân', BOOKING_CHECKED_IN: 'Bàn giao sân', BOOKING_COMPLETED: 'Trả sân', BOOKING_AUTO_COMPLETED: 'Tự kết thúc theo lịch', BOOKING_NO_SHOW: 'Không đến', BOOKING_CANCELLED: 'Hủy phiếu' };
 
 export default function BookingOperationsPanel({ bookings, onAction, onCancel, isAdmin = false }) {
   const headingRef = useRef(null);
@@ -161,7 +161,8 @@ function scheduleText(booking) {
 
 export function BookingTimes({ booking, recorded = false }) {
   const earlierArrival = recorded && booking.arrivedAt && (!booking.checkedInAt || Date.parse(booking.arrivedAt) !== Date.parse(booking.checkedInAt));
-  const times = [...(earlierArrival ? [['Đến (lịch sử)', booking.arrivedAt, booking.arrivalRecordedAt]] : []), ['Nhận sân', booking.checkedInAt, booking.checkInRecordedAt], ['Trả sân', booking.completedAt, booking.completionRecordedAt]].filter(([, time]) => time);
+  const scheduledCompletion = booking.status === 'COMPLETED' && !booking.completedAt && booking.completionRecordedAt;
+  const times = [...(scheduledCompletion ? [['Tự kết thúc theo lịch', booking.endAt, booking.completionRecordedAt]] : []), ...(earlierArrival ? [['Đến (lịch sử)', booking.arrivedAt, booking.arrivalRecordedAt]] : []), ['Nhận sân', booking.checkedInAt, booking.checkInRecordedAt], ['Trả sân', booking.completedAt, booking.completionRecordedAt]].filter(([, time]) => time);
   return times.length ? <div className="booking-times">{times.map(([label, time, saved]) => <div key={label}><span>{label}: {localTime(time)}</span>{recorded && saved && <small>Ghi nhận: {localTime(saved)}</small>}</div>)}</div> : <span className="booking-empty-time">Chưa ghi nhận</span>;
 }
 

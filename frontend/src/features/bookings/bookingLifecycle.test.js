@@ -178,3 +178,13 @@ test('history is a separate navigation section and absent from mutation actions'
   assert.match(html, />Chi tiết phiếu<\/button>/);
   assert.equal(renderToStaticMarkup(React.createElement(Panel.Navigation, { action: 'checkIn', onSelect: () => {} })), '');
 });
+
+
+test('automatic completion is labelled as scheduled and does not invent an actual return', async () => {
+  const Panel = await loadPanel();
+  const completed = { ...booking, status: 'COMPLETED', completionRecordedAt: booking.endAt, completedAt: null };
+  const html = renderToStaticMarkup(React.createElement(Panel.Times, { booking: completed, recorded: true }));
+  assert.match(html, /Tự kết thúc theo lịch/); assert.doesNotMatch(html, /Trả sân:/);
+  const manual = renderToStaticMarkup(React.createElement(Panel.Times, { booking: { ...completed, completedAt: booking.endAt } }));
+  assert.match(manual, /Trả sân:/); assert.doesNotMatch(manual, /Tự kết thúc theo lịch/);
+});

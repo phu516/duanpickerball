@@ -36,6 +36,9 @@ class BookingServiceIntegrationTest {
     @Autowired com.pickleball.court.repository.CourtBlockRepository blocks;
     @Autowired com.pickleball.payment.service.PaymentService paymentService;
     @Autowired com.pickleball.booking.service.BookingOperationsQueries operationQueries;
+    @Autowired com.pickleball.booking.service.BookingAutoCompletionService autoCompletion;
+    @Autowired com.pickleball.payment.repository.PaymentRepository paymentRecords;
+    @Autowired com.pickleball.payment.repository.RefundRepository refundRecords;
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.pickleball.setting.service.BookingPolicyService policies;
     @org.springframework.test.context.bean.override.mockito.MockitoBean
@@ -597,6 +600,85 @@ class BookingServiceIntegrationTest {
         assertFalse(completed.completedAt().toLocalDateTime().isBefore(before));
         assertEquals(completed.completedAt(), completed.completionRecordedAt());
         assertEquals(0, playing.getTotalAmount().compareTo(completed.totalAmount()));
+    }
+
+    @Test
+    void paidBookingAutomaticallyEndsAtScheduleWithoutInventingActualReturnTime() {
+        Booking playing = expiredPlaying();
+        paymentService.manual(playing.getId(), null, "BALANCE", playing.getTotalAmount(), "CASH", "Test paid");
+        assertTrue(bookingRecords.findPaidBookingsPastEnd(LocalDateTime.now(ZoneOffset.UTC)).contains(playing.getId()));
+        int paymentsBefore = paymentRecords.findByBookingId(playing.getId()).size();
+        assertTrue(autoCompletion.completeIfEligible(playing.getId()));
+        BookingResponse completed = bookings.adminDetail(playing.getId());
+        assertEquals("COMPLETED", completed.status()); assertNull(completed.completedAt()); assertNotNull(completed.completionRecordedAt());
+        assertEquals(playing.getEndAt(), completed.endAt().toLocalDateTime());
+        assertEquals(0, operationQueries.balance(playing.getId(), playing.getTotalAmount()).remainingAmount().signum());
+        assertEquals(paymentsBefore, paymentRecords.findByBookingId(playing.getId()).size());
+        assertFalse(autoCompletion.completeIfEligible(playing.getId()));
+        org.mockito.Mockito.verify(audit, org.mockito.Mockito.times(1)).record(org.mockito.ArgumentMatchers.eq("BOOKING_AUTO_COMPLETED"),
+                org.mockito.ArgumentMatchers.eq("BOOKING"), org.mockito.ArgumentMatchers.eq(playing.getId()), org.mockito.ArgumentMatchers.contains("Tự kết thúc theo lịch"));
+        assertFalse(bookingRecords.hasBlockingBooking(court.getId(), playing.getEndAt(), playing.getEndAt().plusHours(1), LocalDateTime.now(ZoneOffset.UTC)));
+    }
+
+    @Test
+    void unpaidAndPartPaidExpiredBookingsDoNotAutomaticallyComplete() {
+        Booking playing = expiredPlaying();
+        assertFalse(autoCompletion.completeIfEligible(playing.getId()));
+        paymentService.manual(playing.getId(), null, "BALANCE", BigDecimal.valueOf(1000), "CASH", "Test partial");
+        assertFalse(autoCompletion.completeIfEligible(playing.getId()));
+        assertEquals("CHECKED_IN", bookings.adminDetail(playing.getId()).status());
+        assertFalse(bookingRecords.findPaidBookingsPastEnd(LocalDateTime.now(ZoneOffset.UTC)).contains(playing.getId()));
+    }
+
+    @Test
+    void refundsAreSubtractedBeforeConsideringBookingFullyPaid() {
+        Booking playing = expiredPlaying();
+        paymentService.manual(playing.getId(), null, "BALANCE", playing.getTotalAmount(), "CASH", "Test paid");
+        var refund = new com.pickleball.payment.entity.Refund(paymentRecords.findByBookingId(playing.getId()).getFirst(), BigDecimal.ONE, "Test refund");
+        refund.complete("test-only"); refundRecords.saveAndFlush(refund);
+        assertFalse(autoCompletion.completeIfEligible(playing.getId()));
+        assertFalse(bookingRecords.findPaidBookingsPastEnd(LocalDateTime.now(ZoneOffset.UTC)).contains(playing.getId()));
+    }
+
+    @Test
+    void paidBookingsBeforeEndOrWithoutCheckInStayOpen() {
+        Booking futureEnd = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).minusMinutes(10));
+        futureEnd.checkIn(futureEnd.getStartAt(), futureEnd.getStartAt()); bookingRecords.saveAndFlush(futureEnd);
+        paymentService.manual(futureEnd.getId(), null, "BALANCE", futureEnd.getTotalAmount(), "CASH", "Test paid");
+        assertFalse(autoCompletion.completeIfEligible(futureEnd.getId()));
+        var manuallyReturned = bookings.complete(futureEnd.getId());
+        assertNotNull(manuallyReturned.completedAt());
+        var savedReturnTime = bookings.adminDetail(futureEnd.getId()).completedAt();
+        assertFalse(autoCompletion.completeIfEligible(futureEnd.getId()));
+        assertEquals(savedReturnTime, bookings.adminDetail(futureEnd.getId()).completedAt());
+        Booking unreceived = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).minusHours(3));
+        paymentService.manual(unreceived.getId(), null, "BALANCE", unreceived.getTotalAmount(), "CASH", "Test paid");
+        assertFalse(autoCompletion.completeIfEligible(unreceived.getId()));
+        assertEquals("CONFIRMED", bookings.adminDetail(unreceived.getId()).status());
+    }
+
+    @Test
+    void simultaneousAutoCompletionAndManualReturnProduceOnlyOneCompletion() throws Exception {
+        Booking playing = expiredPlaying();
+        paymentService.manual(playing.getId(), null, "BALANCE", playing.getTotalAmount(), "CASH", "Test paid");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2), go = new CountDownLatch(1);
+        try {
+            Future<?> auto = pool.submit(() -> { ready.countDown(); go.await(); return autoCompletion.completeIfEligible(playing.getId()); });
+            Future<?> manual = pool.submit(() -> { ready.countDown(); go.await(); return bookings.complete(playing.getId()); });
+            assertTrue(ready.await(5, TimeUnit.SECONDS)); go.countDown(); auto.get(10, TimeUnit.SECONDS); manual.get(10, TimeUnit.SECONDS);
+            assertEquals("COMPLETED", bookings.adminDetail(playing.getId()).status());
+            var events = org.mockito.Mockito.mockingDetails(audit).getInvocations().stream().filter(invocation ->
+                    java.util.List.of("BOOKING_AUTO_COMPLETED", "BOOKING_COMPLETED").contains(invocation.getArgument(0))
+                            && playing.getId().equals(invocation.getArgument(2))).count();
+            assertEquals(1, events);
+        } finally { pool.shutdownNow(); }
+    }
+
+    private Booking expiredPlaying() {
+        Booking playing = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).minusHours(3).withNano(0));
+        playing.checkIn(playing.getStartAt(), playing.getStartAt());
+        return bookingRecords.saveAndFlush(playing);
     }
 
     private LocalDateTime localStart(int hour, int minute) {

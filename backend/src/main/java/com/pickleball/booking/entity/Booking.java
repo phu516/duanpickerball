@@ -130,6 +130,11 @@ public class Booking {
         completionRecordedAt = recorded;
         complete();
     }
+    public void completeBySchedule(LocalDateTime recorded) {
+        // The scheduled end is not evidence that the customer physically left at that time.
+        completionRecordedAt = recorded;
+        complete();
+    }
     public void expire() { transition("EXPIRED"); }
     public void cancel(String reason) {
         transition("CANCELLED");

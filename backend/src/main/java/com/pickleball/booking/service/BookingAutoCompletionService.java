@@ -1,0 +1,37 @@
+package com.pickleball.booking.service;
+
+import com.pickleball.audit.service.AuditService;
+import com.pickleball.booking.repository.BookingRepository;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class BookingAutoCompletionService {
+    private final BookingRepository bookings;
+    private final BookingOperationsQueries operations;
+    private final AuditService audit;
+    private final ApplicationEventPublisher publisher;
+
+    public BookingAutoCompletionService(BookingRepository bookings, BookingOperationsQueries operations,
+            AuditService audit, ApplicationEventPublisher publisher) {
+        this.bookings = bookings; this.operations = operations; this.audit = audit; this.publisher = publisher;
+    }
+
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public boolean completeIfEligible(Long id) {
+        var booking = bookings.findLockedById(id).orElse(null);
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        if (booking == null || !"CHECKED_IN".equals(booking.getStatus()) || booking.getEndAt().isAfter(now)) return false;
+        if (operations.balance(id, booking.getTotalAmount()).remainingAmount().signum() > 0) return false;
+        booking.completeBySchedule(now);
+        String end = booking.getEndAt().atOffset(ZoneOffset.UTC).withOffsetSameInstant(ZoneOffset.ofHours(7))
+                .format(java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy"));
+        audit.record("BOOKING_AUTO_COMPLETED", "BOOKING", id, "Tự kết thúc theo lịch lúc " + end + "; đã thanh toán đủ tiền sân.");
+        publisher.publishEvent(new BookingUpdates.LifecycleChanged(id));
+        return true;
+    }
+}
