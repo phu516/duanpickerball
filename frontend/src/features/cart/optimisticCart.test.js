@@ -5,6 +5,18 @@ import { createOptimisticCart } from './optimisticCart.js';
 const line = { itemId: 10, variantId: 1, productName: 'Vợt', unitPrice: 100, quantity: 1, lineTotal: 100 };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
+test('switching accounts cancels queued writes before the new session can receive them', async () => {
+  const opening = deferred();
+  let writes = 0;
+  const store = createOptimisticCart({ open: () => opening.promise, add: async () => { writes++; return [line]; } }, () => {});
+  const task = store.add(line, 1);
+  await Promise.resolve();
+  store.cancelPending();
+  opening.resolve([]);
+  await task;
+  assert.equal(writes, 0);
+});
+
 test('adds immediately while a slow server is pending and retains queued additions', async () => {
   let state;
   const first = deferred();

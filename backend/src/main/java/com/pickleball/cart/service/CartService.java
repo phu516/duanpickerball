@@ -23,25 +23,46 @@ public class CartService {
     private final ProductVariantRepository variants;
     private final ProductImageRepository images;
     private final SecureRandom random = new SecureRandom();
+    private final com.pickleball.auth.repository.UserAccountRepository users;
 
     public CartService(CartRepository carts, CartItemRepository items,
-                       ProductVariantRepository variants, ProductImageRepository images) {
+                       ProductVariantRepository variants, ProductImageRepository images,
+                       com.pickleball.auth.repository.UserAccountRepository users) {
         this.carts = carts;
         this.items = items;
         this.variants = variants;
         this.images = images;
+        this.users = users;
     }
 
     @Transactional
     public CreatedCart createOrRestore(String cookie) {
+        String username = playerUsername();
+        if (username != null) {
+            Long userId = users.lockByUsername(username).orElseThrow(this::missingCart).getId();
+            Cart cart = carts.findByUserId(userId).orElse(null);
+            Long cartId = cart == null ? null : cart.getId();
+            if (cart != null && cookie != null && carts.findByAccessHash(hash(cookie))
+                    .map(existing -> existing.getId().equals(cartId)).orElse(false)) {
+                return new CreatedCart(cart, cookie, false);
+            }
+            String token = newToken();
+            if (cart == null) { cart = new Cart(hash(token)); cart.assignUser(userId); }
+            else cart.rotateAccess(hash(token));
+            return new CreatedCart(carts.save(cart), token, true);
+        }
         if (cookie != null) {
             Optional<Cart> existing = carts.findByAccessHash(hash(cookie));
-            if (existing.isPresent()) return new CreatedCart(existing.get(), cookie, false);
+            if (existing.isPresent() && existing.get().getUserId() == null) return new CreatedCart(existing.get(), cookie, false);
         }
+        String token = newToken();
+        return new CreatedCart(carts.save(new Cart(hash(token))), token, true);
+    }
+
+    private String newToken() {
         byte[] bytes = new byte[32];
         random.nextBytes(bytes);
-        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        return new CreatedCart(carts.save(new Cart(hash(token))), token, true);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     @Transactional(readOnly = true)
@@ -104,8 +125,20 @@ public class CartService {
     }
 
     public Cart requireCart(String cookie) {
+        String username = playerUsername();
+        if (username != null) {
+            Long userId = users.findByUsername(username).orElseThrow(this::missingCart).getId();
+            return carts.findByUserId(userId).orElseThrow(this::missingCart);
+        }
         if (cookie == null || cookie.isBlank()) throw missingCart();
-        return carts.findByAccessHash(hash(cookie)).orElseThrow(this::missingCart);
+        return carts.findByAccessHash(hash(cookie)).filter(cart -> cart.getUserId() == null).orElseThrow(this::missingCart);
+    }
+
+    private String playerUsername() {
+        var authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()) return null;
+        return authentication.getAuthorities().stream().anyMatch(role -> "ROLE_PLAYER".equalsIgnoreCase(role.getAuthority()))
+                ? authentication.getName() : null;
     }
 
     public List<CartItem> entities(Cart cart) { return items.findByCartIdOrderByIdAsc(cart.getId()); }

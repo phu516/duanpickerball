@@ -6,5 +6,5 @@ import { PlayerAuthProvider } from './features/auth/PlayerAuthContext';
 import './assets/styles/main.css';
 
 createRoot(document.getElementById('root')).render(
-  <React.StrictMode><AppProviders><PlayerAuthProvider><App /></PlayerAuthProvider></AppProviders></React.StrictMode>
+  <React.StrictMode><PlayerAuthProvider><AppProviders><App /></AppProviders></PlayerAuthProvider></React.StrictMode>
 );

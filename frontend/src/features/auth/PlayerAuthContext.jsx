@@ -5,6 +5,7 @@ const PlayerAuthContext = createContext(null);
 
 export function PlayerAuthProvider({ children }) {
   const [user, setUser] = useState(undefined);
+  const [sessionChanging, setSessionChanging] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -14,30 +15,36 @@ export function PlayerAuthProvider({ children }) {
   }, []);
 
   async function login(username, password) {
-    await api('/auth/login', { method: 'POST', body: new URLSearchParams({ username, password }), form: true });
-    resetCsrf();
+    setSessionChanging(true);
     try {
-      const account = await api('/auth/me');
-      setUser(account);
-      return account;
-    } catch (error) {
-      if (error.status === 403) {
-        await api('/auth/logout', { method: 'POST' }).catch(() => {});
-        resetCsrf();
+      await api('/auth/login', { method: 'POST', body: new URLSearchParams({ username, password }), form: true });
+      resetCsrf();
+      try {
+        const account = await api('/auth/me');
+        setUser(account);
+        return account;
+      } catch (error) {
         setUser(null);
-        throw new Error('Vui lòng dùng tài khoản người chơi để đăng nhập tại đây.');
+        if (error.status === 403) {
+          await api('/auth/logout', { method: 'POST' }).catch(() => {});
+          resetCsrf();
+          throw new Error('Vui lòng dùng tài khoản người chơi để đăng nhập tại đây.');
+        }
+        throw error;
       }
-      throw error;
-    }
+    } finally { setSessionChanging(false); }
   }
 
   async function logout() {
-    await api('/auth/logout', { method: 'POST' });
-    resetCsrf();
-    setUser(null);
+    setSessionChanging(true);
+    try {
+      await api('/auth/logout', { method: 'POST' });
+      resetCsrf();
+      setUser(null);
+    } finally { setSessionChanging(false); }
   }
 
-  return <PlayerAuthContext.Provider value={{ user, login, logout, invalidateSession: () => setUser(null) }}>{children}</PlayerAuthContext.Provider>;
+  return <PlayerAuthContext.Provider value={{ user, sessionChanging, login, logout, invalidateSession: () => setUser(null) }}>{children}</PlayerAuthContext.Provider>;
 }
 
 export function usePlayerAuth() { return useContext(PlayerAuthContext); }

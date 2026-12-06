@@ -2,9 +2,11 @@ export function createOptimisticCart(api, publish) {
   let confirmed = [];
   let pending = [];
   let opening;
+  let refreshing;
   let tail = Promise.resolve();
   let blocked = false;
   let error = '';
+  let generation = 0;
 
   function emit() {
     const cart = pending.reduce((lines, operation) => {
@@ -27,18 +29,25 @@ export function createOptimisticCart(api, publish) {
 
   function add(line, quantity) {
     const operation = { line, quantity };
+    const version = generation;
     pending.push(operation);
     error = '';
     emit();
     tail = tail.then(async () => {
       try {
+        if (version !== generation) return;
         await open();
+        if (version !== generation) return;
         if (blocked) throw new Error('Chưa xác nhận được giỏ hàng. Vui lòng tải lại giỏ.');
         confirmed = await api.add(line.variantId, quantity);
       } catch (failure) {
+        if (version !== generation) return;
         error = failure.message || 'Không thêm được sản phẩm vào giỏ.';
         // A lost response can follow a successful write. Read back instead of replaying it.
-        try { confirmed = await api.read(); blocked = false; }
+        try {
+          if (version !== generation) return;
+          confirmed = await api.read(); blocked = false;
+        }
         catch { blocked = true; }
       } finally {
         pending = pending.filter(item => item !== operation);
@@ -49,11 +58,15 @@ export function createOptimisticCart(api, publish) {
   }
 
   return { open, add,
+    cancelPending() { generation++; pending = []; },
     replace(lines) { confirmed = lines; emit(); },
-    async refresh() {
-      await tail;
-      opening = null;
-      await open();
+    refresh() {
+      if (refreshing) return refreshing;
+      refreshing = tail.then(() => {
+        opening = null;
+        return open();
+      }).finally(() => { refreshing = null; });
+      return refreshing;
     },
     isPending: () => pending.length > 0 || blocked,
   };

@@ -2,11 +2,19 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, X } from 'lucide-react';
 import { cartApi } from '../features/cart/api/cartApi';
 import './toast.css';
+import { usePlayerAuth } from '../features/auth/PlayerAuthContext';
 import { createOptimisticCart } from '../features/cart/optimisticCart';
 
 const CartContext = createContext(null);
 
 export function AppProviders({ children }) {
+  const { user } = usePlayerAuth();
+  if (user === undefined) return <section className="container section" role="status">Đang kiểm tra tài khoản…</section>;
+  return <AccountCartProvider key={user?.username || 'guest'}>{children}</AccountCartProvider>;
+}
+
+function AccountCartProvider({ children }) {
+  const { sessionChanging } = usePlayerAuth();
   const [cart, updateCart] = useState([]);
   const [cartSyncing, setCartSyncing] = useState(false);
   const [cartBlocked, setCartBlocked] = useState(false);
@@ -20,14 +28,20 @@ export function AppProviders({ children }) {
     setError(state.error);
   });
   const setCart = lines => store.current.replace(lines);
-  const isCartPending = () => changing.current || store.current.isPending();
+  const isCartPending = () => sessionChanging || changing.current || store.current.isPending();
   const [cartLoading, setCartLoading] = useState(true);
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef(null);
-  useEffect(() => { store.current.open().catch(e => setError(e.message)).finally(() => setCartLoading(false)); }, []);
+  useEffect(() => {
+    if (sessionChanging) { store.current.cancelPending(); return; }
+    let active = true;
+    setCartLoading(true);
+    store.current.refresh().catch(e => { if (active) setError(e.message); }).finally(() => { if (active) setCartLoading(false); });
+    return () => { active = false; store.current.cancelPending(); };
+  }, [sessionChanging]);
   useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
   async function add(variantId, productName, quantity = 1, details = {}) {
-    if (changing.current) throw new Error('Giỏ đang cập nhật. Vui lòng thử lại sau.');
+    if (sessionChanging || changing.current) throw new Error('Giỏ đang cập nhật. Vui lòng thử lại sau.');
     const existing = cart.find(line => line.variantId === Number(variantId));
     if (!existing && details.price === undefined) throw new Error('Vui lòng tải lại thông tin sản phẩm.');
     store.current.add({ itemId: `pending-${variantId}`, variantId: Number(variantId), productName,
@@ -47,10 +61,10 @@ export function AppProviders({ children }) {
     try { await store.current.refresh(); }
     catch (failure) { setError(failure.message); }
   }
-  return <CartContext.Provider value={{ cart, setCart, add, change, error, setError, cartLoading, cartSyncing, cartBlocked, isCartPending, refreshCart }}>
+  return <CartContext.Provider value={{ cart: sessionChanging ? [] : cart, setCart, add, change, error: sessionChanging ? '' : error, setError, cartLoading: sessionChanging || cartLoading, cartSyncing: sessionChanging || cartSyncing, cartBlocked, isCartPending, refreshCart }}>
     {children}
-    {error && <div className="inline-message error" role="alert">{error} <button type="button" disabled={cartSyncing} onClick={refreshCart}>Tải lại giỏ</button></div>}
-    {notice && !error && <div className="shop-toast" role="status" aria-live="polite">
+    {!sessionChanging && error && <div className="inline-message error" role="alert">{error} <button type="button" disabled={cartSyncing} onClick={refreshCart}>Tải lại giỏ</button></div>}
+    {!sessionChanging && notice && !error && <div className="shop-toast" role="status" aria-live="polite">
       <span className="shop-toast-icon"><CheckCircle2 size={20}/></span>
       <span className="shop-toast-message">{notice}{cartSyncing ? ', đang đồng bộ…' : ''}</span>
       <button type="button" className="shop-toast-close" aria-label="Đóng thông báo" onClick={() => setNotice('')}><X size={17}/></button>
