@@ -2,31 +2,57 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, X } from 'lucide-react';
 import { cartApi } from '../features/cart/api/cartApi';
 import './toast.css';
+import { createOptimisticCart } from '../features/cart/optimisticCart';
 
 const CartContext = createContext(null);
 
 export function AppProviders({ children }) {
-  const [cart, setCart] = useState([]);
+  const [cart, updateCart] = useState([]);
+  const [cartSyncing, setCartSyncing] = useState(false);
+  const [cartBlocked, setCartBlocked] = useState(false);
   const [error, setError] = useState('');
+  const changing = useRef(false);
+  const store = useRef(null);
+  if (!store.current) store.current = createOptimisticCart(cartApi, state => {
+    updateCart(state.cart);
+    setCartSyncing(state.syncing);
+    setCartBlocked(state.blocked);
+    setError(state.error);
+  });
+  const setCart = lines => store.current.replace(lines);
+  const isCartPending = () => changing.current || store.current.isPending();
   const [cartLoading, setCartLoading] = useState(true);
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef(null);
-  useEffect(() => { cartApi.open().then(setCart).catch(e => setError(e.message)).finally(() => setCartLoading(false)); }, []);
+  useEffect(() => { store.current.open().catch(e => setError(e.message)).finally(() => setCartLoading(false)); }, []);
   useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
-  async function add(variantId, productName, quantity = 1) {
-    setCart(await cartApi.add(variantId, quantity));
-    setNotice(`${productName || 'Sản phẩm'} đã được thêm vào giỏ hàng`);
+  async function add(variantId, productName, quantity = 1, details = {}) {
+    if (changing.current) throw new Error('Giỏ đang cập nhật. Vui lòng thử lại sau.');
+    const existing = cart.find(line => line.variantId === Number(variantId));
+    if (!existing && details.price === undefined) throw new Error('Vui lòng tải lại thông tin sản phẩm.');
+    store.current.add({ itemId: `pending-${variantId}`, variantId: Number(variantId), productName,
+      variantLabel: details.label || '', sku: details.sku || '', imageUrl: details.imageUrl,
+      unitPrice: details.price ?? existing?.unitPrice, available: details.stock ?? existing?.available }, quantity);
+    setNotice(`Đã thêm ${productName || 'sản phẩm'} vào giỏ`);
     window.clearTimeout(noticeTimer.current);
     noticeTimer.current = window.setTimeout(() => setNotice(''), 3600);
   }
   async function change(itemId, quantity) {
-    setCart(quantity ? await cartApi.change(itemId, quantity) : await cartApi.remove(itemId));
+    if (isCartPending()) throw new Error('Vui lòng chờ giỏ hàng đồng bộ xong.');
+    changing.current = true; setCartSyncing(true);
+    try { setCart(quantity ? await cartApi.change(itemId, quantity) : await cartApi.remove(itemId)); }
+    finally { changing.current = false; setCartSyncing(false); }
   }
-  return <CartContext.Provider value={{ cart, setCart, add, change, error, setError, cartLoading }}>
+  async function refreshCart() {
+    try { await store.current.refresh(); }
+    catch (failure) { setError(failure.message); }
+  }
+  return <CartContext.Provider value={{ cart, setCart, add, change, error, setError, cartLoading, cartSyncing, cartBlocked, isCartPending, refreshCart }}>
     {children}
-    {notice && <div className="shop-toast" role="status" aria-live="polite">
+    {error && <div className="inline-message error" role="alert">{error} <button type="button" disabled={cartSyncing} onClick={refreshCart}>Tải lại giỏ</button></div>}
+    {notice && !error && <div className="shop-toast" role="status" aria-live="polite">
       <span className="shop-toast-icon"><CheckCircle2 size={20}/></span>
-      <span className="shop-toast-message">{notice}</span>
+      <span className="shop-toast-message">{notice}{cartSyncing ? ', đang đồng bộ…' : ''}</span>
       <button type="button" className="shop-toast-close" aria-label="Đóng thông báo" onClick={() => setNotice('')}><X size={17}/></button>
     </div>}
   </CartContext.Provider>;

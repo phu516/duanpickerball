@@ -11,7 +11,7 @@ import { paymentQr } from '../../payments/paymentQr';
 import './CheckoutPage.css';
 
 export default function CheckoutPage() {
-  const { cart, setCart } = useCart();
+  const { cart, setCart, cartLoading, cartSyncing, cartBlocked, isCartPending } = useCart();
   const { user } = usePlayerAuth();
   const [form, setForm] = useState({ name: '', phone: '', email: '', deliveryAddress: '', bookingCode: '' });
   const [mode, setMode] = useState('onsite');
@@ -56,19 +56,20 @@ export default function CheckoutPage() {
 
   const method = mode === 'home' ? 'HOME_DELIVERY' : form.bookingCode && form.bookingCode !== 'PICKUP' ? 'COURT_DELIVERY' : 'STORE_PICKUP';
   useEffect(() => {
-    if (!cart.length) return undefined;
+    setQuote(null);
+    if (!cart.length || cartLoading || cartSyncing || cartBlocked) return undefined;
     let active = true;
     setQuote(null); setQuoting(true); setQuoteError('');
     orderApi.quote(method).then(value => { if (active) setQuote({ ...value, fulfillmentMethod: method }); })
       .catch(failure => { if (active) setQuoteError(failure.message); })
       .finally(() => { if (active) setQuoting(false); });
     return () => { active = false; };
-  }, [method, cart, quoteAttempt]);
-  const quoteReady = quote?.fulfillmentMethod === method;
+  }, [method, cart, quoteAttempt, cartLoading, cartSyncing, cartBlocked]);
+  const quoteReady = !cartLoading && !cartSyncing && !cartBlocked && quote?.fulfillmentMethod === method;
 
   async function submit(event) {
     event.preventDefault();
-    if (submitting.current || contextLoading || !quoteReady || quoting) return;
+    if (isCartPending() || submitting.current || contextLoading || !quoteReady || quoting) return;
     if (mode === 'onsite' && playing.length > 1 && !form.bookingCode) {
       setError('Vui lòng chọn sân nhận hàng hoặc nhận tại quầy.'); return;
     }
@@ -105,6 +106,7 @@ export default function CheckoutPage() {
       <p>Mua nhanh tại sân hoặc chọn giao hàng về nhà.</p>
     </div>
 
+    {(cartSyncing || cartBlocked) && <p role="status">Vui lòng chờ giỏ hàng đồng bộ hoặc tải lại giỏ trước khi thanh toán.</p>}
     {error && <p className="inline-message error" role="alert">{error}</p>}
     {quoteError && <p className="inline-message error" role="alert">{quoteError}</p>}
     {contextError && <div className="inline-message" role="status"><p>{contextError}</p><button type="button" className="btn outline" disabled={contextLoading || busy} onClick={() => setContextAttempt(value => value + 1)}>Tải lại thông tin sân</button></div>}

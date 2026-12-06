@@ -51,7 +51,7 @@ export default function ProductDetailPage({ id }) {
     if (addingRef.current) return;
     addingRef.current = true; setAdding(true);
     try {
-      await add(selected.id, product.name, quantity);
+      await add(selected.id, product.name, quantity, selected);
       setError('');
     } catch (problem) {
       setError(problem.message || 'Không thể thêm sản phẩm vào giỏ hàng.');

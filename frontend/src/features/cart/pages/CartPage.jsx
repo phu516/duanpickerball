@@ -6,7 +6,7 @@ import { money } from '../../../shared/utils/format';
 import './CartPage.css';
 
 export default function CartPage() {
-  const { cart, change, error: cartError, cartLoading } = useCart();
+  const { cart, change, error: cartError, cartLoading, cartSyncing, cartBlocked, isCartPending } = useCart();
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -14,7 +14,7 @@ export default function CartPage() {
   const total = cart.reduce((sum, line) => sum + Number(line.lineTotal), 0);
 
   async function update(itemId, quantity) {
-    if (busyId !== null) return;
+    if (busyId !== null || isCartPending()) return;
     setBusyId(itemId);
     setError('');
     try { await change(itemId, quantity); }
@@ -28,6 +28,7 @@ export default function CartPage() {
       <a href="#/products" className="cart-back"><ArrowLeft size={17}/> Tiếp tục mua sắm</a>
     </div>
     {(error || cartError) && <p className="inline-message error" role="alert">{error || cartError}</p>}
+    {cartSyncing && <p role="status">Đang đồng bộ giỏ hàng…</p>}
     {cartLoading ? <div className="cart-empty" role="status">Đang tải giỏ hàng…</div>
       : cart.length ? <div className="cart-layout">
         <div className="cart-items" aria-label="Sản phẩm trong giỏ">
@@ -38,14 +39,14 @@ export default function CartPage() {
               <h3>{line.productName}</h3>
               <p>{line.variantLabel && line.variantLabel !== 'Mặc định' ? line.variantLabel : `SKU: ${line.sku}`}</p>
               <span className="cart-unit-price">{money(line.unitPrice)} / sản phẩm</span>
-              <button className="cart-remove" type="button" onClick={() => update(line.itemId, 0)} disabled={busyId !== null} aria-label={`Xóa ${line.productName} khỏi giỏ`}><Trash2 size={15}/> Xóa</button>
+              <button className="cart-remove" type="button" onClick={() => update(line.itemId, 0)} disabled={cartSyncing || cartBlocked || busyId !== null} aria-label={`Xóa ${line.productName} khỏi giỏ`}><Trash2 size={15}/> Xóa</button>
             </div>
             <div className="cart-item-actions">
               <strong>{money(line.lineTotal)}</strong>
               <div className="cart-quantity" aria-label={`Số lượng ${line.productName}`}>
-                <button type="button" onClick={() => update(line.itemId, line.quantity - 1)} disabled={busyId !== null} aria-label={`Giảm số lượng ${line.productName}`}>−</button>
+                <button type="button" onClick={() => update(line.itemId, line.quantity - 1)} disabled={cartSyncing || cartBlocked || busyId !== null} aria-label={`Giảm số lượng ${line.productName}`}>−</button>
                 <span>{line.quantity}</span>
-                <button type="button" onClick={() => update(line.itemId, line.quantity + 1)} disabled={busyId !== null || line.quantity >= line.available} aria-label={`Tăng số lượng ${line.productName}`}>+</button>
+                <button type="button" onClick={() => update(line.itemId, line.quantity + 1)} disabled={cartSyncing || cartBlocked || busyId !== null || line.quantity >= line.available} aria-label={`Tăng số lượng ${line.productName}`}>+</button>
               </div>
             </div>
           </article>)}
@@ -57,7 +58,7 @@ export default function CartPage() {
           <div className="cart-summary-row"><span>Phí giao hàng</span><span>Tính ở bước tiếp theo</span></div>
           <div className="cart-summary-total"><span>Tạm tính</span><strong>{money(total)}</strong></div>
           <p>Giá cuối cùng và cách nhận hàng sẽ được xác nhận trước khi đặt.</p>
-          <a className="btn primary cart-checkout" href="#/checkout">Tiếp tục đặt hàng <ArrowRight size={17}/></a>
+          <a className="btn primary cart-checkout" href={cartSyncing || cartBlocked ? undefined : "#/checkout"} aria-disabled={cartSyncing || cartBlocked} onClick={event => { if (isCartPending()) event.preventDefault(); }}>{cartSyncing ? 'Đang đồng bộ…' : 'Tiếp tục đặt hàng'} <ArrowRight size={17}/></a>
         </aside>
       </div> : <div className="cart-empty">
         <div className="cart-empty-icon"><ShoppingBag size={36} strokeWidth={1.5}/></div>

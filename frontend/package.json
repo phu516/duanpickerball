@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test": "node --test src/app/router.test.js src/features/auth/playerAuthRedirect.test.js src/shared/api/apiClient.test.js src/features/bookings/bookingSync.test.js src/features/bookings/bookingLifecycle.test.js src/features/payments/*.test.js src/features/orders/*.test.js src/features/elo/faceApi.test.js",
+    "test": "node --test src/features/cart/optimisticCart.test.js src/app/router.test.js src/features/auth/playerAuthRedirect.test.js src/shared/api/apiClient.test.js src/features/bookings/bookingSync.test.js src/features/bookings/bookingLifecycle.test.js src/features/payments/*.test.js src/features/orders/*.test.js src/features/elo/faceApi.test.js",
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0"
