@@ -25,6 +25,10 @@ export default function PlayerAuthPage({ mode }) {
   const [verificationDone, setVerificationDone] = useState(false);
 
   useEffect(() => {
+    if (mode === 'login' && user) navigate(next, { replace: true });
+  }, [mode, user, next]);
+
+  useEffect(() => {
     if (resendSeconds <= 0) return undefined;
     const timer = window.setTimeout(() => setResendSeconds(value => value - 1), 1000);
     return () => window.clearTimeout(timer);
@@ -52,7 +56,6 @@ export default function PlayerAuthPage({ mode }) {
     try {
       if (mode === 'login') {
         await login(form.username.trim(), form.password);
-        navigate(next);
       } else if (mode === 'register') {
         await api('/auth/register', { method: 'POST', body: {
           username: form.username.trim(), fullName: form.fullName.trim(), phone: form.phone.trim(),
@@ -118,6 +121,12 @@ export default function PlayerAuthPage({ mode }) {
     </label>;
   }
 
+  if (mode === 'login' && user !== null) {
+    return <section className="container section" role="status" aria-live="polite">
+      {user === undefined ? 'Đang kiểm tra đăng nhập…' : 'Đang chuyển trang…'}
+    </section>;
+  }
+
   return <section className="player-auth-section">
     <div className="container player-auth-shell">
       <aside className="player-auth-story">
@@ -134,7 +143,6 @@ export default function PlayerAuthPage({ mode }) {
         <div className="player-auth-topline"><span>KHÔNG GIAN NGƯỜI CHƠI</span><a href="#/"><ArrowLeft size={16}/> Trang chủ</a></div>
         <div className="player-auth-heading"><span className="player-auth-kicker">PICKLEZONE ACCOUNT</span><h1>{title}</h1><p>{intro}</p></div>
         {sessionChanged && <p className="inline-message error" role="alert">Phiên hiện tại không còn quyền đặt sân. Vui lòng đăng nhập lại bằng tài khoản người chơi.</p>}
-        {user && mode === 'login' && <p className="player-auth-success" role="status"><CheckCircle2 size={19}/> Bạn đang đăng nhập với tài khoản {user.fullName}.</p>}
         {message && <p className="player-auth-success" role="status"><CheckCircle2 size={19}/>{message}</p>}
         {error && <p className="inline-message error" role="alert">{error}</p>}
         {!(mode === 'verify' && verificationDone) && !(mode === 'forgot' && recoveryStep === 'done') && <form className="player-auth-form" onSubmit={submit}>
