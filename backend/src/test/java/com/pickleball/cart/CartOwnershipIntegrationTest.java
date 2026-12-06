@@ -36,7 +36,7 @@ class CartOwnershipIntegrationTest {
         String first = "first-" + suffix, second = "second-" + suffix;
         users.save(new UserAccount(first, "unused", "PLAYER"));
         users.save(new UserAccount(second, "unused", "PLAYER"));
-        var category = categories.save(new Category("Test", suffix, 1));
+        var category = categories.save(new Category("Test " + suffix, suffix, 1));
         var product = products.save(new Product(category, "Vợt", "Test", "", ""));
         var variant = variants.save(new ProductVariant(product, suffix, "Mặc định", BigDecimal.TEN, 100));
         try {
@@ -68,5 +68,32 @@ class CartOwnershipIntegrationTest {
     private void login(String username) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
                 username, "", List.of(new SimpleGrantedAuthority("ROLE_PLAYER"))));
+    }
+
+    @Test
+    void simultaneousAddsToTheSameSkuDoNotCreateDuplicateRows() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        var category = categories.save(new Category("Test " + suffix, suffix, 1));
+        var product = products.save(new Product(category, "Vợt", "Test", "", ""));
+        var variant = variants.save(new ProductVariant(product, suffix, "Mặc định", BigDecimal.TEN, 100));
+        var cart = carts.createOrRestore(null);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        try {
+            java.util.concurrent.Callable<Void> add = () -> {
+                ready.countDown(); go.await();
+                carts.add(cart.token(), variant.getId(), 1);
+                return null;
+            };
+            var first = pool.submit(add);
+            var second = pool.submit(add);
+            assertTrue(ready.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            go.countDown();
+            first.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            second.get(10, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(1, carts.list(cart.token()).size());
+            assertEquals(2, carts.list(cart.token()).getFirst().quantity());
+        } finally { pool.shutdownNow(); }
     }
 }

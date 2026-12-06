@@ -35,9 +35,9 @@ function unavailableError(status) {
   return error;
 }
 
-async function loadCsrf(realm) {
+async function loadCsrf(realm, signal) {
   const path = realm === 'admin' ? '/admin/auth/csrf' : '/auth/csrf';
-  const response = await fetchResponse(path, { credentials: 'include' });
+  const response = await fetchResponse(path, { credentials: 'include', signal });
   if ([502, 503, 504].includes(response.status)) throw unavailableError(response.status);
   if (!response.ok) {
     const error = new Error('Không lấy được phiên bảo mật. Vui lòng thử lại sau.');
@@ -54,11 +54,11 @@ async function loadCsrf(realm) {
   return csrf;
 }
 
-export async function api(path, { method = 'GET', body, token, form = false, requestKey, csrfRetry = true } = {}) {
+export async function api(path, { method = 'GET', body, token, form = false, requestKey, csrfRetry = true, signal } = {}) {
   // Reuse the cached CSRF token for writes; if session rotation invalidates it,
   // the 403 CSRF_INVALID retry below fetches a fresh token and replays once.
   const realm = sessionRealm(path);
-  if (method !== 'GET' && !csrfTokens.has(realm)) await loadCsrf(realm);
+  if (method !== 'GET' && !csrfTokens.has(realm)) await loadCsrf(realm, signal);
   const csrf = csrfTokens.get(realm);
   const headers = {};
   if (body !== undefined && !form) headers['Content-Type'] = 'application/json';
@@ -66,7 +66,7 @@ export async function api(path, { method = 'GET', body, token, form = false, req
   if (token) headers['X-Guest-Access-Token'] = token;
   if (requestKey) headers['Idempotency-Key'] = requestKey;
   const response = await fetchResponse(path, {
-    method, credentials: 'include', headers,
+    method, credentials: 'include', headers, signal,
     body: body === undefined ? undefined : form ? body : JSON.stringify(body),
   });
   if ([502, 503, 504].includes(response.status)) throw unavailableError(response.status);
@@ -74,7 +74,7 @@ export async function api(path, { method = 'GET', body, token, form = false, req
   if (!response.ok) {
     if (response.status === 403 && data?.code === 'CSRF_INVALID' && csrfRetry) {
       csrfTokens.delete(realm);
-      return api(path, { method, body, token, form, requestKey, csrfRetry: false });
+      return api(path, { method, body, token, form, requestKey, csrfRetry: false, signal });
     }
     const message = data?.code === 'CSRF_INVALID'
       ? 'Không duy trì được phiên bảo mật. Hãy tải lại trang rồi thử lại; nếu vẫn lỗi, cần kiểm tra cấu hình cookie và địa chỉ API.'

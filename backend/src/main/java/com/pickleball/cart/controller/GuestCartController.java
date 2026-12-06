@@ -41,31 +41,31 @@ public class GuestCartController {
     }
 
     @GetMapping
-    public List<CartService.CartLine> list(@CookieValue(COOKIE_NAME) String cookie) {
+    public List<CartService.CartLine> list(@CookieValue(value = COOKIE_NAME, required = false) String cookie) {
         return carts.list(cookie);
     }
 
     @PostMapping("/items")
-    public List<CartService.CartLine> add(@CookieValue(COOKIE_NAME) String cookie,
+    public List<CartService.CartLine> add(@CookieValue(value = COOKIE_NAME, required = false) String cookie,
                                           @RequestBody QuantityRequest request) {
         return carts.add(cookie, request.variantId(), request.quantity());
     }
 
     @PatchMapping("/items/{id}")
-    public List<CartService.CartLine> change(@CookieValue(COOKIE_NAME) String cookie,
+    public List<CartService.CartLine> change(@CookieValue(value = COOKIE_NAME, required = false) String cookie,
                                              @PathVariable("id") Long id,
                                              @RequestBody QuantityRequest request) {
         return carts.change(cookie, id, request.quantity());
     }
 
     @DeleteMapping("/items/{id}")
-    public List<CartService.CartLine> remove(@CookieValue(COOKIE_NAME) String cookie,
+    public List<CartService.CartLine> remove(@CookieValue(value = COOKIE_NAME, required = false) String cookie,
                                              @PathVariable("id") Long id) {
         return carts.remove(cookie, id);
     }
 
     @DeleteMapping("/items")
-    public void clear(@CookieValue(COOKIE_NAME) String cookie) { carts.clear(cookie); }
+    public void clear(@CookieValue(value = COOKIE_NAME, required = false) String cookie) { carts.clear(cookie); }
 
     public record QuantityRequest(Long variantId, int quantity) {}
 }

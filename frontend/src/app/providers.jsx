@@ -55,6 +55,11 @@ function AccountCartProvider({ children }) {
     if (isCartPending()) throw new Error('Vui lòng chờ giỏ hàng đồng bộ xong.');
     changing.current = true; setCartSyncing(true);
     try { setCart(quantity ? await cartApi.change(itemId, quantity) : await cartApi.remove(itemId)); }
+    catch (failure) {
+      // A failed response may follow a committed change. Reload before allowing checkout.
+      await store.current.refresh().catch(() => {});
+      throw failure;
+    }
     finally { changing.current = false; setCartSyncing(false); }
   }
   async function refreshCart() {

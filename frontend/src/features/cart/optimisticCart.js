@@ -48,7 +48,7 @@ export function createOptimisticCart(api, publish) {
           if (version !== generation) return;
           confirmed = await api.read(); blocked = false;
         }
-        catch { blocked = true; }
+        catch { blocked = true; generation++; pending = []; }
       } finally {
         pending = pending.filter(item => item !== operation);
         emit();

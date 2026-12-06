@@ -16,6 +16,14 @@ async function client(t, respond) {
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
 const tokenResponse = url => json({ headerName: 'X-XSRF-TOKEN', token: url.includes('/admin/') ? 'admin-token' : 'player-token' });
 
+test('cart cancellation reaches both CSRF loading and the write request', async t => {
+  const { api, calls } = await client(t, url => url.endsWith('/csrf') ? tokenResponse(url) : json([]));
+  const controller = new AbortController();
+  await api('/guest/cart/items', { method: 'POST', body: { variantId: 1, quantity: 1 }, signal: controller.signal });
+  assert.equal(calls.length, 2);
+  assert.ok(calls.every(call => call.signal === controller.signal));
+});
+
 test('customer, admin and staff writes select the correct CSRF token', async t => {
   const { api, calls } = await client(t, url => url.endsWith('/csrf') ? tokenResponse(url) : json({}));
   await api('/admin/auth/login', { method: 'POST' });

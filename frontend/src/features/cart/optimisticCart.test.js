@@ -5,6 +5,20 @@ import { createOptimisticCart } from './optimisticCart.js';
 const line = { itemId: 10, variantId: 1, productName: 'Vợt', unitPrice: 100, quantity: 1, lineTotal: 100 };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
+test('an unrecoverable failure cancels queued additions and exits syncing', async () => {
+  let state;
+  let writes = 0;
+  const store = createOptimisticCart({ open: async () => [],
+    add: async () => { writes++; throw Error('Máy chủ lỗi'); },
+    read: async () => { throw Error('Máy chủ lỗi'); } }, value => { state = value; });
+  await store.open();
+  await Promise.all([store.add(line, 1), store.add(line, 1)]);
+  assert.equal(writes, 1);
+  assert.equal(state.syncing, false);
+  assert.equal(state.blocked, true);
+  assert.equal(state.cart.length, 0);
+});
+
 test('switching accounts cancels queued writes before the new session can receive them', async () => {
   const opening = deferred();
   let writes = 0;

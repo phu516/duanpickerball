@@ -81,10 +81,10 @@ public class CartService {
         return lines.stream().map(item -> map(item, productImages)).toList();
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public List<CartLine> add(String cookie, Long variantId, int quantity) {
         if (quantity < 1) throw badQuantity();
-        Cart cart = requireCart(cookie);
+        Cart cart = lockCart(cookie);
         ProductVariant variant = variants.findById(variantId).orElseThrow(() ->
                 new BusinessException(HttpStatus.NOT_FOUND, "VARIANT_NOT_FOUND", "Không tìm thấy SKU"));
         if (!variant.isActive() || !variant.getProduct().isActive())
@@ -98,10 +98,10 @@ public class CartService {
         return list(cart);
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public List<CartLine> change(String cookie, Long itemId, int quantity) {
         if (quantity < 1) throw badQuantity();
-        Cart cart = requireCart(cookie);
+        Cart cart = lockCart(cookie);
         CartItem item = ownedItem(cart, itemId);
         if (quantity > item.getVariant().available()) throw insufficient();
         item.setQuantity(quantity);
@@ -109,9 +109,9 @@ public class CartService {
         return list(cart);
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public List<CartLine> remove(String cookie, Long itemId) {
-        Cart cart = requireCart(cookie);
+        Cart cart = lockCart(cookie);
         items.delete(ownedItem(cart, itemId));
         cart.touch();
         return list(cart);
@@ -142,6 +142,10 @@ public class CartService {
     }
 
     public List<CartItem> entities(Cart cart) { return items.findByCartIdOrderByIdAsc(cart.getId()); }
+
+    private Cart lockCart(String cookie) {
+        return carts.lockById(requireCart(cookie).getId()).orElseThrow(this::missingCart);
+    }
 
     private CartItem ownedItem(Cart cart, Long id) {
         return items.findByIdAndCartId(id, cart.getId()).orElseThrow(() ->

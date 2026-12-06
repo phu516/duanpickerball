@@ -6,7 +6,7 @@ import { money } from '../../../shared/utils/format';
 import './CartPage.css';
 
 export default function CartPage() {
-  const { cart, change, error: cartError, cartLoading, cartSyncing, cartBlocked, isCartPending } = useCart();
+  const { cart, change, error: cartError, cartLoading, cartSyncing, cartBlocked, isCartPending, refreshCart } = useCart();
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
   useEffect(() => { window.scrollTo(0, 0); }, []);
@@ -27,7 +27,7 @@ export default function CartPage() {
       <div><span className="eyebrow">PICKLEZONE SHOP</span><h1>Giỏ hàng của bạn</h1><p>{cart.length ? `${count} sản phẩm đã sẵn sàng cho trận đấu` : 'Chọn món đồ yêu thích cho trận đấu tiếp theo.'}</p></div>
       <a href="#/products" className="cart-back"><ArrowLeft size={17}/> Tiếp tục mua sắm</a>
     </div>
-    {(error || cartError) && <p className="inline-message error" role="alert">{error || cartError}</p>}
+    {(error || cartError) && <p className="inline-message error" role="alert">{error || cartError} <button type="button" disabled={cartSyncing} onClick={() => { setError(''); refreshCart(); }}>Tải lại giỏ</button></p>}
     {cartSyncing && <p role="status">Đang đồng bộ giỏ hàng…</p>}
     {cartLoading ? <div className="cart-empty" role="status">Đang tải giỏ hàng…</div>
       : cart.length ? <div className="cart-layout">
