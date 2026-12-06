@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Minus, Plus, ShoppingBag, Truck } from 'lucide-react';
-import { productApi } from '../api/productApi';
+import { productApi, cachedProduct } from '../api/productApi';
 import { useCart } from '../../../app/providers';
 import { money } from '../../../shared/utils/format';
 import ProductPhoto from '../components/ProductPhoto';
@@ -13,22 +13,29 @@ const fulfillmentLabels = {
 };
 
 export default function ProductDetailPage({ id }) {
-  const [product, setProduct] = useState(null);
-  const [variantId, setVariantId] = useState(null);
+  const [product, setProduct] = useState(() => cachedProduct(id) || null);
+  const [variantId, setVariantId] = useState(() => cachedProduct(id)?.variantId ?? null);
   const [quantity, setQuantity] = useState(1);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedProduct(id));
   const [error, setError] = useState('');
+  const [adding, setAdding] = useState(false);
+  const addingRef = useRef(false);
   const { add } = useCart();
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
+    const cached = cachedProduct(id);
+    setProduct(cached || null);
+    setVariantId(cached?.variantId ?? null);
+    setQuantity(1);
+    setLoading(!cached);
     setError('');
     productApi.detail(id)
       .then(data => {
         if (!active) return;
         setProduct(data);
-        setVariantId(data.variantId);
+        setVariantId(current => data.variants?.some(variant => variant.active && variant.id === Number(current))
+          ? current : data.variantId);
       })
       .catch(problem => { if (active) setError(problem.message || 'Không tìm thấy sản phẩm.'); })
       .finally(() => { if (active) setLoading(false); });
@@ -41,12 +48,14 @@ export default function ProductDetailPage({ id }) {
   const imageUrl = selected?.imageUrl || product?.imageUrl;
 
   async function addToCart() {
+    if (addingRef.current) return;
+    addingRef.current = true; setAdding(true);
     try {
       await add(selected.id, product.name, quantity);
       setError('');
     } catch (problem) {
       setError(problem.message || 'Không thể thêm sản phẩm vào giỏ hàng.');
-    }
+    } finally { addingRef.current = false; setAdding(false); }
   }
 
   if (loading) return <section className="container section product-detail-state"><p>Đang tải thông tin sản phẩm…</p></section>;
@@ -83,8 +92,8 @@ export default function ProductDetailPage({ id }) {
             <span>{quantity}</span>
             <button type="button" onClick={() => setQuantity(value => Math.min(stock, value + 1))} disabled={quantity >= stock} aria-label="Tăng số lượng"><Plus size={16}/></button>
           </div>
-          <button type="button" className="btn primary product-detail-add" onClick={addToCart} disabled={!stock}>
-            <ShoppingBag size={18}/> Thêm vào giỏ
+          <button type="button" className="btn primary product-detail-add" onClick={addToCart} disabled={!stock || adding}>
+            <ShoppingBag size={18}/> {adding ? 'Đang thêm…' : 'Thêm vào giỏ'}
           </button>
         </div>
 

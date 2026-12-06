@@ -46,8 +46,18 @@ public class CartService {
 
     @Transactional(readOnly = true)
     public List<CartLine> list(String cookie) {
-        Cart cart = requireCart(cookie);
-        return items.findByCartIdOrderByIdAsc(cart.getId()).stream().map(this::map).toList();
+        return list(requireCart(cookie));
+    }
+
+    private List<CartLine> list(Cart cart) {
+        var lines = items.findByCartIdOrderByIdAsc(cart.getId());
+        if (lines.isEmpty()) return List.of();
+        var productIds = lines.stream().map(item -> item.getVariant().getProduct().getId()).distinct().toList();
+        var productImages = images.findForProducts(productIds).stream()
+                .filter(image -> image.getVariant() != null)
+                .collect(java.util.stream.Collectors.toMap(image -> image.getVariant().getId(),
+                        ProductImage::getUrl, (first, next) -> first));
+        return lines.stream().map(item -> map(item, productImages)).toList();
     }
 
     @Transactional
@@ -64,7 +74,7 @@ public class CartService {
         item.setQuantity(item.getQuantity() + quantity);
         items.save(item);
         cart.touch();
-        return list(cookie);
+        return list(cart);
     }
 
     @Transactional
@@ -75,7 +85,7 @@ public class CartService {
         if (quantity > item.getVariant().available()) throw insufficient();
         item.setQuantity(quantity);
         cart.touch();
-        return list(cookie);
+        return list(cart);
     }
 
     @Transactional
@@ -83,7 +93,7 @@ public class CartService {
         Cart cart = requireCart(cookie);
         items.delete(ownedItem(cart, itemId));
         cart.touch();
-        return list(cookie);
+        return list(cart);
     }
 
     @Transactional
@@ -105,13 +115,9 @@ public class CartService {
                 new BusinessException(HttpStatus.NOT_FOUND, "CART_ITEM_NOT_FOUND", "Không tìm thấy dòng giỏ hàng"));
     }
 
-    private CartLine map(CartItem item) {
+    private CartLine map(CartItem item, Map<Long, String> productImages) {
         ProductVariant variant = item.getVariant();
-        String imageUrl = images.findByProductIdOrderByPrimaryImageDescSortOrderAscIdAsc(
-                variant.getProduct().getId()).stream()
-                .filter(image -> image.getVariant() != null
-                        && image.getVariant().getId().equals(variant.getId()))
-                .map(ProductImage::getUrl).findFirst().orElse(variant.getProduct().getImageUrl());
+        String imageUrl = productImages.getOrDefault(variant.getId(), variant.getProduct().getImageUrl());
         return new CartLine(item.getId(), variant.getId(), variant.getProduct().getName(),
                 variant.getLabel(), variant.getSku(), imageUrl, variant.available(),
                 variant.getPrice(), item.getQuantity(),

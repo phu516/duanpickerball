@@ -293,6 +293,12 @@ public class PaymentService {
         for (Payment payment : list) {
             if (!payment.getStatus().equals("PENDING") || !payment.getPurpose().equals(purpose)
                     || !payment.getProvider().equals(providerCode)) continue;
+            // Reuse a complete, live checkout. Webhooks and polling reconcile its status.
+            if (payment.getExpiresAt() != null && payment.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))
+                    && payment.getAmount().compareTo(amount) == 0
+                    && (!"PAYOS".equals(providerCode) || payment.getQrCode() != null && !payment.getQrCode().isBlank())) {
+                return PaymentResponse.from(payment);
+            }
             syncPayos(payment);
             if (!payment.getStatus().equals("PENDING")) return PaymentResponse.from(payment);
             if (payment.getExpiresAt() != null
