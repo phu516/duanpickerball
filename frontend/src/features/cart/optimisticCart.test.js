@@ -5,6 +5,62 @@ import { createOptimisticCart } from './optimisticCart.js';
 const line = { itemId: 10, variantId: 1, productName: 'Vợt', unitPrice: 100, quantity: 1, lineTotal: 100 };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
+test('thirteen rapid clicks keep thirteen items after synchronization', async () => {
+  let state;
+  let saved = 0;
+  let writes = 0;
+  const store = createOptimisticCart({ open: async () => [], add: async (id, quantity) => {
+    saved += quantity; writes++;
+    return [{ ...line, quantity: saved, lineTotal: saved * 100 }];
+  } }, value => { state = value; });
+  await store.open();
+  const clicks = Array.from({ length: 13 }, () => store.add({ ...line, available: 50 }, 1));
+  assert.equal(state.cart[0].quantity, 13);
+  await Promise.all(clicks);
+  assert.equal(state.cart[0].quantity, 13);
+  assert.equal(saved, 13);
+  assert.equal(writes, 1);
+});
+
+test('two additions of fifteen stay at thirty and exceeding stock preserves the cart', async () => {
+  let state;
+  let saved = 0;
+  const store = createOptimisticCart({ open: async () => [], add: async (id, quantity) => {
+    saved += quantity;
+    return [{ ...line, available: 50, quantity: saved, lineTotal: saved * 100 }];
+  } }, value => { state = value; });
+  await store.open();
+  const product = { ...line, available: 50 };
+  await Promise.all([store.add(product, 15), store.add(product, 15)]);
+  assert.equal(state.cart[0].quantity, 30);
+  assert.equal(saved, 30);
+  assert.throws(() => store.add(product, 21), /tồn kho/);
+  assert.equal(state.cart[0].quantity, 30);
+});
+
+test('a later addition stays visible while the first write finishes', async () => {
+  let state;
+  const writing = deferred();
+  const started = deferred();
+  let saved = 0;
+  let calls = 0;
+  const store = createOptimisticCart({ open: async () => [], add: async (id, quantity) => {
+    calls++;
+    if (calls === 1) { started.resolve(); await writing.promise; }
+    saved += quantity;
+    return [{ ...line, quantity: saved, lineTotal: saved * 100 }];
+  } }, value => { state = value; });
+  await store.open();
+  const first = store.add(line, 15);
+  await started.promise;
+  const second = store.add(line, 15);
+  writing.resolve();
+  await first;
+  assert.equal(state.cart[0].quantity, 30);
+  await second;
+  assert.equal(state.cart[0].quantity, 30);
+});
+
 test('an unrecoverable failure cancels queued additions and exits syncing', async () => {
   let state;
   let writes = 0;
@@ -16,7 +72,7 @@ test('an unrecoverable failure cancels queued additions and exits syncing', asyn
   assert.equal(writes, 1);
   assert.equal(state.syncing, false);
   assert.equal(state.blocked, true);
-  assert.equal(state.cart.length, 0);
+  assert.equal(state.cart[0].quantity, 2);
 });
 
 test('switching accounts cancels queued writes before the new session can receive them', async () => {
@@ -37,7 +93,7 @@ test('adds immediately while a slow server is pending and retains queued additio
   let calls = 0;
   const store = createOptimisticCart({ open: async () => [], add: async () => {
     calls++;
-    if (calls === 1) { await first.promise; return [line]; }
+    if (calls === 1) { await first.promise; return [{ ...line, quantity: 2, lineTotal: 200 }]; }
     return [{ ...line, quantity: 2, lineTotal: 200 }];
   } }, value => { state = value; });
   await store.open();
@@ -49,7 +105,7 @@ test('adds immediately while a slow server is pending and retains queued additio
   first.resolve(); await a; await b;
   assert.equal(state.cart[0].quantity, 2);
   assert.equal(state.syncing, false);
-  assert.equal(calls, 2);
+  assert.equal(calls, 1);
 });
 
 test('failed additions restore confirmed data and expose an error', async () => {

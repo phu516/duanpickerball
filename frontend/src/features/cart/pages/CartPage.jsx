@@ -29,6 +29,7 @@ export default function CartPage() {
     </div>
     {(error || cartError) && <p className="inline-message error" role="alert">{error || cartError} <button type="button" disabled={cartSyncing} onClick={() => { setError(''); refreshCart(); }}>Tải lại giỏ</button></p>}
     {cartSyncing && <p role="status">Đang đồng bộ giỏ hàng…</p>}
+    {cartBlocked && <p role="status">Số lượng hiển thị đang chờ xác nhận. Hãy tải lại giỏ trước khi thanh toán.</p>}
     {cartLoading ? <div className="cart-empty" role="status">Đang tải giỏ hàng…</div>
       : cart.length ? <div className="cart-layout">
         <div className="cart-items" aria-label="Sản phẩm trong giỏ">
