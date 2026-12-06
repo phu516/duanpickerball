@@ -31,13 +31,15 @@ export const lifecycleClock = value => new Intl.DateTimeFormat('vi-VN', {
 
 // Court schedules stay in Vietnam time even when an employee's browser uses another zone.
 export const bookingStartTime = booking => new Date(Date.parse(booking.startAt) + 7 * 60 * 60_000).toISOString().slice(11, 16);
-export function reschedulePreview(booking, time) {
+export function reschedulePreview(booking, time, endTime) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
+  if (endTime !== undefined && !/^([01]\d|2[0-3]):[0-5]\d$/.test(endTime)) return null;
   const day = new Date(Date.parse(booking.startAt) + 7 * 60 * 60_000).toISOString().slice(0, 10);
   const start = Date.parse(`${day}T${time}:00+07:00`);
   const duration = Date.parse(booking.endAt) - Date.parse(booking.startAt);
   if (!Number.isFinite(start) || !Number.isFinite(duration) || duration <= 0) return null;
-  const end = start + duration;
+  const end = endTime === undefined ? start + duration : Date.parse(`${day}T${endTime}:00+07:00`);
+  if (end - start < duration || end <= start) return null;
   const withinHours = start >= Date.parse(`${day}T06:00:00+07:00`) && end <= Date.parse(`${day}T23:00:00+07:00`);
   return { startAt: new Date(start).toISOString(), endAt: new Date(end).toISOString(), withinHours };
 }

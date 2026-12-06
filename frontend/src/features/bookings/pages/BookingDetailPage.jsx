@@ -1,3 +1,4 @@
+import { bookingStatusLabel } from '../bookingLifecycle';
 import { useEffect, useState } from 'react';
 import { navigate } from '../../../app/router';
 import { guestBookingApi } from '../api/guestBookingApi';
@@ -72,7 +73,7 @@ export default function BookingDetailPage({ code }) {
   return <section className="container section narrow">
     <span className="eyebrow">PHIẾU ĐẶT SÂN</span><h1>{code}</h1>
     <div className="detail-card">
-      <div className="detail-top"><h2>{booking.courtName}</h2><span className="badge">{booking.status}</span></div>
+      <div className="detail-top"><h2>{booking.courtName}</h2><span className="badge">{bookingStatusLabel(booking.status)}</span></div>
       <div className="detail-row"><span>Khách đặt</span><b>{booking.guestName}</b></div>
       <div className="detail-row"><span>Giờ chơi</span><b>{localTime(booking.startAt)} – {localTime(booking.endAt)}</b></div>
       <div className="detail-row"><span>Tổng tiền sân</span><b>{money(booking.totalAmount)}</b></div>

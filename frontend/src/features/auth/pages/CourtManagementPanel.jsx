@@ -1,3 +1,4 @@
+import { bookingStatusLabel } from '../../bookings/bookingLifecycle';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckCircle2, X } from 'lucide-react';
@@ -350,7 +351,7 @@ export default function CourtManagementPanel({ courts, onChanged }) {
       {detailsLoading ? <p role="status">Đang tải chi tiết sân...</p> : <>
         <div className="court-detail-section">
           <div className="section-heading"><div><h3>Lịch đặt sân</h3><p>Thông tin khách, ngày giờ và trạng thái phiếu.</p></div><div className="court-detail-filters"><button type="button" className={bookingFilter === 'upcoming' ? 'active' : ''} onClick={() => setBookingFilter('upcoming')}>Sắp tới</button><button type="button" className={bookingFilter === 'all' ? 'active' : ''} onClick={() => setBookingFilter('all')}>Tất cả</button></div></div>
-          {selectedBookings.length === 0 ? <div className="empty-card">{bookingFilter === 'upcoming' ? 'Sân này chưa có lượt đặt sắp tới.' : 'Sân này chưa có phiếu đặt nào.'}</div> : <div className="table-scroll"><table className="court-detail-table"><thead><tr><th>Mã phiếu</th><th>Khách đặt</th><th>Ngày khách đặt</th><th>Ngày, giờ bắt đầu</th><th>Giờ kết thúc</th><th>Trạng thái</th></tr></thead><tbody>{selectedBookings.slice().sort((a, b) => new Date(a.startAt) - new Date(b.startAt)).map(item => <tr key={item.id}><td><b>{item.bookingCode}</b></td><td>{item.guestName}<small>{item.guestPhone}</small></td><td>{localDateTime(item.createdAt)}</td><td>{localDateTime(item.startAt)}</td><td>{new Date(item.endAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })}</td><td><span className="badge">{item.status}</span></td></tr>)}</tbody></table></div>}
+          {selectedBookings.length === 0 ? <div className="empty-card">{bookingFilter === 'upcoming' ? 'Sân này chưa có lượt đặt sắp tới.' : 'Sân này chưa có phiếu đặt nào.'}</div> : <div className="table-scroll"><table className="court-detail-table"><thead><tr><th>Mã phiếu</th><th>Khách đặt</th><th>Ngày khách đặt</th><th>Ngày, giờ bắt đầu</th><th>Giờ kết thúc</th><th>Trạng thái</th></tr></thead><tbody>{selectedBookings.slice().sort((a, b) => new Date(a.startAt) - new Date(b.startAt)).map(item => <tr key={item.id}><td><b>{item.bookingCode}</b></td><td>{item.guestName}<small>{item.guestPhone}</small></td><td>{localDateTime(item.createdAt)}</td><td>{localDateTime(item.startAt)}</td><td>{new Date(item.endAt).toLocaleTimeString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit' })}</td><td><span className="badge">{bookingStatusLabel(item.status)}</span></td></tr>)}</tbody></table></div>}
         </div>
 
         {(() => {

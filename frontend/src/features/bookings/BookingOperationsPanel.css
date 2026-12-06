@@ -20,7 +20,7 @@
 .booking-schedule-button>b{font-size:14px;color:#005f8c}
 .booking-schedule-button small{margin:0!important}
 .booking-schedule-button:hover{background:#f0f8fc}
-.booking-schedule-button:focus-visible,.booking-dialog-action:focus-visible,.booking-dialog-back:focus-visible,.booking-dialog-close:focus-visible{outline:3px solid #1682b2;outline-offset:-3px}
+.booking-schedule-button:focus-visible,.booking-dialog-action:focus-visible,.booking-dialog-back:focus-visible,.booking-operation-close:focus-visible{outline:3px solid #1682b2;outline-offset:-3px}
 .booking-open-hint{color:#0b739c;font-size:11px;font-weight:600}
 .booking-overview .badge{display:inline-block;line-height:1.5;white-space:normal}
 .booking-operations .badge[data-status=CHECKED_IN],.booking-operation-dialog .badge[data-status=CHECKED_IN]{background:#e5f5ec;color:#216244}
@@ -30,7 +30,7 @@
 .booking-operation-warning{max-width:220px;color:#9b4a15;font-size:12px;line-height:1.5}
 .booking-operation-backdrop{position:fixed;inset:0;z-index:10010;background:#18344480;display:grid;place-items:center;padding:20px;overflow:auto}
 .booking-operation-dialog{background:#fff;border:1px solid #e1e9ed;border-radius:20px;width:min(720px,100%);max-height:90vh;max-height:90dvh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 24px 80px #142f4b40}
-.booking-dialog-header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:24px 26px 20px;border-bottom:1px solid #e9eff3;flex:none}
+.booking-dialog-header{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:24px 26px 20px;border-bottom:1px solid #e9eff3;flex:none}
 .booking-dialog-header .eyebrow{font-size:10px;overflow-wrap:anywhere}
 .booking-dialog-header h2{font-size:23px;margin:7px 0 0;color:#163a50;letter-spacing:-.025em}
 .booking-dialog-header h2:focus,.booking-operations>h2:focus{outline:none}
@@ -39,7 +39,7 @@
 .booking-dialog-navigation button.active{color:#006194;border-bottom-color:#006194}
 .booking-dialog-navigation button:focus-visible{outline:2px solid #1682b2;outline-offset:-2px;border-radius:4px}
 .booking-dialog-navigation button:disabled{opacity:.5;cursor:not-allowed}
-.booking-dialog-close{display:grid;place-items:center;flex:none;width:34px;height:34px;border:1px solid #e1e9ef;border-radius:50%;background:#f7fafc;color:#577080;font-size:24px;line-height:1;cursor:pointer}
+.booking-operation-close{display:grid;place-items:center;flex:none;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border:1px solid #e1e9ef;border-radius:50%;background:#f7fafc;color:#577080;font-size:24px;line-height:1;cursor:pointer}
 .booking-dialog-body{padding:24px 26px;overflow:auto;overscroll-behavior:contain}
 .booking-dialog-body h3{font-size:14px;color:#23485d;margin:22px 0 12px}
 .booking-dialog-back{border:0;background:transparent;color:#0876a1;padding:0 0 16px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;text-align:left}
@@ -58,7 +58,7 @@
 .booking-dialog-actions-danger{border-top:1px solid #e8eef2;padding-top:18px;margin-top:20px}
 .booking-dialog-action.warning{background:#fff8ec;border-color:#f5e4c8;color:#94611c}
 .booking-dialog-action.danger{background:#fff3f3;border-color:#f3d9db;color:#af353d}
-.booking-dialog-action:disabled,.booking-dialog-close:disabled{opacity:.5;cursor:not-allowed}
+.booking-dialog-action:disabled,.booking-operation-close:disabled{opacity:.5;cursor:not-allowed}
 .booking-dialog-actions small{display:block;font-size:10px;color:#7c8d98;line-height:1.5;margin:5px 2px 0}
 .booking-operation-dialog label{display:grid;gap:7px;margin:0}
 .booking-operation-dialog textarea{min-height:90px}
@@ -100,3 +100,9 @@
 .booking-detail-times .booking-times{grid-template-columns:1fr}
 }
 @media(max-width:380px){.booking-detail-grid{grid-template-columns:1fr}.booking-dialog-actions{grid-template-columns:1fr}}
+
+.booking-operation-close svg{display:block;flex:none}
+.booking-operation-close:hover{background:#eaf4ff;color:#006194}
+.booking-dialog-header>div{min-width:0}
+.booking-reschedule-times{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:640px){.booking-reschedule-times{grid-template-columns:1fr}}

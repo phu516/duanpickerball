@@ -1,3 +1,4 @@
+import { orderStatusLabel } from '../../../shared/utils/labels';
 import { useEffect, useRef, useState } from 'react';
 import { orderApi } from '../api/orderApi';
 import { paymentApi } from '../../payments/api/paymentApi';
@@ -93,7 +94,7 @@ export default function OrderDetailPage({ code }) {
     <span className="eyebrow">ĐƠN HÀNG</span><h1>{code}</h1>
     {message && <p className="inline-message">{message}</p>}
     {order && <div className="detail-card">
-      <div className="detail-top"><h2>{order.guestName}</h2><span className="badge">{order.status}</span></div>
+      <div className="detail-top"><h2>{order.guestName}</h2><span className="badge">{orderStatusLabel(order.status)}</span></div>
       <p>{order.fulfillmentMethod === 'COURT_DELIVERY' ? `Giao tới ${order.courtName}` : order.fulfillmentMethod === 'HOME_DELIVERY' ? 'Giao tận nơi' : 'Nhận tại cửa hàng'}</p>
       {order.deliveryAddress && <p><b>{order.fulfillmentMethod === 'COURT_DELIVERY' ? 'Ghi chú điểm giao:' : 'Địa chỉ nhận hàng:'}</b> {order.deliveryAddress}</p>}
       {order.items.map((item, index) => <div key={index} className="detail-row"><span>{item.productName} × {item.quantity}</span><b>{money(item.unitPrice * item.quantity)}</b></div>)}

@@ -37,12 +37,13 @@ public class BookingService {
     private final IdempotencyService idempotency;
     private final PaymentLinkLifecycleService paymentLinks;
     private final org.springframework.context.ApplicationEventPublisher publisher;
+    private final BookingOperationsQueries operations;
 
     public BookingService(BookingRepository bookings, BookingCancellationRepository cancellations,
                           CourtService courts, GuestAccessService guestAccess, ObjectMapper mapper,
                           BookingPolicyService policies, AuditService audit,
                           IdempotencyService idempotency, PaymentLinkLifecycleService paymentLinks,
-                          org.springframework.context.ApplicationEventPublisher publisher) {
+                          org.springframework.context.ApplicationEventPublisher publisher, BookingOperationsQueries operations) {
         this.bookings = bookings;
         this.cancellations = cancellations;
         this.courts = courts;
@@ -53,6 +54,7 @@ public class BookingService {
         this.idempotency = idempotency;
         this.paymentLinks = paymentLinks;
         this.publisher = publisher;
+        this.operations = operations;
     }
 
     @Transactional
@@ -175,21 +177,38 @@ public class BookingService {
 
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public BookingResponse reschedule(Long id, BookingRescheduleRequest request) {
+        return changeSchedule(id, request, true).booking();
+    }
+
+    public record ScheduleQuote(BookingResponse booking, OffsetDateTime startAt, OffsetDateTime endAt,
+                                java.math.BigDecimal additionalAmount, java.math.BigDecimal totalAmount,
+                                java.math.BigDecimal paidAmount, java.math.BigDecimal remainingAmount) {}
+
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public ScheduleQuote previewReschedule(Long id, BookingRescheduleRequest request) {
+        return changeSchedule(id, request, false);
+    }
+
+    private ScheduleQuote changeSchedule(Long id, BookingRescheduleRequest request, boolean save) {
         Long courtId = bookings.findCourtId(id).orElseThrow(() -> new BusinessException(
                 HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy phiếu"));
         Court court = courts.lock(courtId);
         Booking booking = lockById(id);
-        if (!List.of("CONFIRMED", "ARRIVED").contains(booking.getStatus())) {
-            throw conflict("RESCHEDULE_NOT_ALLOWED", "Chỉ đổi giờ cho phiếu chưa nhận sân.");
+        if (!List.of("CONFIRMED", "ARRIVED", "CHECKED_IN").contains(booking.getStatus())) {
+            throw conflict("RESCHEDULE_NOT_ALLOWED", "Chỉ đổi giờ cho phiếu chưa nhận sân hoặc đang chơi.");
         }
         LocalDateTime expected = LocalDateTime.ofInstant(request.expectedStartAt().toInstant(), ZoneOffset.UTC);
         LocalDateTime start = LocalDateTime.ofInstant(request.startAt().toInstant(), ZoneOffset.UTC);
-        if (!booking.getStartAt().equals(expected)) {
+        if (!booking.getStartAt().equals(expected) || (request.expectedEndAt() != null
+                && !booking.getEndAt().equals(LocalDateTime.ofInstant(request.expectedEndAt().toInstant(), ZoneOffset.UTC)))) {
             throw conflict("BOOKING_SCHEDULE_CHANGED", "Lịch phiếu đã thay đổi. Vui lòng đóng và mở lại phiếu để kiểm tra lịch mới.");
         }
-        if (start.equals(booking.getStartAt())) return BookingResponse.from(booking, null);
+        boolean changedStart = !start.equals(booking.getStartAt());
+        if ("CHECKED_IN".equals(booking.getStatus()) && changedStart) {
+            throw conflict("RESCHEDULE_NOT_ALLOWED", "Phiếu đang chơi chỉ được gia hạn giờ kết thúc, giữ nguyên giờ bắt đầu.");
+        }
         if (start.getSecond() != 0 || start.getNano() != 0
-                || start.isBefore(LocalDateTime.now(ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MINUTES))) {
+                || (changedStart && start.isBefore(LocalDateTime.now(ZoneOffset.UTC).truncatedTo(java.time.temporal.ChronoUnit.MINUTES)))) {
             throw conflict("INVALID_RESCHEDULE_TIME", "Chọn giờ bắt đầu từ phút hiện tại trở đi, chính xác đến phút.");
         }
         if (!start.atZone(ZoneOffset.UTC).withZoneSameInstant(CourtService.LOCAL_ZONE).toLocalDate()
@@ -197,16 +216,46 @@ public class BookingService {
             throw conflict("RESCHEDULE_DIFFERENT_DATE", "Chức năng đổi giờ giữ nguyên ngày chơi của phiếu.");
         }
         LocalDateTime oldStart = booking.getStartAt(), oldEnd = booking.getEndAt();
-        LocalDateTime end = start.plus(Duration.between(oldStart, oldEnd));
+        LocalDateTime originalDurationEnd = start.plus(Duration.between(oldStart, oldEnd));
+        LocalDateTime end = request.endAt() == null ? originalDurationEnd
+                : LocalDateTime.ofInstant(request.endAt().toInstant(), ZoneOffset.UTC);
+        if (request.endAt() != null && request.expectedEndAt() == null) {
+            throw conflict("BOOKING_SCHEDULE_CHANGED", "Vui lòng tải lại phiếu trước khi đổi giờ kết thúc.");
+        }
+        if (end.getSecond() != 0 || end.getNano() != 0 || end.isBefore(originalDurationEnd)
+                || !end.isAfter(start) || (!end.equals(oldEnd) && !end.isAfter(LocalDateTime.now(ZoneOffset.UTC)))) {
+            throw conflict("INVALID_RESCHEDULE_END", "Giờ kết thúc mới phải giữ nguyên hoặc tăng thời lượng, chính xác đến phút và ở tương lai.");
+        }
         courts.assertRescheduleAllowed(court, id, start, end);
+        var segments = courts.extensionPrices(court, originalDurationEnd, end);
+        var additional = segments.stream().map(BookingQuote.PriceSegment::amount)
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
+        if (save && request.expectedAdditionalAmount() != null && additional.compareTo(request.expectedAdditionalAmount()) != 0) {
+            throw conflict("BOOKING_PRICE_CHANGED", "Giá chơi thêm đã thay đổi. Vui lòng mở lại Đổi giờ để kiểm tra tiền mới.");
+        }
+        var total = booking.getTotalAmount().add(additional);
+        var balance = operations.balance(id, total);
+        if (!save) return new ScheduleQuote(BookingResponse.from(booking, null), start.atOffset(ZoneOffset.UTC),
+                end.atOffset(ZoneOffset.UTC), additional, total, balance.paidAmount(), balance.remainingAmount());
+        if (!changedStart && end.equals(oldEnd)) return new ScheduleQuote(BookingResponse.from(booking, null),
+                start.atOffset(ZoneOffset.UTC), end.atOffset(ZoneOffset.UTC), additional, total, balance.paidAmount(), balance.remainingAmount());
+        if (additional.signum() > 0) {
+            var snapshot = mapper.createObjectNode();
+            snapshot.set("previous", mapper.readTree(booking.getPriceSnapshot()));
+            snapshot.set("extension", mapper.valueToTree(segments));
+            booking.addExtensionCharge(additional, mapper.writeValueAsString(snapshot));
+            paymentLinks.cancelForBooking(id);
+        }
         booking.reschedule(start, end);
         var format = java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy");
         java.util.function.Function<LocalDateTime, String> display = time -> time.atZone(ZoneOffset.UTC)
                 .withZoneSameInstant(CourtService.LOCAL_ZONE).format(format);
         audit.record("BOOKING_RESCHEDULED", "BOOKING", id, "Lịch cũ: " + display.apply(oldStart) + " – " + display.apply(oldEnd)
-                + ". Lịch mới: " + display.apply(start) + " – " + display.apply(end) + ". Giữ nguyên thời lượng, tiền sân và tiền cọc.");
+                + ". Lịch mới: " + display.apply(start) + " – " + display.apply(end) + ". Tiền phát sinh: " + additional
+                + " VND. Tổng tiền sân: " + total + " VND. Giữ nguyên tiền cọc và các khoản đã thanh toán.");
         publisher.publishEvent(new BookingUpdates.LifecycleChanged(id));
-        return BookingResponse.from(booking, null);
+        return new ScheduleQuote(BookingResponse.from(booking, null), start.atOffset(ZoneOffset.UTC),
+                end.atOffset(ZoneOffset.UTC), additional, total, balance.paidAmount(), balance.remainingAmount());
     }
 
     @Transactional

@@ -53,6 +53,12 @@ public class AdminBookingController {
         return bookings.reschedule(id, request);
     }
 
+    @PostMapping("/{id}/reschedule-preview")
+    public BookingService.ScheduleQuote previewReschedule(@PathVariable Long id,
+            @Valid @RequestBody com.pickleball.booking.dto.BookingRescheduleRequest request) {
+        return bookings.previewReschedule(id, request);
+    }
+
     @PostMapping("/{id}/arrive")
     public BookingResponse arrive(@PathVariable("id") Long id, @Valid @RequestBody(required = false) BookingLifecycleRequest request) { return bookings.arrive(id, request, true); }
 

@@ -408,6 +408,109 @@ class BookingServiceIntegrationTest {
     }
 
     @Test
+    void extensionPreviewDoesNotSaveAndPlayingExtensionPreservesPaidMoney() {
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        original.checkIn(original.getStartAt(), original.getStartAt());
+        bookingRecords.saveAndFlush(original);
+        paymentService.manual(original.getId(), null, "BALANCE", BigDecimal.valueOf(240000), "CASH", "Đã thu");
+        var request = extensionRequest(original, 11, 0);
+        var quote = bookings.previewReschedule(original.getId(), request);
+        assertEquals(0, BigDecimal.valueOf(120000).compareTo(quote.additionalAmount()));
+        assertEquals(0, BigDecimal.valueOf(360000).compareTo(quote.totalAmount()));
+        assertEquals(0, BigDecimal.valueOf(240000).compareTo(quote.paidAmount()));
+        assertEquals(0, BigDecimal.valueOf(120000).compareTo(quote.remainingAmount()));
+        assertEquals(localStart(10, 0), bookingRecords.findById(original.getId()).orElseThrow().getEndAt());
+        var saved = bookings.reschedule(original.getId(), request);
+        assertEquals("CHECKED_IN", saved.status());
+        assertEquals(original.getStartAt().atOffset(ZoneOffset.UTC), saved.startAt());
+        assertEquals(0, BigDecimal.valueOf(360000).compareTo(saved.totalAmount()));
+        assertEquals(0, original.getDepositRequired().compareTo(saved.depositRequired()));
+        assertEquals(0, BigDecimal.valueOf(120000).compareTo(operationQueries.balance(original.getId(), saved.totalAmount()).remainingAmount()));
+        assertEquals("BOOKING_SCHEDULE_CHANGED", assertThrows(BusinessException.class,
+                () -> bookings.reschedule(original.getId(), request)).code());
+    }
+
+    @Test
+    void extensionUsesEachPriceBandAndChargesOnlyExtraMinutes() {
+        prices.deleteAll(prices.findByCourtId(court.getId()));
+        int day = start.getDayOfWeek().getValue();
+        prices.save(new CourtPriceRule(court, day, LocalTime.of(6, 0), LocalTime.of(10, 30),
+                BigDecimal.valueOf(120000), start.toLocalDate(), null));
+        prices.save(new CourtPriceRule(court, day, LocalTime.of(10, 30), LocalTime.of(23, 0),
+                BigDecimal.valueOf(180000), start.toLocalDate(), null));
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        var saved = bookings.reschedule(original.getId(), extensionRequest(original, 11, 0));
+        assertEquals(0, BigDecimal.valueOf(390000).compareTo(saved.totalAmount()));
+        var next = bookings.reschedule(original.getId(), new com.pickleball.booking.dto.BookingRescheduleRequest(
+                saved.startAt(), saved.startAt(), localStart(11, 15).atOffset(ZoneOffset.UTC), saved.endAt()));
+        assertEquals(0, BigDecimal.valueOf(435000).compareTo(next.totalAmount()));
+    }
+
+    @Test
+    void extensionRejectsOverlapShorteningClosingHoursMissingPricesAndChangedPrices() {
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        Booking next = confirmedBookingAt(localStart(10, 30));
+        assertEquals("COURT_UNAVAILABLE", assertThrows(BusinessException.class,
+                () -> bookings.reschedule(original.getId(), extensionRequest(original, 11, 0))).code());
+        bookingRecords.deleteById(next.getId());
+        assertEquals("INVALID_RESCHEDULE_END", assertThrows(BusinessException.class,
+                () -> bookings.reschedule(original.getId(), extensionRequest(original, 9, 0))).code());
+        assertEquals("OUTSIDE_OPENING_HOURS", assertThrows(BusinessException.class,
+                () -> bookings.reschedule(original.getId(), extensionRequest(original, 23, 1))).code());
+        var changedPrice = new com.pickleball.booking.dto.BookingRescheduleRequest(original.getStartAt().atOffset(ZoneOffset.UTC),
+                original.getStartAt().atOffset(ZoneOffset.UTC), localStart(11, 0).atOffset(ZoneOffset.UTC),
+                original.getEndAt().atOffset(ZoneOffset.UTC), BigDecimal.ONE);
+        assertEquals("BOOKING_PRICE_CHANGED", assertThrows(BusinessException.class,
+                () -> bookings.reschedule(original.getId(), changedPrice)).code());
+        prices.deleteAll(prices.findByCourtId(court.getId()));
+        assertEquals("PRICE_RULE_MISSING_OR_OVERLAP", assertThrows(BusinessException.class,
+                () -> bookings.reschedule(original.getId(), extensionRequest(original, 11, 0))).code());
+        assertEquals(0, BigDecimal.valueOf(240000).compareTo(bookings.adminDetail(original.getId()).totalAmount()));
+    }
+
+    @Test
+    void playingBookingCanExtendAfterStartHasPassed() {
+        var localNow = java.time.ZonedDateTime.now(com.pickleball.court.service.CourtService.LOCAL_ZONE);
+        // Use a past playing start with a future end, on today's date, within opening hours.
+        org.junit.jupiter.api.Assumptions.assumeTrue(localNow.getHour() >= 7 && localNow.getHour() < 21);
+        Booking original = confirmedBookingAt(localNow.minusHours(1).withSecond(0).withNano(0)
+                .withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime());
+        original.checkIn(); bookingRecords.saveAndFlush(original);
+        var from = original.getStartAt().atOffset(ZoneOffset.UTC);
+        var to = original.getEndAt().atOffset(ZoneOffset.UTC);
+        var saved = bookings.reschedule(original.getId(), new com.pickleball.booking.dto.BookingRescheduleRequest(from, from, to.plusMinutes(30), to));
+        assertEquals("CHECKED_IN", saved.status());
+        assertEquals(0, BigDecimal.valueOf(300000).compareTo(saved.totalAmount()));
+    }
+
+    private com.pickleball.booking.dto.BookingRescheduleRequest extensionRequest(Booking booking, int hour, int minute) {
+        return new com.pickleball.booking.dto.BookingRescheduleRequest(booking.getStartAt().atOffset(ZoneOffset.UTC),
+                booking.getStartAt().atOffset(ZoneOffset.UTC), localStart(hour, minute).atOffset(ZoneOffset.UTC),
+                booking.getEndAt().atOffset(ZoneOffset.UTC));
+    }
+
+    @Test
+    void simultaneousExtensionsCannotChargeTheSameExtraHourTwice() throws Exception {
+        Booking original = confirmedBookingAt(localStart(8, 0));
+        var request = extensionRequest(original, 11, 0);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2), go = new CountDownLatch(1);
+        try {
+            java.util.concurrent.Callable<Boolean> extend = () -> {
+                ready.countDown(); go.await();
+                try { bookings.reschedule(original.getId(), request); return true; }
+                catch (BusinessException failure) {
+                    assertEquals("BOOKING_SCHEDULE_CHANGED", failure.code()); return false;
+                }
+            };
+            Future<Boolean> first = pool.submit(extend), second = pool.submit(extend);
+            assertTrue(ready.await(5, TimeUnit.SECONDS)); go.countDown();
+            assertNotEquals(first.get(10, TimeUnit.SECONDS), second.get(10, TimeUnit.SECONDS));
+            assertEquals(0, BigDecimal.valueOf(360000).compareTo(bookings.adminDetail(original.getId()).totalAmount()));
+        } finally { pool.shutdownNow(); }
+    }
+
+    @Test
     void arrivedCustomerCanMoveScheduleWithoutReceivingTheCourt() {
         Booking original = confirmedBookingAt(localStart(8, 0));
         original.arrive(localStart(7, 0), LocalDateTime.now(ZoneOffset.UTC));

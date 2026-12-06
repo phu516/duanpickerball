@@ -90,6 +90,38 @@ public class CourtService {
         return quote(require(courtId), start, end, policies.snapshot(), false);
     }
 
+    // Extensions may start at any minute, including after the original start has passed.
+    // Availability is checked separately against the full schedule, excluding this booking.
+    public List<BookingQuote.PriceSegment> extensionPrices(Court court, LocalDateTime start, LocalDateTime end) {
+        var rules = prices.findByCourtId(court.getId());
+        List<BookingQuote.PriceSegment> segments = new ArrayList<>();
+        var cursor = start.atZone(ZoneOffset.UTC).withZoneSameInstant(LOCAL_ZONE);
+        var finish = end.atZone(ZoneOffset.UTC).withZoneSameInstant(LOCAL_ZONE);
+        while (cursor.isBefore(finish)) {
+            var date = cursor.toLocalDate();
+            var time = cursor.toLocalTime();
+            var matches = rules.stream().filter(rule -> rule.applies(date, time)).toList();
+            if (matches.size() != 1) throw new BusinessException(HttpStatus.CONFLICT,
+                    "PRICE_RULE_MISSING_OR_OVERLAP", "Khung giờ chơi thêm chưa có giá hợp lệ hoặc có giá trùng.");
+            var rule = matches.getFirst();
+            var segmentEnd = cursor.plusMinutes(1);
+            while (segmentEnd.isBefore(finish)) {
+                var nextDate = segmentEnd.toLocalDate();
+                var nextTime = segmentEnd.toLocalTime();
+                var nextRules = rules.stream().filter(candidate -> candidate.applies(nextDate, nextTime)).toList();
+                if (nextRules.size() != 1 || nextRules.getFirst() != rule) break;
+                segmentEnd = segmentEnd.plusMinutes(1);
+            }
+            long minutes = Duration.between(cursor, segmentEnd).toMinutes();
+            var amount = rule.getHourlyPrice().multiply(BigDecimal.valueOf(minutes))
+                    .divide(BigDecimal.valueOf(60), 2, RoundingMode.HALF_UP);
+            segments.add(new BookingQuote.PriceSegment(cursor.toOffsetDateTime(), segmentEnd.toOffsetDateTime(),
+                    rule.getHourlyPrice(), amount));
+            cursor = segmentEnd;
+        }
+        return segments;
+    }
+
     // Booking creation supplies its locked court and one server-side policy snapshot.
     @Transactional
     public BookingQuote quote(Court court, OffsetDateTime start, OffsetDateTime end,

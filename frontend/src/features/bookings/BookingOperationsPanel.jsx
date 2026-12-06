@@ -15,6 +15,9 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
   const [group, setGroup] = useState('active');
   const [dialog, setDialog] = useState(null);
   const [actual, setActual] = useState('');
+  const [endTime, setEndTime] = useState('');
+  const [scheduleQuote, setScheduleQuote] = useState(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
   const [reason, setReason] = useState('');
   const [reasonRequested, setReasonRequested] = useState(false);
   const [error, setError] = useState('');
@@ -26,6 +29,25 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
   const submitting = useRef(false);
   const dialogRef = useRef(null);
   const base = isAdmin ? '/admin/bookings' : '/staff/bookings';
+  const newSchedule = dialog?.action === 'reschedule' ? reschedulePreview(dialog.booking, actual, endTime) : null;
+  const quoteKey = newSchedule ? `${dialog.booking.id}/${newSchedule.startAt}/${newSchedule.endAt}` : '';
+  const quoteReady = !!quoteKey && scheduleQuote?.key === quoteKey;
+  useEffect(() => {
+    setScheduleQuote(null);
+    setQuoteLoading(false);
+    if (dialog?.action !== 'reschedule' || !newSchedule?.withinHours) return undefined;
+    let active = true;
+    setQuoteLoading(true); setError('');
+    const timer = setTimeout(() => {
+      api(`${base}/${dialog.booking.id}/reschedule-preview`, { method: 'POST', body: {
+        startAt: newSchedule.startAt, endAt: newSchedule.endAt,
+        expectedStartAt: dialog.booking.startAt, expectedEndAt: dialog.booking.endAt,
+      } }).then(data => { if (active) setScheduleQuote({ ...data, key: quoteKey }); })
+        .catch(failure => { if (active) setError(failure.message); })
+        .finally(() => { if (active) setQuoteLoading(false); });
+    }, 250);
+    return () => { active = false; clearTimeout(timer); };
+  }, [quoteKey, base, dialog?.action, dialog?.booking.startAt, dialog?.booking.endAt]);
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), ['checkIn', 'complete'].includes(dialog?.action) ? 1000 : 30_000); return () => clearInterval(timer); }, [dialog?.action]);
   useEffect(() => {
     if (!dialog) return undefined;
@@ -72,6 +94,8 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
     if (submitting.current) return;
     setDetailsLoading(['complete', 'history'].includes(action)); setNotice('');
     setNow(Date.now()); setActual(action === 'reschedule' ? bookingStartTime(booking) : ''); setReason(''); setReasonRequested(false); setError(''); setBalance(null); setHistory([]);
+    setEndTime(action === 'reschedule' ? bookingStartTime({ startAt: booking.endAt }) : '');
+    setScheduleQuote(null);
     setDialog({ booking, action });
   }
   async function submit(event) {
@@ -80,9 +104,9 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
     const permitted = availableActions.find(item => item.key === dialog.action);
     if (!permitted || permitted.disabled) { setError('Phiếu đã thay đổi hoặc chưa đủ điều kiện. Vui lòng quay lại chi tiết phiếu.'); return; }
     if (dialog.action === 'cancel' && !reason.trim()) { setError('Vui lòng nhập lý do hủy phiếu.'); return; }
-    const preview = dialog.action === 'reschedule' ? reschedulePreview(dialog.booking, actual) : null;
-    if (dialog.action === 'reschedule' && (!preview || !preview.withinHours)) {
-      setError('Lịch mới phải nằm trong 06:00–23:00 cùng ngày và giữ nguyên thời lượng.'); return;
+    const preview = dialog.action === 'reschedule' ? reschedulePreview(dialog.booking, actual, endTime) : null;
+    if (dialog.action === 'reschedule' && (!preview || !preview.withinHours || !quoteReady || quoteLoading)) {
+      setError('Chọn lịch trong 06:00–23:00 cùng ngày, không giảm thời lượng và chờ kiểm tra tiền sân.'); return;
     }
     const submittedAt = Date.now(); setNow(submittedAt);
     if (dialog.action !== 'cancel' && (reasonRequested || needsLifecycleReason(currentBooking, dialog.action, null, submittedAt)) && !reason.trim()) {
@@ -91,7 +115,7 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
     submitting.current = true; setBusy(true); setError('');
     try {
       const saved = dialog.action === 'cancel' ? await onCancel(currentBooking, reason.trim()) : await onAction(dialog.booking.id, dialog.action, preview
-        ? { startAt: preview.startAt, expectedStartAt: dialog.booking.startAt }
+        ? { startAt: preview.startAt, endAt: preview.endAt, expectedStartAt: dialog.booking.startAt, expectedEndAt: dialog.booking.endAt, expectedAdditionalAmount: scheduleQuote.additionalAmount }
         : dialog.action === 'complete' ? {} : { reason: reason.trim() || null });
       setDialog({ booking: saved || currentBooking, action: 'details' });
       setBalance(null); setHistory([]); setDetailsLoading(false);
@@ -105,7 +129,6 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
   const selected = bookingGroups.find(item => item[0] === group)?.[2];
   const rows = selected ? bookings.filter(booking => selected.includes(booking.status)) : bookings;
   const requiredReason = dialog && (reasonRequested || dialog.action === 'cancel' || needsLifecycleReason(currentBooking, dialog.action, null, now));
-  const newSchedule = dialog?.action === 'reschedule' ? reschedulePreview(dialog.booking, actual) : null;
   return <div className="table-card booking-operations">
     <h2 ref={headingRef} tabIndex={-1}>Phiếu đặt sân</h2>
     <BookingGroupFilter bookings={bookings} value={group} onChange={setGroup}/>
@@ -117,7 +140,7 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
       <td data-label="Giờ thực tế"><BookingTimes booking={booking}/></td>
     </tr>)}</tbody></table></div>{!rows.length && <p>Không có phiếu trong nhóm này.</p>}
     {dialog && createPortal(<div className="booking-operation-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !submitting.current) setDialog(null); }}><section ref={dialogRef} className="booking-operation-dialog" role="dialog" aria-modal="true" aria-labelledby="booking-operation-title" aria-busy={busy}>
-      <header className="booking-dialog-header"><div><span className="eyebrow">PHIẾU ĐẶT SÂN · {currentBooking.bookingCode}</span><h2 id="booking-operation-title" tabIndex={-1}>{actionLabels[dialog.action]}</h2></div><button type="button" className="booking-dialog-close" aria-label="Đóng chi tiết phiếu" disabled={busy} onClick={() => setDialog(null)}>×</button></header>
+      <header className="booking-dialog-header"><div><span className="eyebrow">PHIẾU ĐẶT SÂN · {currentBooking.bookingCode}</span><h2 id="booking-operation-title" tabIndex={-1}>{actionLabels[dialog.action]}</h2></div><button type="button" className="booking-operation-close" aria-label="Đóng chi tiết phiếu" disabled={busy} onClick={() => setDialog(null)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
       <BookingDialogNavigation action={dialog.action} busy={busy} onSelect={action => open(currentBooking, action)}/>
       <div className="booking-dialog-body">
       {!['details', 'history'].includes(dialog.action) && <button type="button" className="booking-dialog-back" disabled={busy} onClick={() => open(currentBooking)}>← Quay lại chi tiết phiếu</button>}
@@ -134,16 +157,25 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
       {dialog.action === 'history' ? <div>{history.map((entry, index) => <article className="booking-operation-history" key={index}><b>{historyLabels[entry.action] || entry.action}</b><p>{entry.reason}</p><small>{entry.actor || 'Hệ thống'} · Ghi nhận {localTime(entry.recordedAt)}</small></article>)}{!detailsLoading && !history.length && !error && <p>Chưa có thao tác được ghi nhận.</p>}</div>
         : <form className="form-stack" onSubmit={submit}>
           {dialog.action === 'reschedule' ? <>
-            <label>Giờ bắt đầu mới<input type="time" step="60" min="06:00" max="23:00" required disabled={busy} value={actual} onChange={event => setActual(event.target.value)}/></label>
-            {newSchedule && <div className="detail-card"><p><b>Lịch mới:</b> {localTime(newSchedule.startAt)} – {localTime(newSchedule.endAt)}</p><p>Giữ nguyên thời lượng, tiền sân {money(dialog.booking.totalAmount)} và tiền cọc.</p>{!newSchedule.withinHours && <p className="inline-message error">Lịch mới vượt giờ mở cửa 06:00–23:00.</p>}</div>}
-            <p>Hệ thống kiểm tra sân trống khi xác nhận. Đổi giờ chưa bàn giao sân cho khách.</p>
+            <div className="booking-reschedule-times"><label>Giờ bắt đầu mới<input type="time" step="60" min="06:00" max="23:00" required disabled={busy || currentBooking.status === 'CHECKED_IN'} value={actual} onChange={event => {
+              const moved = reschedulePreview(dialog.booking, event.target.value);
+              setActual(event.target.value);
+              if (moved) setEndTime(bookingStartTime({ startAt: moved.endAt }));
+              setScheduleQuote(null);
+            }}/></label>
+            <label>Giờ kết thúc mới<input type="time" step="60" min="06:00" max="23:00" required disabled={busy} value={endTime} onChange={event => { setEndTime(event.target.value); setScheduleQuote(null); }}/></label></div>
+            {currentBooking.status === 'CHECKED_IN' && <p>Phiếu đang chơi: giữ nguyên giờ bắt đầu, chọn giờ kết thúc muộn hơn để gia hạn.</p>}
+            {newSchedule ? <div className="detail-card"><p><b>Lịch mới:</b> {localTime(newSchedule.startAt)} – {localTime(newSchedule.endAt)}</p>{!newSchedule.withinHours && <p className="inline-message error">Lịch mới vượt giờ mở cửa 06:00–23:00.</p>}</div> : <p className="inline-message error">Giờ kết thúc phải sau giờ bắt đầu và không giảm thời lượng đã đặt.</p>}
+            {quoteLoading && <p role="status">Đang kiểm tra lịch trống và tính tiền…</p>}
+            {quoteReady && <div className="booking-settlement" aria-live="polite"><div><span>Tiền chơi thêm</span><b>{money(scheduleQuote.additionalAmount)}</b></div><div><span>Tổng tiền sân mới</span><b>{money(scheduleQuote.totalAmount)}</b></div><div><span>Đã thu (sau hoàn tiền)</span><b>{money(scheduleQuote.paidAmount)}</b></div><div className="booking-settlement-remaining"><span>Còn phải thu</span><strong>{money(scheduleQuote.remainingAmount)}</strong></div><small>Giữ nguyên tiền cọc và tiền đã thu. Gia hạn không tự ghi nhận thanh toán.</small></div>}
+            <p>Hệ thống kiểm tra lại lịch trống và giá khi xác nhận.</p>
           </> : ['checkIn', 'complete'].includes(dialog.action) && <LifecycleRecordingTime now={now} action={dialog.action}/>}
           {dialog.action === 'cancel' && <p>Hủy phiếu đặt sân này. Vui lòng nhập lý do; các khoản thanh toán được đối soát theo quy trình hiện tại.</p>}
           {dialog.action === 'restore' && <p>Đưa phiếu về Chưa nhận sân để quản lý tiếp tục xử lý. Phí không đến và các khoản thanh toán được giữ lại để đối soát.</p>}
           {dialog.action === 'checkIn' && requiredReason && <p className="booking-late-notice">Đã quá giờ bắt đầu đặt sân. Vui lòng ghi lý do nhận sân muộn.</p>}
           {dialog.action === 'complete' && balance && <BookingSettlement balance={balance}/>}
           <BookingReasonField action={dialog.action} required={requiredReason} reason={reason} busy={busy} onChange={setReason}/>
-          <button type="submit" className={`btn ${dialog.action === 'cancel' ? 'danger' : 'primary'}`}  disabled={busy || detailsLoading || (dialog.action === 'complete' && !balance) || (dialog.action === 'reschedule' && !newSchedule?.withinHours)}>{busy ? 'Đang lưu…' : dialog.action === 'reschedule' ? 'Xác nhận đổi giờ' : dialog.action === 'cancel' ? 'Xác nhận hủy phiếu' : dialog.action === 'checkIn' ? 'Xác nhận nhận sân' : dialog.action === 'complete' ? 'Xác nhận trả sân' : 'Xác nhận'}</button>
+          <button type="submit" className={`btn ${dialog.action === 'cancel' ? 'danger' : 'primary'}`}  disabled={busy || detailsLoading || (dialog.action === 'complete' && !balance) || (dialog.action === 'reschedule' && (!newSchedule?.withinHours || !quoteReady || quoteLoading))}>{busy ? 'Đang lưu…' : dialog.action === 'reschedule' ? 'Xác nhận đổi giờ' : dialog.action === 'cancel' ? 'Xác nhận hủy phiếu' : dialog.action === 'checkIn' ? 'Xác nhận nhận sân' : dialog.action === 'complete' ? 'Xác nhận trả sân' : 'Xác nhận'}</button>
         </form>}
       </>}
       {error && <p className="inline-message error" role="alert">{error}</p>}

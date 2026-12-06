@@ -8,7 +8,7 @@ export function bookingActions(booking, { isAdmin = false, canCancel = false } =
       hint: now < earliest ? `Nhận sân từ ${localTime(earliest)}` : '' });
     actions.push({ key: 'reschedule', label: 'Đổi giờ' });
   }
-  if (booking.status === 'CHECKED_IN') actions.push({ key: 'complete', label: 'Trả sân', tone: 'complete' });
+  if (booking.status === 'CHECKED_IN') actions.push({ key: 'complete', label: 'Trả sân', tone: 'complete' }, { key: 'reschedule', label: 'Đổi giờ' });
   if (isAdmin && booking.status === 'NO_SHOW') actions.push({ key: 'restore', label: 'Khôi phục phiếu' });
   if (isAdmin && ['CONFIRMED', 'ARRIVED'].includes(booking.status)) {
     const earliest = Date.parse(booking.startAt) + (booking.lateArrivalGraceMinutes ?? 30) * 60_000;

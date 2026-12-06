@@ -39,6 +39,12 @@ public class StaffBookingController {
     public BookingResponse reschedule(@PathVariable Long id, @Valid @RequestBody com.pickleball.booking.dto.BookingRescheduleRequest request) {
         return bookings.reschedule(id, request);
     }
+
+    @PostMapping("/{id}/reschedule-preview")
+    public BookingService.ScheduleQuote previewReschedule(@PathVariable Long id,
+            @Valid @RequestBody com.pickleball.booking.dto.BookingRescheduleRequest request) {
+        return bookings.previewReschedule(id, request);
+    }
     @GetMapping("/{id}/history")
     public List<BookingOperationsQueries.Entry> history(@PathVariable Long id) {
         bookings.adminDetail(id);

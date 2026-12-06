@@ -111,6 +111,11 @@ public class Booking {
         endAt = end;
         updatedAt = LocalDateTime.now(java.time.ZoneOffset.UTC);
     }
+    public void addExtensionCharge(BigDecimal amount, String snapshot) {
+        totalAmount = totalAmount.add(amount);
+        priceSnapshot = snapshot;
+    }
+    public String getPriceSnapshot() { return priceSnapshot; }
     public void checkIn() { transition("CHECKED_IN"); }
     public void complete() { transition("COMPLETED"); }
     public void arrive(LocalDateTime actual, LocalDateTime recorded) {

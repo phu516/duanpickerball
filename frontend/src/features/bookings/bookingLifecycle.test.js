@@ -23,6 +23,16 @@ test('rescheduling supports any minute and rejects malformed times or closing-ho
   for (const value of ['', '24:00', '07:60', '07:45:30']) assert.equal(reschedulePreview(original, value), null);
 });
 
+test('extension keeps start and accepts additional time without shortening the paid duration', () => {
+  const original = { startAt: '2030-01-02T00:00:00Z', endAt: '2030-01-02T01:00:00Z' };
+  assert.deepEqual(reschedulePreview(original, '07:00', '09:00'), {
+    startAt: '2030-01-02T00:00:00.000Z', endAt: '2030-01-02T02:00:00.000Z', withinHours: true,
+  });
+  for (const end of ['07:30', '06:00', '24:00', '']) assert.equal(reschedulePreview(original, '07:00', end), null);
+  assert.equal(reschedulePreview(original, '22:00', '23:00').withinHours, true);
+  assert.equal(reschedulePreview(original, '22:00', '23:01').withinHours, false);
+});
+
 const now = Date.parse('2026-12-04T11:00:00Z');
 const booking = { id: 1, bookingCode: 'TEST', guestName: 'Khách thử', guestPhone: '0900000001', courtName: 'Sân 4', totalAmount: 120000,
   status: 'CONFIRMED', startAt: '2026-12-04T12:00:00Z', endAt: '2026-12-04T14:00:00Z', lateArrivalGraceMinutes: 30 };
@@ -77,7 +87,7 @@ test('a customer currently playing can return the court before the reserved end'
   const html = renderToStaticMarkup(React.createElement(Panel.ActionMenu, { booking: { ...booking, status: 'CHECKED_IN', endAt: new Date(Date.now() + 2 * 60 * 60_000).toISOString() }, onSelect: () => {} }));
   assert.match(html, /<button[^>]*>Trả sân<\/button>/);
   assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>Trả sân<\/button>/);
-  assert.doesNotMatch(html, />Đổi giờ<\/button>/);
+  assert.match(html, />Đổi giờ<\/button>/);
 });
 
 test('admin and staff can reschedule before check-in, including arrived customers', async () => {
@@ -100,7 +110,7 @@ test('the overview has exactly four columns and only the schedule opens a dialog
 test('actions preserve role and status permissions inside the dialog', () => {
   const keys = (status, options = {}) => bookingActions({ ...booking, status }, options, now).map(item => item.key);
   assert.deepEqual(keys('CONFIRMED'), ['checkIn', 'reschedule']);
-  assert.deepEqual(keys('CHECKED_IN', { isAdmin: true, canCancel: true }), ['complete']);
+  assert.deepEqual(keys('CHECKED_IN', { isAdmin: true, canCancel: true }), ['complete', 'reschedule']);
   assert.deepEqual(keys('ARRIVED', { isAdmin: true, canCancel: true }), ['checkIn', 'reschedule', 'noShow', 'cancel']);
   assert.deepEqual(keys('NO_SHOW'), []);
   assert.deepEqual(keys('NO_SHOW', { isAdmin: true }), ['restore']);
