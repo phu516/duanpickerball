@@ -5,6 +5,49 @@ import { createOptimisticCart } from './optimisticCart.js';
 const line = { itemId: 10, variantId: 1, productName: 'Vợt', unitPrice: 100, quantity: 1, lineTotal: 100 };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
+test('the next add automatically recovers a blocked cart before enqueuing a new write', async () => {
+  let state;
+  let offline = true;
+  let writes = 0;
+  const store = createOptimisticCart({ open: async () => [],
+    add: async () => { writes++; if (offline) throw Error('Mất mạng'); return [line]; },
+    read: async () => { throw Error('Mất mạng'); } }, value => { state = value; });
+  await store.open();
+  await store.add(line, 1);
+  assert.equal(state.blocked, true);
+  offline = false;
+  await store.enqueue(line, 1);
+  await store.refresh();
+  assert.equal(writes, 2);
+  assert.equal(state.blocked, false);
+});
+
+test('failed recovery exposes the server error and does not submit another write', async () => {
+  let offline = false;
+  let writes = 0;
+  const store = createOptimisticCart({ open: async () => { if (offline) throw Error('Máy chủ chưa phản hồi'); return []; },
+    add: async () => { writes++; throw Error('Mất mạng'); },
+    read: async () => { throw Error('Mất mạng'); } }, () => {});
+  await store.open(); await store.add(line, 1);
+  offline = true;
+  await assert.rejects(store.enqueue(line, 1), /Máy chủ chưa phản hồi/);
+  assert.equal(writes, 1);
+});
+
+test('recovery cannot enqueue an old operation after switching accounts', async () => {
+  const read = deferred();
+  let opens = 0;
+  let writes = 0;
+  const store = createOptimisticCart({ open: async () => ++opens === 1 ? [] : read.promise,
+    add: async () => { writes++; throw Error('Mất mạng'); },
+    read: async () => { throw Error('Mất mạng'); } }, () => {});
+  await store.open(); await store.add(line, 1);
+  const recovery = store.enqueue(line, 1);
+  store.cancelPending(); read.resolve([]);
+  await assert.rejects(recovery, /Tài khoản đã thay đổi/);
+  assert.equal(writes, 1);
+});
+
 test('thirteen rapid clicks keep thirteen items after synchronization', async () => {
   let state;
   let saved = 0;

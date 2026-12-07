@@ -20,7 +20,7 @@ export default function ProductDetailPage({ id }) {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const addingRef = useRef(false);
-  const { add } = useCart();
+  const { add, cartBlocked, error: cartError } = useCart();
 
   useEffect(() => {
     let active = true;
@@ -63,7 +63,7 @@ export default function ProductDetailPage({ id }) {
 
   return <section className="container section product-detail-page">
     <a href="#/products" className="product-detail-back"><ArrowLeft size={16}/> Cửa hàng</a>
-    {error && <p className="inline-message error" role="alert">{error}</p>}
+    {(error || cartBlocked) && <p className="inline-message error" role="alert">{error || cartError || 'Đang chờ xác nhận giỏ hàng.'} {cartBlocked && <button type="button" disabled={adding} onClick={addToCart}>{adding ? 'Đang kiểm tra giỏ…' : 'Kiểm tra giỏ và thêm lại'}</button>}</p>}
     <div className="product-detail-layout">
       <div className="product-detail-gallery">
         <ProductPhoto src={imageUrl} alt={product.name} className="product-detail-photo"/>

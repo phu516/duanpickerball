@@ -44,7 +44,7 @@ function AccountCartProvider({ children }) {
     if (sessionChanging || changing.current) throw new Error('Giỏ đang cập nhật. Vui lòng thử lại sau.');
     const existing = cart.find(line => line.variantId === Number(variantId));
     if (!existing && details.price === undefined) throw new Error('Vui lòng tải lại thông tin sản phẩm.');
-    store.current.add({ itemId: `pending-${variantId}`, variantId: Number(variantId), productName,
+    await store.current.enqueue({ itemId: `pending-${variantId}`, variantId: Number(variantId), productName,
       variantLabel: details.label || '', sku: details.sku || '', imageUrl: details.imageUrl,
       unitPrice: details.price ?? existing?.unitPrice, available: details.stock ?? existing?.available }, quantity);
     setNotice(`Đã thêm ${productName || 'sản phẩm'} vào giỏ`);

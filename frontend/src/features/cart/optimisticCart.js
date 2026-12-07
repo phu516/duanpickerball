@@ -78,17 +78,25 @@ export function createOptimisticCart(api, publish) {
     return tail;
   }
 
-  return { open, add,
+  function refresh() {
+    if (refreshing) return refreshing;
+    refreshing = tail.then(() => {
+      opening = null;
+      return open();
+    }).finally(() => { refreshing = null; });
+    return refreshing;
+  }
+
+  async function enqueue(line, quantity) {
+    const version = generation;
+    if (blocked) await refresh();
+    if (version !== generation) throw new Error('Tài khoản đã thay đổi. Vui lòng thử lại trên tài khoản hiện tại.');
+    add(line, quantity);
+  }
+
+  return { open, add, enqueue, refresh,
     cancelPending() { generation++; pending = []; },
     replace(lines) { confirmed = lines; emit(); },
-    refresh() {
-      if (refreshing) return refreshing;
-      refreshing = tail.then(() => {
-        opening = null;
-        return open();
-      }).finally(() => { refreshing = null; });
-      return refreshing;
-    },
     isPending: () => pending.length > 0 || blocked,
   };
 }
