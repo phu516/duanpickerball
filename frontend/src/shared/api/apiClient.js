@@ -2,6 +2,12 @@ const baseUrl = import.meta.env?.VITE_API_URL || '/api/v1';
 const csrfTokens = new Map();
 const responseCache = new Map();
 const inflightGets = new Map();
+const sessionExpiredListeners = new Set();
+
+export function onPlayerSessionExpired(listener) {
+  sessionExpiredListeners.add(listener);
+  return () => sessionExpiredListeners.delete(listener);
+}
 
 export const apiUrl = path => `${baseUrl}${path}`;
 
@@ -82,6 +88,10 @@ export async function api(path, { method = 'GET', body, token, form = false, req
     const error = new Error(message);
     error.status = response.status;
     error.code = data?.code;
+    if (realm === 'player' && response.status === 401 && data?.code === 'LOGIN_REQUIRED') {
+      resetCsrf();
+      for (const listener of sessionExpiredListeners) listener();
+    }
     throw error;
   }
   if (method !== 'GET') {

@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, X } from 'lucide-react';
+import { CheckCircle2, CircleAlert, X } from 'lucide-react';
 import { cartApi } from '../features/cart/api/cartApi';
 import './toast.css';
 import { usePlayerAuth } from '../features/auth/PlayerAuthContext';
@@ -75,6 +75,11 @@ function AccountCartProvider({ children }) {
   }
   return <CartContext.Provider value={{ cart: sessionChanging ? [] : cart, setCart, add, change, error: sessionChanging ? '' : error, setError, cartLoading: sessionChanging || cartLoading, cartSyncing: sessionChanging || cartSyncing, cartBlocked, isCartPending, refreshCart }}>
     {children}
+    {!sessionChanging && error && <div className="shop-toast shop-toast-error" role="alert">
+      <span className="shop-toast-icon"><CircleAlert size={20}/></span>
+      <span className="shop-toast-message">{error}</span>
+      <button type="button" className="shop-toast-close" aria-label="Đóng thông báo lỗi" onClick={() => setError('')}><X size={17}/></button>
+    </div>}
     {!sessionChanging && notice && !error && <div className="shop-toast" role="status" aria-live="polite">
       <span className="shop-toast-icon"><CheckCircle2 size={20}/></span>
       <span className="shop-toast-message">{notice}{cartSyncing ? ', đang đồng bộ…' : ''}</span>

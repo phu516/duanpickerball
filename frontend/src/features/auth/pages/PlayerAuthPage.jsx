@@ -142,7 +142,7 @@ export default function PlayerAuthPage({ mode }) {
       <div className="player-auth-panel">
         <div className="player-auth-topline"><span>KHÔNG GIAN NGƯỜI CHƠI</span><a href="#/"><ArrowLeft size={16}/> Trang chủ</a></div>
         <div className="player-auth-heading"><span className="player-auth-kicker">PICKLEZONE ACCOUNT</span><h1>{title}</h1><p>{intro}</p></div>
-        {sessionChanged && <p className="inline-message error" role="alert">Phiên hiện tại không còn quyền đặt sân. Vui lòng đăng nhập lại bằng tài khoản người chơi.</p>}
+        {sessionChanged && <p className="inline-message error" role="alert">Phiên đăng nhập đã hết hạn hoặc không còn hợp lệ. Vui lòng đăng nhập lại để tiếp tục.</p>}
         {message && <p className="player-auth-success" role="status"><CheckCircle2 size={19}/>{message}</p>}
         {error && <p className="inline-message error" role="alert">{error}</p>}
         {!(mode === 'verify' && verificationDone) && !(mode === 'forgot' && recoveryStep === 'done') && <form className="player-auth-form" onSubmit={submit}>

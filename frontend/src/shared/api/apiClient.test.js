@@ -16,6 +16,52 @@ async function client(t, respond) {
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
 const tokenResponse = url => json({ headerName: 'X-XSRF-TOKEN', token: url.includes('/admin/') ? 'admin-token' : 'player-token' });
 
+test('expired cart session notifies auth, clears CSRF and never replays the failed addition', async t => {
+  let expired = true;
+  const { api, onPlayerSessionExpired, calls } = await client(t, url => {
+    if (url.endsWith('/csrf')) return tokenResponse(url);
+    return expired ? json({ code: 'LOGIN_REQUIRED', message: 'Cần đăng nhập' }, 401) : json([]);
+  });
+  let notifications = 0;
+  const unsubscribe = onPlayerSessionExpired(() => { notifications++; });
+  await assert.rejects(api('/guest/cart/items', { method: 'POST', body: { variantId: 1, quantity: 1 } }),
+    error => error.status === 401 && error.code === 'LOGIN_REQUIRED');
+  assert.equal(notifications, 1);
+  assert.equal(calls.filter(call => call.url.endsWith('/cart/items')).length, 1);
+  expired = false;
+  await api('/guest/cart', { method: 'POST' });
+  assert.equal(calls.filter(call => call.url.endsWith('/auth/csrf')).length, 2);
+  unsubscribe();
+  expired = true;
+  await assert.rejects(api('/guest/cart'));
+  assert.equal(notifications, 1);
+});
+
+test('admin expiry, incorrect password and missing cart do not expire the player session', async t => {
+  const { api, onPlayerSessionExpired } = await client(t, url => {
+    if (url.endsWith('/csrf')) return tokenResponse(url);
+    const code = url.includes('/admin/') ? 'LOGIN_REQUIRED' : url.endsWith('/login') ? 'LOGIN_FAILED' : 'CART_ACCESS_DENIED';
+    return json({ code }, 401);
+  });
+  let notifications = 0;
+  onPlayerSessionExpired(() => { notifications++; });
+  await assert.rejects(api('/admin/courts'));
+  await assert.rejects(api('/auth/login', { method: 'POST' }));
+  await assert.rejects(api('/guest/cart'));
+  assert.equal(notifications, 0);
+});
+
+test('authenticated cart requests retain cookies and do not expire the session', async t => {
+  const { api, onPlayerSessionExpired, calls } = await client(t, url => url.endsWith('/csrf') ? tokenResponse(url) : json([]));
+  let notifications = 0;
+  onPlayerSessionExpired(() => { notifications++; });
+  await api('/guest/cart', { method: 'POST' });
+  await api('/guest/cart/items', { method: 'POST', body: { variantId: 1, quantity: 1 } });
+  await api('/guest/cart');
+  assert.equal(notifications, 0);
+  assert.ok(calls.every(call => call.credentials === 'include'));
+});
+
 test('cart cancellation reaches both CSRF loading and the write request', async t => {
   const { api, calls } = await client(t, url => url.endsWith('/csrf') ? tokenResponse(url) : json([]));
   const controller = new AbortController();

@@ -3,5 +3,8 @@
 .shop-toast-message{flex:1;color:#18382b;font-size:13px;font-weight:700;line-height:1.5}
 .shop-toast-close{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:8px;background:transparent;color:#718078}
 .shop-toast-close:hover{background:#f0f5f2;color:#263b30}
+.shop-toast-error{border-color:#f4c8b8}
+.shop-toast-error .shop-toast-icon{background:#fff0e8;color:#b34216}
+.shop-toast-error .shop-toast-message{color:#943810}
 @keyframes shop-toast-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:600px){.shop-toast{top:82px;right:12px;width:calc(100vw - 24px)}}

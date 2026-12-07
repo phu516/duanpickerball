@@ -1,11 +1,19 @@
 import { createContext, useContext, useEffect, useState } from 'react';
-import { api, resetCsrf } from '../../shared/api/apiClient';
+import { api, resetCsrf, onPlayerSessionExpired } from '../../shared/api/apiClient';
+import { navigate } from '../../app/router';
 
 const PlayerAuthContext = createContext(null);
 
 export function PlayerAuthProvider({ children }) {
   const [user, setUser] = useState(undefined);
   const [sessionChanging, setSessionChanging] = useState(false);
+
+  useEffect(() => onPlayerSessionExpired(() => {
+    if (!user || sessionChanging) return;
+    setUser(null);
+    const next = location.hash.slice(1) || '/';
+    navigate(`/login?reason=player-session&next=${encodeURIComponent(next)}`, { replace: true });
+  }), [user, sessionChanging]);
 
   useEffect(() => {
     let active = true;
