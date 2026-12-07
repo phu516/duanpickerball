@@ -71,6 +71,36 @@ class CartOwnershipIntegrationTest {
     }
 
     @Test
+    void simultaneousFirstOpensCreateOneAccountCartAndRestoreItWithoutCookie() throws Exception {
+        String username = "open-" + UUID.randomUUID();
+        users.save(new UserAccount(username, "unused", "PLAYER"));
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        try {
+            java.util.concurrent.Callable<Long> open = () -> {
+                login(username);
+                try {
+                    ready.countDown();
+                    assertTrue(go.await(5, java.util.concurrent.TimeUnit.SECONDS));
+                    return carts.createOrRestore(null).cart().getId();
+                } finally { SecurityContextHolder.clearContext(); }
+            };
+            var first = pool.submit(open);
+            var second = pool.submit(open);
+            assertTrue(ready.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            go.countDown();
+            Long cartId = first.get(15, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(cartId, second.get(15, java.util.concurrent.TimeUnit.SECONDS));
+            login(username);
+            assertEquals(cartId, carts.createOrRestore(null).cart().getId());
+        } finally {
+            SecurityContextHolder.clearContext();
+            pool.shutdownNow();
+        }
+    }
+
+    @Test
     void addChangeAndRemovePreserveQuantitiesAndInvalidIdsReturnBusinessErrors() {
         String suffix = UUID.randomUUID().toString();
         var category = categories.save(new Category("Test " + suffix, suffix, 1));

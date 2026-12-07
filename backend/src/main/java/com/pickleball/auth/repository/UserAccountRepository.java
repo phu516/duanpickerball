@@ -5,8 +5,9 @@ import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface UserAccountRepository extends JpaRepository<UserAccount, Long> {
-    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
-    @org.springframework.data.jpa.repository.Query("select u from UserAccount u where u.username = :username")
+    // TiDB rejects Hibernate's generated "for update of <alias>" clause.
+    // Keep the row lock, using the same portable SQL as our other locking queries.
+    @org.springframework.data.jpa.repository.Query(value = "select * from users where username = :username for update", nativeQuery = true)
     Optional<UserAccount> lockByUsername(@org.springframework.data.repository.query.Param("username") String username);
     Optional<UserAccount> findByUsername(String username);
     Optional<UserAccount> findByEmailIgnoreCase(String email);

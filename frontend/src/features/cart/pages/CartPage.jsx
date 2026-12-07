@@ -61,6 +61,11 @@ export default function CartPage() {
           <p>Giá cuối cùng và cách nhận hàng sẽ được xác nhận trước khi đặt.</p>
           <a className="btn primary cart-checkout" href={cartSyncing || cartBlocked ? undefined : "#/checkout"} aria-disabled={cartSyncing || cartBlocked} onClick={event => { if (isCartPending()) event.preventDefault(); }}>{cartSyncing ? 'Đang đồng bộ…' : 'Tiếp tục đặt hàng'} <ArrowRight size={17}/></a>
         </aside>
+      </div> : cartError || cartBlocked ? <div className="cart-empty" role="status">
+        <div className="cart-empty-icon"><ShoppingBag size={36} strokeWidth={1.5}/></div>
+        <h2>Không tải được giỏ hàng</h2>
+        <p>Chưa thể xác nhận sản phẩm trong giỏ. Vui lòng tải lại để kiểm tra.</p>
+        <button type="button" className="btn primary" disabled={cartSyncing} onClick={refreshCart}>Tải lại giỏ</button>
       </div> : <div className="cart-empty">
         <div className="cart-empty-icon"><ShoppingBag size={36} strokeWidth={1.5}/></div>
         <h2>Giỏ hàng đang trống</h2>

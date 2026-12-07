@@ -21,11 +21,15 @@ public class CartTimingFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         long started = System.nanoTime();
+        boolean failed = false;
         try {
             chain.doFilter(request, response);
+        } catch (IOException | ServletException | RuntimeException failure) {
+            failed = true;
+            throw failure;
         } finally {
             log.info("cart_request method={} status={} elapsed_ms={}", request.getMethod(),
-                    response.getStatus(), (System.nanoTime() - started) / 1_000_000);
+                    failed ? 500 : response.getStatus(), (System.nanoTime() - started) / 1_000_000);
         }
     }
 }
