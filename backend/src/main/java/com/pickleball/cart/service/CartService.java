@@ -91,7 +91,7 @@ public class CartService {
             throw new BusinessException(HttpStatus.CONFLICT, "PRODUCT_UNAVAILABLE", "Sản phẩm chưa mở bán");
         CartItem item = items.findByCartIdAndVariantId(cart.getId(), variantId)
                 .orElseGet(() -> new CartItem(cart, variant, 0));
-        if (item.getQuantity() + quantity > variant.available()) throw insufficient();
+        if (quantity > variant.available() - item.getQuantity()) throw insufficient();
         item.setQuantity(item.getQuantity() + quantity);
         items.save(item);
         cart.touch();
@@ -144,7 +144,11 @@ public class CartService {
     public List<CartItem> entities(Cart cart) { return items.findByCartIdOrderByIdAsc(cart.getId()); }
 
     private Cart lockCart(String cookie) {
-        return carts.lockById(requireCart(cookie).getId()).orElseThrow(this::missingCart);
+        Cart cart = requireCart(cookie);
+        if (carts.acquireWriteLock(cart.getId(), java.time.LocalDateTime.now(java.time.ZoneOffset.UTC)) != 1) {
+            throw missingCart();
+        }
+        return cart;
     }
 
     private CartItem ownedItem(Cart cart, Long id) {

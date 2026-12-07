@@ -71,6 +71,30 @@ class CartOwnershipIntegrationTest {
     }
 
     @Test
+    void addChangeAndRemovePreserveQuantitiesAndInvalidIdsReturnBusinessErrors() {
+        String suffix = UUID.randomUUID().toString();
+        var category = categories.save(new Category("Test " + suffix, suffix, 1));
+        var product = products.save(new Product(category, "Vợt", "Test", "", ""));
+        var variant = variants.save(new ProductVariant(product, suffix, "Mặc định", BigDecimal.TEN, 50));
+        var cart = carts.createOrRestore(null);
+        var missingSku = assertThrows(com.pickleball.common.exception.BusinessException.class,
+                () -> carts.add(cart.token(), Long.MAX_VALUE, 1));
+        assertEquals("VARIANT_NOT_FOUND", missingSku.code());
+        assertEquals(15, carts.add(cart.token(), variant.getId(), 15).getFirst().quantity());
+        var added = carts.add(cart.token(), variant.getId(), 15);
+        assertEquals(30, added.getFirst().quantity());
+        var overflow = assertThrows(com.pickleball.common.exception.BusinessException.class,
+                () -> carts.add(cart.token(), variant.getId(), Integer.MAX_VALUE));
+        assertEquals("INSUFFICIENT_STOCK", overflow.code());
+        assertEquals(30, carts.list(cart.token()).getFirst().quantity());
+        var missingLine = assertThrows(com.pickleball.common.exception.BusinessException.class,
+                () -> carts.change(cart.token(), Long.MAX_VALUE, 1));
+        assertEquals("CART_ITEM_NOT_FOUND", missingLine.code());
+        assertEquals(13, carts.change(cart.token(), added.getFirst().itemId(), 13).getFirst().quantity());
+        assertTrue(carts.remove(cart.token(), added.getFirst().itemId()).isEmpty());
+    }
+
+    @Test
     void simultaneousAddsToTheSameSkuDoNotCreateDuplicateRows() throws Exception {
         String suffix = UUID.randomUUID().toString();
         var category = categories.save(new Category("Test " + suffix, suffix, 1));
