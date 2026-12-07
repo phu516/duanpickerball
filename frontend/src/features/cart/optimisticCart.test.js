@@ -5,6 +5,26 @@ import { createOptimisticCart } from './optimisticCart.js';
 const line = { itemId: 10, variantId: 1, productName: 'Vợt', unitPrice: 100, quantity: 1, lineTotal: 100 };
 const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 
+test('submit reports success only after the server has stored the product', async () => {
+  const write = deferred();
+  let finished = false;
+  const store = createOptimisticCart({ open: async () => [], add: () => write.promise }, () => {});
+  const submitted = store.submit(line, 1).then(() => { finished = true; });
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.equal(finished, false);
+  write.resolve([line]);
+  await submitted;
+  assert.equal(finished, true);
+  assert.equal(store.isPending(), false);
+});
+
+test('submit rejects a failed write even when reading the cart succeeds', async () => {
+  const store = createOptimisticCart({ open: async () => [],
+    add: async () => { throw Error('Không lưu được'); }, read: async () => [] }, () => {});
+  await assert.rejects(store.submit(line, 1), /Không lưu được/);
+  assert.equal(store.isPending(), false);
+});
+
 test('the next add automatically recovers a blocked cart before enqueuing a new write', async () => {
   let state;
   let offline = true;

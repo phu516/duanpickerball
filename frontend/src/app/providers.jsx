@@ -4,6 +4,7 @@ import { cartApi } from '../features/cart/api/cartApi';
 import './toast.css';
 import { usePlayerAuth } from '../features/auth/PlayerAuthContext';
 import { createOptimisticCart } from '../features/cart/optimisticCart';
+import { navigate } from './router';
 
 const CartContext = createContext(null);
 
@@ -14,7 +15,7 @@ export function AppProviders({ children }) {
 }
 
 function AccountCartProvider({ children }) {
-  const { sessionChanging } = usePlayerAuth();
+  const { user, sessionChanging } = usePlayerAuth();
   const [cart, updateCart] = useState([]);
   const [cartSyncing, setCartSyncing] = useState(false);
   const [cartBlocked, setCartBlocked] = useState(false);
@@ -33,6 +34,7 @@ function AccountCartProvider({ children }) {
   const [notice, setNotice] = useState('');
   const noticeTimer = useRef(null);
   useEffect(() => {
+    if (!user) { setCartLoading(false); return; }
     if (sessionChanging) { store.current.cancelPending(); return; }
     let active = true;
     setCartLoading(true);
@@ -41,10 +43,14 @@ function AccountCartProvider({ children }) {
   }, [sessionChanging]);
   useEffect(() => () => window.clearTimeout(noticeTimer.current), []);
   async function add(variantId, productName, quantity = 1, details = {}) {
+    if (!user) {
+      navigate(`/login?next=${encodeURIComponent(location.hash.slice(1) || '/products')}`);
+      return;
+    }
     if (sessionChanging || changing.current) throw new Error('Giỏ đang cập nhật. Vui lòng thử lại sau.');
     const existing = cart.find(line => line.variantId === Number(variantId));
     if (!existing && details.price === undefined) throw new Error('Vui lòng tải lại thông tin sản phẩm.');
-    await store.current.enqueue({ itemId: `pending-${variantId}`, variantId: Number(variantId), productName,
+    await store.current.submit({ itemId: `pending-${variantId}`, variantId: Number(variantId), productName,
       variantLabel: details.label || '', sku: details.sku || '', imageUrl: details.imageUrl,
       unitPrice: details.price ?? existing?.unitPrice, available: details.stock ?? existing?.available }, quantity);
     setNotice(`Đã thêm ${productName || 'sản phẩm'} vào giỏ`);
@@ -63,6 +69,7 @@ function AccountCartProvider({ children }) {
     finally { changing.current = false; setCartSyncing(false); }
   }
   async function refreshCart() {
+    if (!user) return;
     try { await store.current.refresh(); }
     catch (failure) { setError(failure.message); }
   }

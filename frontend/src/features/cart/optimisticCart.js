@@ -94,7 +94,15 @@ export function createOptimisticCart(api, publish) {
     add(line, quantity);
   }
 
-  return { open, add, enqueue, refresh,
+  async function submit(line, quantity) {
+    const version = generation;
+    if (blocked) await refresh();
+    if (version !== generation) throw new Error('Tài khoản đã thay đổi. Vui lòng thử lại.');
+    await add(line, quantity);
+    if (version !== generation || error) throw new Error(error || 'Chưa thể xác nhận giỏ hàng. Vui lòng kiểm tra giỏ.');
+  }
+
+  return { open, add, enqueue, submit, refresh,
     cancelPending() { generation++; pending = []; },
     replace(lines) { confirmed = lines; emit(); },
     isPending: () => pending.length > 0 || blocked,

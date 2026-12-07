@@ -112,14 +112,15 @@ export default function App() {
   const route = routeWithQuery.split('?')[0];
   const { user } = usePlayerAuth();
   const requiresPlayer = route === '/courts' || route.startsWith('/booking-payments/')
-    || route.startsWith('/bookings/') || route === '/profile' || route === '/elo';
+    || route.startsWith('/bookings/') || route === '/profile' || route === '/elo'
+    || route === '/cart' || route === '/checkout';
   useEffect(() => {
     if (requiresPlayer && user === null) {
       navigate(`/login?next=${encodeURIComponent(routeWithQuery)}`);
     }
   }, [requiresPlayer, user, routeWithQuery]);
   if (requiresPlayer && !user) {
-    return <MainLayout><section className="container section" role="status">{user === undefined ? 'Đang kiểm tra đăng nhập…' : 'Vui lòng đăng nhập để đặt sân.'}</section></MainLayout>;
+    return <MainLayout><section className="container section" role="status">{user === undefined ? 'Đang kiểm tra đăng nhập…' : 'Vui lòng đăng nhập để tiếp tục.'}</section></MainLayout>;
   }
   let page;
   if (route === '/') page = <HomePage/>;
