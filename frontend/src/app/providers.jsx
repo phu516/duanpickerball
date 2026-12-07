@@ -68,7 +68,6 @@ function AccountCartProvider({ children }) {
   }
   return <CartContext.Provider value={{ cart: sessionChanging ? [] : cart, setCart, add, change, error: sessionChanging ? '' : error, setError, cartLoading: sessionChanging || cartLoading, cartSyncing: sessionChanging || cartSyncing, cartBlocked, isCartPending, refreshCart }}>
     {children}
-    {!sessionChanging && error && <div className="inline-message error" role="alert">{error} <button type="button" disabled={cartSyncing} onClick={refreshCart}>Tải lại giỏ</button></div>}
     {!sessionChanging && notice && !error && <div className="shop-toast" role="status" aria-live="polite">
       <span className="shop-toast-icon"><CheckCircle2 size={20}/></span>
       <span className="shop-toast-message">{notice}{cartSyncing ? ', đang đồng bộ…' : ''}</span>

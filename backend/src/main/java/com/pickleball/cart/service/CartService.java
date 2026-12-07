@@ -117,9 +117,9 @@ public class CartService {
         return list(cart);
     }
 
-    @Transactional
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public void clear(String cookie) {
-        Cart cart = requireCart(cookie);
+        Cart cart = lockCart(cookie);
         items.deleteByCartId(cart.getId());
         cart.touch();
     }

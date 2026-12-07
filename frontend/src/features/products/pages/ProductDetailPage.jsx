@@ -19,8 +19,9 @@ export default function ProductDetailPage({ id }) {
   const [loading, setLoading] = useState(() => !cachedProduct(id));
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
+  const [attemptedAdd, setAttemptedAdd] = useState(false);
   const addingRef = useRef(false);
-  const { add, cartBlocked, error: cartError } = useCart();
+  const { add, cartBlocked, error: cartError, refreshCart, cartSyncing } = useCart();
 
   useEffect(() => {
     let active = true;
@@ -30,6 +31,7 @@ export default function ProductDetailPage({ id }) {
     setQuantity(1);
     setLoading(!cached);
     setError('');
+    setAttemptedAdd(false);
     productApi.detail(id)
       .then(data => {
         if (!active) return;
@@ -50,11 +52,14 @@ export default function ProductDetailPage({ id }) {
   async function addToCart() {
     if (addingRef.current) return;
     addingRef.current = true; setAdding(true);
+    setAttemptedAdd(true);
     try {
       await add(selected.id, product.name, quantity, selected);
       setError('');
     } catch (problem) {
-      setError(problem.message || 'Không thể thêm sản phẩm vào giỏ hàng.');
+      setError(problem.message?.includes('(500)')
+        ? 'Chưa thể cập nhật giỏ hàng. Vui lòng kiểm tra giỏ rồi thử lại.'
+        : problem.message || 'Không thể thêm sản phẩm vào giỏ hàng.');
     } finally { addingRef.current = false; setAdding(false); }
   }
 
@@ -63,7 +68,6 @@ export default function ProductDetailPage({ id }) {
 
   return <section className="container section product-detail-page">
     <a href="#/products" className="product-detail-back"><ArrowLeft size={16}/> Cửa hàng</a>
-    {(error || cartBlocked) && <p className="inline-message error" role="alert">{error || cartError || 'Đang chờ xác nhận giỏ hàng.'} {cartBlocked && <button type="button" disabled={adding} onClick={addToCart}>{adding ? 'Đang kiểm tra giỏ…' : 'Kiểm tra giỏ và thêm lại'}</button>}</p>}
     <div className="product-detail-layout">
       <div className="product-detail-gallery">
         <ProductPhoto src={imageUrl} alt={product.name} className="product-detail-photo"/>
@@ -96,6 +100,11 @@ export default function ProductDetailPage({ id }) {
             <ShoppingBag size={18}/> {adding ? 'Đang thêm…' : 'Thêm vào giỏ'}
           </button>
         </div>
+
+        {attemptedAdd && (error || cartError || cartBlocked) && <div className="product-detail-cart-feedback" role="alert">
+          <p>{error || 'Chưa thể xác nhận cập nhật giỏ hàng. Vui lòng kiểm tra giỏ trước khi thêm tiếp.'}</p>
+          <button type="button" className="btn outline" disabled={adding || cartSyncing} onClick={async () => { setError(''); await refreshCart(); }}>Kiểm tra giỏ</button>
+        </div>}
 
         <div className="product-detail-delivery">
           <div className="product-detail-delivery-icon"><Truck size={19}/></div>
