@@ -21,6 +21,7 @@ export default function PlayerProfilePage() {
   return <section className="container section player-profile-page">
     <span className="eyebrow">TÀI KHOẢN CỦA BẠN</span>
     <h1>Hồ sơ khách hàng</h1>
+    <a className="btn outline" href="#/my-bookings">Lịch đặt sân của tôi</a>
     {loading && <p role="status">Đang tải hồ sơ…</p>}
     {error && <p className="inline-message error" role="alert">{error}</p>}
     {profile && <>

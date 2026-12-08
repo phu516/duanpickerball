@@ -72,6 +72,7 @@ export default function BookingDetailPage({ code }) {
 
   return <section className="container section narrow">
     <span className="eyebrow">PHIẾU ĐẶT SÂN</span><h1>{code}</h1>
+    <a className="btn outline" href={`#/my-bookings/${encodeURIComponent(code)}`}>Mở phiếu để xuất trình tại sân</a>
     <div className="detail-card">
       <div className="detail-top"><h2>{booking.courtName}</h2><span className="badge">{bookingStatusLabel(booking.status)}</span></div>
       <div className="detail-row"><span>Khách đặt</span><b>{booking.guestName}</b></div>

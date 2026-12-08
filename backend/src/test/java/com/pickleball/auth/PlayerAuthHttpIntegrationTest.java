@@ -57,10 +57,12 @@ class PlayerAuthHttpIntegrationTest {
     @EnableJpaRepositories(basePackageClasses = UserAccountRepository.class)
     @Import({SecurityConfig.class, AuthController.class, PlayerAuthController.class,
             PlayerAccountService.class, GlobalExceptionHandler.class, GuestBookingController.class, CourtController.class,
-            com.pickleball.booking.controller.AdminBookingController.class, com.pickleball.booking.controller.StaffBookingController.class})
+            com.pickleball.booking.controller.AdminBookingController.class, com.pickleball.booking.controller.StaffBookingController.class,
+            com.pickleball.booking.controller.CustomerBookingController.class})
     static class TestApplication {
         @Bean JavaMailSender mailSender() { return mock(JavaMailSender.class); }
         @Bean BookingService bookingService() { return mock(BookingService.class); }
+        @Bean com.pickleball.booking.service.CustomerBookingService customerBookingService() { return mock(com.pickleball.booking.service.CustomerBookingService.class); }
         @Bean CourtService courtService() { return mock(CourtService.class); }
         @Bean com.pickleball.booking.service.BookingOperationsQueries bookingOperationsQueries() { return mock(com.pickleball.booking.service.BookingOperationsQueries.class); }
         @Bean com.pickleball.booking.service.BookingUpdates bookingUpdates() { return mock(com.pickleball.booking.service.BookingUpdates.class); }
@@ -70,6 +72,7 @@ class PlayerAuthHttpIntegrationTest {
     @Autowired JavaMailSender mail;
     @Autowired ObjectMapper mapper;
     @Autowired BookingService bookings;
+    @Autowired com.pickleball.booking.service.CustomerBookingService customerBookings;
     @Autowired CourtService courts;
     @Autowired UserAccountRepository users;
     @Autowired org.springframework.security.crypto.password.PasswordEncoder passwords;
@@ -242,6 +245,31 @@ class PlayerAuthHttpIntegrationTest {
                     .POST(HttpRequest.BodyPublishers.ofString("username=" + player + "&password=Password123")).build());
             assertEquals(401, response.statusCode(), response.body());
             assertEquals(401, send(browser, request("/admin/me").GET().build()).statusCode());
+        }
+    }
+
+    @Test
+    void customerHistoryRequiresPlayerSessionAndUsesTheAuthenticatedOwner() throws Exception {
+        String player = "history-player-" + java.util.UUID.randomUUID();
+        var owner = users.save(new UserAccount(player, passwords.encode("Password123"), "PLAYER"));
+        when(customerBookings.history(owner.getId(), "all", 0)).thenReturn(
+                new com.pickleball.booking.service.CustomerBookingService.History(java.util.List.of(), 0, 0, 0));
+        try (var browser = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build()) {
+            assertEquals(401, send(browser, request("/me/bookings").GET().build()).statusCode());
+            assertEquals(401, send(browser, request("/me/bookings/PZOTHER").GET().build()).statusCode());
+            String admin = "history-admin-" + java.util.UUID.randomUUID();
+            users.save(new UserAccount(admin, passwords.encode("Password123"), "ADMIN"));
+            login(browser, "/admin/auth", admin);
+            assertEquals(401, send(browser, request("/me/bookings").GET().build()).statusCode());
+            login(browser, "/auth", player);
+            var response = send(browser, request("/me/bookings?userId=999999").GET().build());
+            assertEquals(200, response.statusCode(), response.body());
+            assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
+            verify(customerBookings).history(owner.getId(), "all", 0);
+            when(customerBookings.ticket(owner.getId(), "PZOTHER")).thenThrow(
+                    new com.pickleball.common.exception.BusinessException(org.springframework.http.HttpStatus.NOT_FOUND,
+                            "BOOKING_NOT_FOUND", "Không tìm thấy phiếu đặt sân của bạn"));
+            assertEquals(404, send(browser, request("/me/bookings/PZOTHER").GET().build()).statusCode());
         }
     }
 

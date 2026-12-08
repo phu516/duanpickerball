@@ -9,6 +9,23 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
+    @Query(value = "select b from Booking b join fetch b.court where b.userId = :userId "
+            + "and (:group = 'all' "
+            + "or (:group = 'upcoming' and b.endAt > :now and (b.status in ('CONFIRMED','ARRIVED','CHECKED_IN') or (b.status = 'HOLD' and b.holdExpiresAt > :now))) "
+            + "or (:group = 'completed' and b.status = 'COMPLETED') "
+            + "or (:group = 'cancelled' and (b.status in ('CANCELLED','EXPIRED','NO_SHOW') or (b.status = 'HOLD' and b.holdExpiresAt <= :now)))) "
+            + "order by b.startAt desc, b.id desc",
+            countQuery = "select count(b) from Booking b where b.userId = :userId "
+            + "and (:group = 'all' "
+            + "or (:group = 'upcoming' and b.endAt > :now and (b.status in ('CONFIRMED','ARRIVED','CHECKED_IN') or (b.status = 'HOLD' and b.holdExpiresAt > :now))) "
+            + "or (:group = 'completed' and b.status = 'COMPLETED') "
+            + "or (:group = 'cancelled' and (b.status in ('CANCELLED','EXPIRED','NO_SHOW') or (b.status = 'HOLD' and b.holdExpiresAt <= :now))))")
+    org.springframework.data.domain.Page<Booking> findCustomerHistory(@Param("userId") Long userId,
+            @Param("group") String group, @Param("now") LocalDateTime now, org.springframework.data.domain.Pageable pageable);
+
+    @Query("select b from Booking b join fetch b.court where b.bookingCode = :code and b.userId = :userId")
+    Optional<Booking> findOwnedByCode(@Param("code") String code, @Param("userId") Long userId);
+
     @Query(value = "select b.id from bookings b where b.status='CHECKED_IN' and b.end_at<=:now "
             + "and (select coalesce(sum(p.amount),0) from payments p where p.booking_id=b.id and p.status='SUCCEEDED') "
             + "- (select coalesce(sum(r.amount),0) from refunds r join payments p on p.id=r.payment_id where p.booking_id=b.id and r.status='SUCCEEDED') >= b.total_amount "

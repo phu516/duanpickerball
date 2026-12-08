@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.*;
 @ActiveProfiles("test")
 class BookingServiceIntegrationTest {
     @Autowired BookingService bookings;
+    @Autowired com.pickleball.booking.service.CustomerBookingService customerBookings;
     @Autowired BookingRepository bookingRecords;
     @Autowired CourtRepository courts;
     @Autowired CourtPriceRuleRepository prices;
@@ -776,6 +777,68 @@ class BookingServiceIntegrationTest {
                             && playing.getId().equals(invocation.getArgument(2))).count();
             assertEquals(1, events);
         } finally { pool.shutdownNow(); }
+    }
+
+    @Test
+    void customerHistoryIsPaginatedAndDoesNotClaimGuestOrOtherCustomersBookings() {
+        long owner = 8900001L;
+        LocalDateTime from = LocalDateTime.now(ZoneOffset.UTC).plusDays(5).withNano(0);
+        for (int i = 0; i < 13; i++) {
+            Booking booking = confirmedBookingAt(from.plusDays(i));
+            booking.assignOwner(owner);
+            bookingRecords.saveAndFlush(booking);
+        }
+        Booking other = confirmedBookingAt(from.plusDays(30));
+        other.assignOwner(owner + 100);
+        bookingRecords.saveAndFlush(other);
+        Booking guest = confirmedBookingAt(from.plusDays(31));
+        var first = customerBookings.history(owner, "all", 0);
+        assertEquals(13, first.totalElements());
+        assertEquals(2, first.totalPages());
+        assertEquals(12, first.items().size());
+        assertEquals(from.plusDays(12).atOffset(ZoneOffset.UTC), first.items().getFirst().booking().startAt());
+        assertTrue(first.items().stream().allMatch(item -> item.booking().guestAccessToken() == null));
+        assertEquals(1, customerBookings.history(owner, "all", 1).items().size());
+        assertEquals("BOOKING_NOT_FOUND", assertThrows(BusinessException.class,
+                () -> customerBookings.ticket(owner, other.getBookingCode())).code());
+        assertEquals("BOOKING_NOT_FOUND", assertThrows(BusinessException.class,
+                () -> customerBookings.ticket(owner, guest.getBookingCode())).code());
+        assertEquals("INVALID_BOOKING_FILTER", assertThrows(BusinessException.class,
+                () -> customerBookings.history(owner, "all", -1)).code());
+    }
+
+    @Test
+    void customerTicketShowsNetPaymentsAndExpiredHoldsCannotAppearUpcoming() {
+        long owner = 8900002L;
+        Booking booking = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).plusDays(3));
+        booking.assignOwner(owner);
+        bookingRecords.saveAndFlush(booking);
+        var payment = new com.pickleball.payment.entity.Payment(booking, null, "DEPOSIT", "CASH", "MANUAL", BigDecimal.valueOf(60000));
+        payment.succeed("test-customer-ticket");
+        paymentRecords.saveAndFlush(payment);
+        var pending = new com.pickleball.payment.entity.Payment(booking, null, "BALANCE", "CASH", "MANUAL", BigDecimal.valueOf(180000));
+        paymentRecords.saveAndFlush(pending);
+        var ticket = customerBookings.ticket(owner, booking.getBookingCode());
+        assertEquals(0, BigDecimal.valueOf(60000).compareTo(ticket.balance().paidAmount()));
+        assertEquals(0, BigDecimal.valueOf(180000).compareTo(ticket.balance().remainingAmount()));
+        var refund = new com.pickleball.payment.entity.Refund(payment, BigDecimal.valueOf(10000), "Test refund");
+        refund.complete("customer-history-refund");
+        refundRecords.saveAndFlush(refund);
+        ticket = customerBookings.ticket(owner, booking.getBookingCode());
+        assertEquals(0, BigDecimal.valueOf(50000).compareTo(ticket.balance().paidAmount()));
+        assertEquals(0, BigDecimal.valueOf(10000).compareTo(ticket.balance().refundedAmount()));
+        assertEquals(0, BigDecimal.valueOf(190000).compareTo(ticket.balance().remainingAmount()));
+        Booking expired = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).plusDays(4));
+        expired.assignOwner(owner);
+        org.springframework.test.util.ReflectionTestUtils.setField(expired, "status", "HOLD");
+        org.springframework.test.util.ReflectionTestUtils.setField(expired, "holdExpiresAt", LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1));
+        bookingRecords.saveAndFlush(expired);
+        assertEquals("EXPIRED", customerBookings.ticket(owner, expired.getBookingCode()).status());
+        assertEquals(1, customerBookings.history(owner, "upcoming", 0).totalElements());
+        assertEquals(1, customerBookings.history(owner, "cancelled", 0).totalElements());
+        booking.complete();
+        bookingRecords.saveAndFlush(booking);
+        assertEquals(1, customerBookings.history(owner, "completed", 0).totalElements());
     }
 
     private Booking expiredPlaying() {

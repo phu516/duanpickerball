@@ -11,6 +11,8 @@ import CartPage from '../features/cart/pages/CartPage';
 import CheckoutPage from '../features/orders/pages/CheckoutPage';
 import OrderDetailPage from '../features/orders/pages/OrderDetailPage';
 import BookingDetailPage from '../features/bookings/pages/BookingDetailPage';
+import CustomerBookingsPage from '../features/bookings/pages/CustomerBookingsPage';
+import CustomerBookingTicketPage from '../features/bookings/pages/CustomerBookingTicketPage';
 import BookingPaymentPage from '../features/bookings/pages/BookingPaymentPage';
 import BookingLookupPage from '../features/bookings/pages/BookingLookupPage';
 import AdminPage from '../features/auth/pages/AdminPage';
@@ -113,7 +115,7 @@ export default function App() {
   const { user } = usePlayerAuth();
   const requiresPlayer = route === '/courts' || route.startsWith('/booking-payments/')
     || route.startsWith('/bookings/') || route === '/profile' || route === '/elo'
-    || route === '/cart' || route === '/checkout';
+    || route === '/cart' || route === '/checkout' || route === '/my-bookings' || route.startsWith('/my-bookings/');
   useEffect(() => {
     if (requiresPlayer && user === null) {
       navigate(`/login?next=${encodeURIComponent(routeWithQuery)}`);
@@ -130,6 +132,8 @@ export default function App() {
   else if (route === '/cart') page = <CartPage/>;
   else if (route === '/checkout') page = <CheckoutPage/>;
   else if (route === '/booking-lookup') page = <BookingLookupPage/>;
+  else if (route === '/my-bookings') page = <CustomerBookingsPage key={user?.username}/>;
+  else if (route.startsWith('/my-bookings/')) page = <CustomerBookingTicketPage key={user?.username} code={route.split('/')[2]}/>;
   else if (route.startsWith('/booking-payments/')) page = <BookingPaymentPage code={route.split('/')[2]}/>;
   else if (route.startsWith('/bookings/')) page = <BookingDetailPage code={route.split('/')[2]}/>;
   else if (route.startsWith('/orders/')) page = <OrderDetailPage code={route.split('/')[2]}/>;

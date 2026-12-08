@@ -126,7 +126,7 @@ public class SecurityConfig {
                                 "/api/v1/guest/order-checkout-context", "/api/v1/guest/order-checkout",
                                 "/api/v1/guest/order-quotes", "/api/v1/guest/orders")
                                 .hasAnyAuthority("ROLE_PLAYER", "ROLE_player")
-                        .requestMatchers("/api/v1/auth/me", "/api/v1/elo/**").hasAnyAuthority("ROLE_PLAYER", "ROLE_player")
+                        .requestMatchers("/api/v1/auth/me", "/api/v1/elo/**", "/api/v1/me/bookings", "/api/v1/me/bookings/**").hasAnyAuthority("ROLE_PLAYER", "ROLE_player")
                         .requestMatchers(HttpMethod.POST, "/api/v1/guest/bookings").hasAnyAuthority("ROLE_PLAYER", "ROLE_player")
                         .requestMatchers("/api/v1/**").permitAll()
                         .anyRequest().denyAll())
