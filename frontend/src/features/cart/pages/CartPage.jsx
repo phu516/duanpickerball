@@ -3,13 +3,30 @@ import { ArrowLeft, ArrowRight, ShoppingBag, Trash2 } from 'lucide-react';
 import { useCart } from '../../../app/providers';
 import ProductPhoto from '../../products/components/ProductPhoto';
 import { money } from '../../../shared/utils/format';
+import { api } from '../../../shared/api/apiClient';
 import './CartPage.css';
 
 export default function CartPage() {
   const { cart, change, error: cartError, cartLoading, cartSyncing, cartBlocked, isCartPending, refreshCart } = useCart();
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState(null);
+  const [unavailableSkus, setUnavailableSkus] = useState([]);
+  const [checkingProducts, setCheckingProducts] = useState(true);
   useEffect(() => { window.scrollTo(0, 0); }, []);
+  useEffect(() => {
+    let alive = true;
+    setCheckingProducts(true);
+    api('/products').then(products => {
+      if (!alive) return;
+      setUnavailableSkus(cart.filter(line => {
+        const product = products.find(item => item.variants?.some(variant => variant.sku === line.sku));
+        const variant = product?.variants?.find(item => item.sku === line.sku);
+        return !product || !product.active || !variant?.active;
+      }).map(line => line.sku));
+      setCheckingProducts(false);
+    }).catch(() => { if (alive) setCheckingProducts(true); });
+    return () => { alive = false; };
+  }, [cart]);
   const count = cart.reduce((sum, line) => sum + line.quantity, 0);
   const total = cart.reduce((sum, line) => sum + Number(line.lineTotal), 0);
 
@@ -30,6 +47,7 @@ export default function CartPage() {
     {(error || cartError) && <p className="inline-message error" role="alert">{error || cartError} <button type="button" disabled={cartSyncing} onClick={() => { setError(''); refreshCart(); }}>Tải lại giỏ</button></p>}
     {cartSyncing && <p role="status">Đang đồng bộ giỏ hàng…</p>}
     {cartBlocked && <p role="status">Số lượng hiển thị đang chờ xác nhận. Hãy tải lại giỏ trước khi thanh toán.</p>}
+    {unavailableSkus.length > 0 && <p className="inline-message error" role="alert">Sản phẩm đã ngừng bán: {unavailableSkus.join(', ')}. Vui lòng xóa khỏi giỏ trước khi thanh toán.</p>}
     {cartLoading ? <div className="cart-empty" role="status">Đang tải giỏ hàng…</div>
       : cart.length ? <div className="cart-layout">
         <div className="cart-items" aria-label="Sản phẩm trong giỏ">
@@ -38,7 +56,7 @@ export default function CartPage() {
             <ProductPhoto src={line.imageUrl} alt={line.productName} className="cart-item-photo"/>
             <div className="cart-item-info">
               <h3>{line.productName}</h3>
-              <p>{line.variantLabel && line.variantLabel !== 'Mặc định' ? line.variantLabel : `SKU: ${line.sku}`}</p>
+              <p>{line.variantLabel && line.variantLabel !== 'Mặc định' ? line.variantLabel : `SKU: ${line.sku}`}{unavailableSkus.includes(line.sku) && ' · Ngừng bán'}</p>
               <span className="cart-unit-price">{money(line.unitPrice)} / sản phẩm</span>
               <button className="cart-remove" type="button" onClick={() => update(line.itemId, 0)} disabled={cartSyncing || cartBlocked || busyId !== null} aria-label={`Xóa ${line.productName} khỏi giỏ`}><Trash2 size={15}/> Xóa</button>
             </div>
@@ -59,7 +77,7 @@ export default function CartPage() {
           <div className="cart-summary-row"><span>Phí giao hàng</span><span>Tính ở bước tiếp theo</span></div>
           <div className="cart-summary-total"><span>Tạm tính</span><strong>{money(total)}</strong></div>
           <p>Giá cuối cùng và cách nhận hàng sẽ được xác nhận trước khi đặt.</p>
-          <a className="btn primary cart-checkout" href={cartSyncing || cartBlocked ? undefined : "#/checkout"} aria-disabled={cartSyncing || cartBlocked} onClick={event => { if (isCartPending()) event.preventDefault(); }}>{cartSyncing ? 'Đang đồng bộ…' : 'Tiếp tục đặt hàng'} <ArrowRight size={17}/></a>
+          <a className="btn primary cart-checkout" href={cartSyncing || cartBlocked || checkingProducts || unavailableSkus.length ? undefined : "#/checkout"} aria-disabled={cartSyncing || cartBlocked || checkingProducts || unavailableSkus.length > 0} onClick={event => { if (isCartPending() || checkingProducts || unavailableSkus.length) event.preventDefault(); }}>{cartSyncing || checkingProducts ? 'Đang kiểm tra…' : 'Tiếp tục đặt hàng'} <ArrowRight size={17}/></a>
         </aside>
       </div> : cartError || cartBlocked ? <div className="cart-empty" role="status">
         <div className="cart-empty-icon"><ShoppingBag size={36} strokeWidth={1.5}/></div>

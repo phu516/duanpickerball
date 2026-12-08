@@ -12,6 +12,7 @@ async function renderCart(state = {}) {
       `const useCart = () => (${JSON.stringify({ cart: [], cartLoading: false, cartSyncing: false, cartBlocked: false, ...state })});`)
     .replace("import ProductPhoto from '../../products/components/ProductPhoto';", 'const ProductPhoto = () => null;')
     .replace("import { money } from '../../../shared/utils/format';", 'const money = value => String(value);')
+    .replace("import { api } from '../../../shared/api/apiClient';", 'const api = async () => [];')
     .replace("from 'react'", `from '${import.meta.resolve('react')}'`)
     .replace("from 'lucide-react'", `from '${import.meta.resolve('lucide-react')}'`);
   const result = await transformWithEsbuild(source, 'CartPage.jsx', { loader: 'jsx', jsx: 'automatic' });

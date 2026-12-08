@@ -50,7 +50,7 @@ export default function ProductDetailPage({ id }) {
   const imageUrl = selected?.imageUrl || product?.imageUrl;
 
   async function addToCart() {
-    if (addingRef.current) return;
+    if (addingRef.current || !product?.active) return;
     addingRef.current = true; setAdding(true);
     setAttemptedAdd(true);
     try {
@@ -80,7 +80,7 @@ export default function ProductDetailPage({ id }) {
         <p className="product-detail-description">{product.description || 'Sản phẩm chính hãng tại PickleZone.'}</p>
         <div className="product-detail-price">{money(selected?.price ?? product.price)}</div>
         <div className={`product-detail-stock${stock < 1 ? ' is-out' : ''}`}>
-          <span className="product-stock-dot"/>{stock > 0 ? `Còn ${stock} sản phẩm` : 'Tạm hết hàng'}
+          <span className="product-stock-dot"/>{!product.active ? 'Ngừng bán' : stock > 0 ? `Còn ${stock} sản phẩm` : 'Tạm hết hàng'}
           {selected?.sku && <span className="product-detail-sku">SKU: {selected.sku}</span>}
         </div>
 
@@ -96,7 +96,7 @@ export default function ProductDetailPage({ id }) {
             <span>{quantity}</span>
             <button type="button" onClick={() => setQuantity(value => Math.min(stock, value + 1))} disabled={quantity >= stock} aria-label="Tăng số lượng"><Plus size={16}/></button>
           </div>
-          <button type="button" className="btn primary product-detail-add" onClick={addToCart} disabled={!stock || adding}>
+          <button type="button" className="btn primary product-detail-add" onClick={addToCart} disabled={!product.active || !stock || adding}>
             <ShoppingBag size={18}/> {adding ? 'Đang thêm…' : 'Thêm vào giỏ'}
           </button>
         </div>

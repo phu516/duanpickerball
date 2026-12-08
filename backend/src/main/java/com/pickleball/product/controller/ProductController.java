@@ -17,7 +17,7 @@ public class ProductController {
     @GetMapping("/products")
     public List<ProductResponse> list(@RequestParam(required = false) String keyword,
                                       @RequestParam(required = false) Long categoryId) {
-        return products.list(keyword, categoryId, false);
+        return products.list(keyword, categoryId, true);
     }
 
     @GetMapping("/products/{id}")
