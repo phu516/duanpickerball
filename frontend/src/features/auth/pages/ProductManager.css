@@ -6,3 +6,9 @@
 .product-status-action{background:#e9f4fc;border:1px solid #b6d9ed;color:#005d8f;cursor:pointer}
 .product-status-action.danger{background:#fff0e9;border-color:#f1c0a8;color:#a7471c}
 .product-modal-actions .btn.outline{background:#fff;border:1px solid #bfd1dd;color:#17445e}
+
+.product-manager .product-manager-toolbar input{height:46px;min-height:46px;padding:9px 14px;font-size:16px}
+.product-manager .product-manager-toolbar .btn{height:46px;min-height:46px;padding:0 18px;font-size:16px;border-radius:10px}
+.product-name-button{border-radius:8px;color:#005f8c}
+.product-name-button:hover{background:#f0f8fc;outline:0}
+.product-name-button:focus-visible{background:#f0f8fc;outline:3px solid #1682b2;outline-offset:-3px}
