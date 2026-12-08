@@ -1,0 +1,85 @@
+import { useEffect, useState } from 'react';
+import { api } from '../../../shared/api/apiClient';
+import { productApi } from '../../products/api/productApi';
+import { money } from '../../../shared/utils/format';
+import './ProductManager.css';
+
+const empty = { categoryId: '', name: '', brand: 'PickleZone', description: '', emoji: '🏓', imageUrl: '', sku: '', price: '', stock: 0, active: true, reason: '' };
+
+export default function ProductManager({ products, categories, onChanged }) {
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [draft, setDraft] = useState(empty);
+  const [variantId, setVariantId] = useState(null);
+  const [inventory, setInventory] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmClose, setConfirmClose] = useState(false);
+
+  useEffect(() => { api('/admin/inventory').then(setInventory).catch(() => {}); }, [products]);
+  useEffect(() => {
+    if (!selected) return undefined;
+    const keydown = event => { if (event.key === 'Escape') close(); };
+    document.addEventListener('keydown', keydown);
+    return () => document.removeEventListener('keydown', keydown);
+  }, [selected, draft, saving]);
+
+  function open(item = null) {
+    const variant = item?.variants?.[0];
+    setSelected(item || 'new');
+    setVariantId(variant?.id || null);
+    setDraft(item ? { categoryId: String(categories.find(c => c.name === item.category)?.id || ''), name: item.name, brand: item.brand,
+      description: item.description || '', emoji: item.emoji, imageUrl: item.imageUrl || '', sku: variant?.sku || item.sku,
+      price: variant?.price || item.price, stock: inventory.find(i => i.variantId === variant?.id)?.onHand ?? item.stock,
+      active: item.active, reason: '' } : { ...empty });
+    setError(''); setConfirmClose(false);
+  }
+  function close() { if (saving) return; setSelected(null); setError(''); setConfirmClose(false); }
+  function changeVariant(id) {
+    const variant = selected.variants.find(v => v.id === Number(id));
+    const stock = inventory.find(i => i.variantId === variant.id);
+    setVariantId(variant.id);
+    setDraft(current => ({ ...current, sku: variant.sku, price: variant.price, stock: stock?.onHand ?? variant.stock, reason: '' }));
+  }
+  async function save(event) {
+    event.preventDefault(); setSaving(true); setError('');
+    try {
+      if (selected === 'new') {
+        await productApi.create({ ...draft, categoryId: Number(draft.categoryId), price: Number(draft.price), stock: Number(draft.stock),
+          fulfillmentOptions: ['STORE_PICKUP', 'COURT_DELIVERY'] });
+      } else {
+        const variant = selected.variants.find(v => v.id === variantId);
+        const stock = inventory.find(i => i.variantId === variantId);
+        const delta = Number(draft.stock) - (stock?.onHand ?? Number(draft.stock));
+        if (delta && !draft.reason.trim()) throw new Error('Vui lòng ghi lý do điều chỉnh tồn kho.');
+        if (stock && Number(draft.stock) < stock.reserved) throw new Error('Tồn kho không được thấp hơn số lượng đang giữ.');
+        await productApi.update(selected.id, { categoryId: Number(draft.categoryId), name: draft.name, brand: draft.brand,
+          description: draft.description, emoji: draft.emoji, imageUrl: draft.imageUrl, active: draft.active });
+        await productApi.updateVariant(variant.id, { label: variant.label, price: Number(draft.price), active: variant.active });
+        if (delta) await api('/admin/inventory/adjustments', { method: 'POST', body: { variantId, delta, reason: draft.reason.trim() } });
+      }
+      await onChanged(); setSelected(null);
+    } catch (e) { setError(e.message); } finally { setSaving(false); }
+  }
+  async function remove() {
+    setSaving(true); setError('');
+    try { await productApi.setActive(selected.id, !selected.active); await onChanged(); setSelected(null); }
+    catch (e) { setError(e.message); } finally { setSaving(false); }
+  }
+  const rows = products.filter(item => `${item.name} ${item.sku}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const held = inventory.find(i => i.variantId === variantId)?.reserved || 0;
+  return <div className="table-card product-manager">
+    <h2>Sản phẩm ({products.length})</h2>
+    <div className="product-manager-toolbar"><input aria-label="Tìm sản phẩm" placeholder="Tìm theo tên hoặc SKU" value={search} onChange={e => setSearch(e.target.value)}/><button className="btn primary" onClick={() => open()}>+ Thêm sản phẩm</button></div>
+    <div className="table-scroll"><table><thead><tr><th>Ảnh</th><th>Tên</th><th>Danh mục</th><th>SKU</th><th>Giá</th><th>Còn</th><th>Trạng thái</th></tr></thead><tbody>{rows.map(item => <tr key={item.id}><td>{item.imageUrl ? <img src={item.imageUrl} alt="" className="product-manager-thumb"/> : item.emoji}</td><td><button className="product-name-button" onClick={() => open(item)}>{item.name}</button></td><td>{item.category}</td><td>{item.sku}</td><td>{money(item.price)}</td><td>{item.stock}</td><td>{item.active ? 'Đang bán' : 'Ngừng bán'}</td></tr>)}</tbody></table></div>
+    {selected && <div className="product-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}><section role="dialog" aria-modal="true" aria-label={selected === 'new' ? 'Thêm sản phẩm' : `Chi tiết ${selected.name}`} className="product-modal"><div className="product-modal-header"><h2>{selected === 'new' ? 'Thêm sản phẩm' : 'Chi tiết sản phẩm'}</h2><button type="button" aria-label="Đóng" onClick={close}>×</button></div>
+      {selected !== 'new' && <div className="product-modal-identity">{selected.imageUrl && <img src={selected.imageUrl} alt=""/>}<div><strong>{selected.name}</strong><small>{draft.sku}</small></div></div>}
+      <form onSubmit={save} className="product-modal-form"><label>Tên sản phẩm<input required value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })}/></label><label>Danh mục<select required value={draft.categoryId} onChange={e => setDraft({ ...draft, categoryId: e.target.value })}><option value="">Chọn danh mục</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Thương hiệu<input required value={draft.brand} onChange={e => setDraft({ ...draft, brand: e.target.value })}/></label><label>Biểu tượng<input required value={draft.emoji} onChange={e => setDraft({ ...draft, emoji: e.target.value })}/></label><label className="wide">Mô tả<textarea value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><label className="wide">URL ảnh<input type="url" maxLength="500" value={draft.imageUrl} onChange={e => setDraft({ ...draft, imageUrl: e.target.value })}/></label>
+        {selected === 'new' ? <label>SKU<input required value={draft.sku} onChange={e => setDraft({ ...draft, sku: e.target.value })}/></label> : <label>Phiên bản<select value={variantId || ''} onChange={e => changeVariant(e.target.value)}>{selected.variants.map(v => <option key={v.id} value={v.id}>{v.label} · {v.sku}</option>)}</select></label>}
+        <label>Giá bán<input required type="number" min="1" step="1" value={draft.price} onChange={e => setDraft({ ...draft, price: e.target.value })}/></label><label>Tồn thực tế<input required type="number" min="0" step="1" value={draft.stock} onChange={e => setDraft({ ...draft, stock: e.target.value })}/></label>
+        {selected !== 'new' && <><p className="wide">Đang giữ: {held} · Còn bán sau cập nhật: {Number(draft.stock) - held}</p><label>Trạng thái<select value={String(draft.active)} onChange={e => setDraft({ ...draft, active: e.target.value === 'true' })}><option value="true">Đang bán</option><option value="false">Ngừng bán</option></select></label><label className="wide">Lý do điều chỉnh tồn kho<input value={draft.reason} onChange={e => setDraft({ ...draft, reason: e.target.value })} placeholder="Bắt buộc nếu thay đổi tồn"/></label></>}
+        {error && <p className="product-modal-error wide" role="alert">{error}</p>}
+        <div className="product-modal-actions wide">{selected !== 'new' && <button type="button" disabled={saving} onClick={() => setConfirmClose(true)}>{selected.active ? 'Xóa sản phẩm' : 'Mở bán lại'}</button>}<span/><button type="button" onClick={close}>Hủy</button><button type="submit" className="btn primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</button></div>
+      </form>{confirmClose && <div className="product-confirm"><p>{selected.active ? `Ngừng bán “${selected.name}”? Lịch sử đơn hàng sẽ được giữ lại.` : `Mở bán lại “${selected.name}”?`}</p><button onClick={() => setConfirmClose(false)}>Hủy</button><button disabled={saving} onClick={remove}>Xác nhận</button></div>}</section></div>}
+  </div>;
+}

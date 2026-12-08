@@ -154,7 +154,7 @@ public class ProductService {
         return new ProductResponse(product.getId(), variant.getId(), product.getName(),
                 product.getBrand(), product.getCategory().getName(), product.getDescription(),
                 product.getImageUrl(), product.getEmoji(), variant.getPrice(), variant.available(),
-                variant.getSku(), productFulfillment.stream()
+                variant.getSku(), product.isActive(), productFulfillment.stream()
                 .map(ProductFulfillmentOption::getMethod).toList(),
                 allVariants.stream().map(v -> new ProductResponse.Variant(v.getId(),
                         v.getSku(), v.getLabel(), v.getPrice(), v.available(), v.isActive(),
