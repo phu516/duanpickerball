@@ -16,3 +16,4 @@
 .product-manager .product-manager-toolbar .btn{height:40px;min-height:40px;padding:0 14px;font-size:14px;font-weight:700;border-radius:8px}
 .product-modal-actions .btn,.product-modal-actions .product-status-action{height:40px;min-height:40px;padding:0 14px;font-size:14px;font-weight:700;border-radius:8px}
 .product-modal-header button{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;line-height:1}
+.product-manager-success{margin:12px 0;padding:12px 16px;border:1px solid #a9dec3;border-radius:10px;background:#e8f7ef;color:#17613a;font-weight:700}

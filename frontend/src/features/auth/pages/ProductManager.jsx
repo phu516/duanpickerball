@@ -15,7 +15,14 @@ export default function ProductManager({ products, categories, onChanged }) {
   const [inventory, setInventory] = useState([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [confirmClose, setConfirmClose] = useState(false);
+
+  useEffect(() => {
+    if (!success) return undefined;
+    const timer = window.setTimeout(() => setSuccess(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [success]);
 
   useEffect(() => { api('/admin/inventory').then(setInventory).catch(() => {}); }, [products]);
   useEffect(() => {
@@ -59,17 +66,26 @@ export default function ProductManager({ products, categories, onChanged }) {
         await productApi.updateVariant(variant.id, { label: variant.label, price: Number(draft.price), active: variant.active });
         if (delta) await api('/admin/inventory/adjustments', { method: 'POST', body: { variantId, delta, reason: draft.reason.trim() } });
       }
-      await onChanged(); setSelected(null);
+      await onChanged();
+      setSuccess(selected === 'new' ? `Đã thêm sản phẩm “${draft.name}” thành công.` : `Đã cập nhật sản phẩm “${draft.name}” thành công.`);
+      setSelected(null);
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   }
   async function remove() {
     setSaving(true); setError('');
-    try { await productApi.setActive(selected.id, !selected.active); await onChanged(); setSelected(null); }
+    try {
+      const message = selected.active ? `Đã ngừng bán sản phẩm “${selected.name}”.` : `Đã mở bán lại sản phẩm “${selected.name}”.`;
+      await productApi.setActive(selected.id, !selected.active);
+      await onChanged();
+      setSuccess(message);
+      setSelected(null);
+    }
     catch (e) { setError(e.message); } finally { setSaving(false); }
   }
   const rows = products.filter(item => `${item.name} ${item.sku}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   return <div className="table-card product-manager">
     <h2>Sản phẩm ({products.length})</h2>
+    {success && <div className="product-manager-success" role="status">{success}</div>}
     <div className="product-manager-toolbar"><input aria-label="Tìm sản phẩm" placeholder="Tìm theo tên hoặc SKU" value={search} onChange={e => setSearch(e.target.value)}/><button className="btn primary" onClick={() => open()}>+ Thêm sản phẩm</button></div>
     <div className="table-scroll"><table><thead><tr><th>Ảnh</th><th>Tên</th><th>Danh mục</th><th>SKU</th><th>Giá</th><th>Còn</th><th>Trạng thái</th></tr></thead><tbody>{rows.map(item => <tr key={item.id}><td>{item.imageUrl ? <img src={item.imageUrl} alt="" className="product-manager-thumb"/> : item.emoji}</td><td><button className="product-name-button" onClick={() => open(item)}>{item.name}</button></td><td>{item.category}</td><td>{item.sku}</td><td>{money(item.price)}</td><td>{item.stock}</td><td>{item.active ? 'Đang bán' : 'Ngừng bán'}</td></tr>)}</tbody></table></div>
     {selected && <div className="product-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}><section role="dialog" aria-modal="true" aria-label={selected === 'new' ? 'Thêm sản phẩm' : `Chi tiết ${selected.name}`} className="product-modal"><div className="product-modal-header"><h2>{selected === 'new' ? 'Thêm sản phẩm' : 'Chi tiết sản phẩm'}</h2><button type="button" aria-label="Đóng" onClick={close}><X size={20} strokeWidth={2.4}/></button></div>
