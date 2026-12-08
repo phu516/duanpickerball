@@ -35,10 +35,23 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 @SpringBootTest(properties = {"spring.config.import=", "spring.flyway.enabled=false",
+        "spring.jpa.database-platform=com.pickleball.config.TiDBMySQLDialect",
+        "spring.jpa.properties.hibernate.session_factory.statement_inspector=com.pickleball.order.OrderCheckoutIntegrationTest$TiDBLockSqlInspector",
         "spring.jpa.hibernate.ddl-auto=create-drop", "app.payment.provider=PAYOS",
         "app.payment.payos.client-id=test", "app.payment.payos.api-key=test", "app.payment.payos.checksum-key=test"})
 @ActiveProfiles("test")
 class OrderCheckoutIntegrationTest {
+    public static class TiDBLockSqlInspector implements org.hibernate.resource.jdbc.spi.StatementInspector {
+        static final java.util.Queue<String> lockingSql = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        @Override public String inspect(String sql) {
+            String normalized = sql.toLowerCase(java.util.Locale.ROOT);
+            if (normalized.matches("(?s).*for\\s+(update|share)\\s+of\\s+.*")) {
+                throw new IllegalStateException("TiDB does not support alias-qualified locks: " + sql);
+            }
+            if (normalized.contains("for update")) lockingSql.add(normalized);
+            return sql;
+        }
+    }
     @Autowired OrderCheckoutService checkout;
     @Autowired OrderService orders;
     @Autowired CartService carts;
@@ -50,6 +63,8 @@ class OrderCheckoutIntegrationTest {
     @Autowired ProductRepository products;
     @Autowired ProductVariantRepository variants;
     @Autowired ProductFulfillmentRepository fulfillment;
+    @Autowired com.pickleball.inventory.service.InventoryService inventory;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @MockitoBean PayosPaymentProvider provider;
     UserAccount owner;
     Booking playing;
@@ -57,6 +72,7 @@ class OrderCheckoutIntegrationTest {
     ProductVariant variant;
 
     @BeforeEach void setup() {
+        TiDBLockSqlInspector.lockingSql.clear();
         when(provider.code()).thenReturn("PAYOS");
         when(provider.createCheckout(any(), any(), any())).thenAnswer(call -> {
             Payment payment = call.getArgument(0);
@@ -87,6 +103,25 @@ class OrderCheckoutIntegrationTest {
         return new OrderService.CreateOrder("Khách thử", "0901234567", null, method, address, code, token);
     }
 
+    @Test void lockedSkuRefreshesAnEntityLoadedBeforeAnotherReservationCommits() {
+        var transaction = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        var worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            transaction.executeWithoutResult(status -> {
+                ProductVariant stale = variants.findById(variant.getId()).orElseThrow();
+                assertEquals(0, stale.getStockReserved());
+                try {
+                    worker.submit(() -> transaction.executeWithoutResult(other -> inventory.lockVariant(variant.getId()).reserve(1)))
+                            .get(10, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (Exception failure) { throw new RuntimeException(failure); }
+                ProductVariant locked = inventory.lockVariant(variant.getId());
+                assertSame(stale, locked);
+                assertEquals(1, locked.getStockReserved());
+                assertEquals(4, locked.available());
+            });
+        } finally { worker.shutdownNow(); }
+    }
+
     @Test void currentAccountFindsOnlyItsPlayingBookingsWithoutEnteringACode() {
         signIn(owner);
         var context = checkout.context(SecurityContextHolder.getContext().getAuthentication(), List.of());
@@ -111,9 +146,40 @@ class OrderCheckoutIntegrationTest {
         var first = checkout.checkout(cart, request, key);
         assertEquals("Sân thử", first.order().courtName());
         assertEquals("PENDING", first.payment().status()); assertNotNull(first.payment().qrCode());
+        assertTrue(TiDBLockSqlInspector.lockingSql.stream().anyMatch(sql -> sql.contains("product_variants")), "Stock must still be locked");
+        assertTrue(TiDBLockSqlInspector.lockingSql.stream().anyMatch(sql -> sql.contains("orders")), "Order payment creation must still be locked");
         var retryOrder = orders.create(cart, request, key);
         assertEquals(first.order().id(), retryOrder.id());
         assertEquals(1, variants.findById(variant.getId()).orElseThrow().getStockReserved());
+    }
+
+    @Test void simultaneousOrdersCannotReserveTheLastSkuTwice() throws Exception {
+        variant.adjust(-4);
+        variants.saveAndFlush(variant);
+        String secondCart = carts.createOrRestore(null).token();
+        carts.add(secondCart, variant.getId(), 1);
+        var pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        var ready = new java.util.concurrent.CountDownLatch(2);
+        var go = new java.util.concurrent.CountDownLatch(1);
+        try {
+            java.util.function.Function<String, String> purchase = token -> {
+                ready.countDown();
+                try { go.await(); }
+                catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); throw new RuntimeException(interrupted); }
+                try {
+                    orders.create(token, request("STORE_PICKUP", null, null, null), UUID.randomUUID().toString());
+                    return "CREATED";
+                } catch (BusinessException failure) { return failure.code(); }
+            };
+            var first = pool.submit(() -> purchase.apply(cart));
+            var second = pool.submit(() -> purchase.apply(secondCart));
+            assertTrue(ready.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            go.countDown();
+            var outcomes = List.of(first.get(15, java.util.concurrent.TimeUnit.SECONDS), second.get(15, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1, outcomes.stream().filter("CREATED"::equals).count());
+            assertEquals(1, outcomes.stream().filter("INSUFFICIENT_STOCK"::equals).count());
+            assertEquals(1, variants.findById(variant.getId()).orElseThrow().getStockReserved());
+        } finally { go.countDown(); pool.shutdownNow(); }
     }
 
     @Test void anotherAccountCannotAttachSomeoneElsesBookingByGuessingCode() {

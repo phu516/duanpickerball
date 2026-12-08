@@ -29,12 +29,14 @@ import vn.payos.PayOS;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(properties = {
+        "spring.config.import=", "spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop",
         "app.payment.provider=PAYOS",
         "app.payment.payos.client-id=test-client",
         "app.payment.payos.api-key=test-api",
         "app.payment.payos.checksum-key=test-checksum"
 })
 @ActiveProfiles("test")
+@org.springframework.test.context.jdbc.Sql("classpath:db/test/booking_settings.sql")
 class PayosWebhookIntegrationTest {
     @Autowired CourtRepository courts;
     @Autowired CourtPriceRuleRepository rules;

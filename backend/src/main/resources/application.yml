@@ -34,6 +34,7 @@ spring:
     username: ${SPRING_DATASOURCE_USERNAME:picklezone}
     password: ${SPRING_DATASOURCE_PASSWORD:}
   jpa:
+    database-platform: com.pickleball.config.TiDBMySQLDialect
     hibernate:
       ddl-auto: validate
     open-in-view: false

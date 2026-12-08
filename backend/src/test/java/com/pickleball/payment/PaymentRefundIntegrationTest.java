@@ -22,7 +22,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest
+@SpringBootTest(properties = {"spring.config.import=", "spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop",
+        "app.booking.deposit-override-amount=0"})
+@org.springframework.test.context.jdbc.Sql("classpath:db/test/booking_settings.sql")
 @ActiveProfiles("test")
 class PaymentRefundIntegrationTest {
     @Autowired CourtRepository courts;
