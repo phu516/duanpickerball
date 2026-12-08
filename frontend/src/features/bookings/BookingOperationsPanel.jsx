@@ -13,7 +13,6 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
   const headingRef = useRef(null);
   const [notice, setNotice] = useState('');
   const [group, setGroup] = useState('active');
-  const [searchCode, setSearchCode] = useState('');
   const [dialog, setDialog] = useState(null);
   const [actual, setActual] = useState('');
   const [endTime, setEndTime] = useState('');
@@ -128,14 +127,11 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
     finally { submitting.current = false; setBusy(false); }
   }
   const selected = bookingGroups.find(item => item[0] === group)?.[2];
-  const rows = searchCode.trim() ? bookings.filter(booking => booking.bookingCode.toLowerCase().includes(searchCode.trim().toLowerCase()))
-    : selected ? bookings.filter(booking => selected.includes(booking.status)) : bookings;
+  const rows = selected ? bookings.filter(booking => selected.includes(booking.status)) : bookings;
   const requiredReason = dialog && (reasonRequested || dialog.action === 'cancel' || needsLifecycleReason(currentBooking, dialog.action, null, now));
   return <div className="table-card booking-operations">
     <h2 ref={headingRef} tabIndex={-1}>Phiếu đặt sân</h2>
     <BookingGroupFilter bookings={bookings} value={group} onChange={setGroup}/>
-    <label className="booking-code-search">Tra mã phiếu khách xuất trình<input type="search" value={searchCode} onChange={event => setSearchCode(event.target.value)} placeholder="Nhập mã phiếu PZ…"/></label>
-    {searchCode.trim() && <p className="booking-table-hint" role="status">Tìm mã trong tất cả phiếu đã tải, không giới hạn nhóm trạng thái.</p>}
     <p className="booking-table-hint">Bấm vào sân hoặc lịch đặt để xem chi tiết và thao tác.</p>
     <div className="table-scroll"><table className="bookings-table booking-overview"><thead><tr><th>Phiếu / Khách</th><th>Sân / Lịch đặt</th><th>Trạng thái</th><th>Giờ thực tế</th></tr></thead><tbody>{rows.map(booking => <tr key={booking.id}>
       <td data-label="Phiếu / Khách"><b>{booking.bookingCode}</b><div>{booking.guestName}</div><small>{booking.guestPhone}</small></td>
