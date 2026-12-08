@@ -12,3 +12,7 @@
 .product-name-button{border-radius:8px;color:#005f8c}
 .product-name-button:hover{background:#f0f8fc;outline:0}
 .product-name-button:focus-visible{background:#f0f8fc;outline:3px solid #1682b2;outline-offset:-3px}
+
+.product-manager .product-manager-toolbar .btn{height:40px;min-height:40px;padding:0 14px;font-size:14px;font-weight:700;border-radius:8px}
+.product-modal-actions .btn,.product-modal-actions .product-status-action{height:40px;min-height:40px;padding:0 14px;font-size:14px;font-weight:700;border-radius:8px}
+.product-modal-header button{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;line-height:1}
