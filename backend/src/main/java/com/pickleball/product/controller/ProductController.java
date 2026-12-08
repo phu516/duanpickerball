@@ -41,6 +41,13 @@ public class ProductController {
         return products.update(id, request);
     }
 
+    @PatchMapping("/admin/products/{id}/status")
+    public ProductResponse status(@PathVariable Long id, @RequestBody StatusRequest request) {
+        return products.updateStatus(id, request.active());
+    }
+
+    public record StatusRequest(boolean active) {}
+
     @PutMapping("/admin/products/{id}/fulfillment-options")
     public ProductResponse fulfillment(@PathVariable Long id, @RequestBody List<String> methods) {
         return products.updateFulfillment(id, methods);

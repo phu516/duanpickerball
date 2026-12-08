@@ -27,6 +27,21 @@ export const productApi = {
     invalidateProducts();
     return result;
   },
+  update: async (id, request) => {
+    const result = await api(`/admin/products/${id}`, { method: 'PATCH', body: request });
+    invalidateProducts();
+    return result;
+  },
+  updateVariant: async (id, request) => {
+    const result = await api(`/admin/product-variants/${id}`, { method: 'PATCH', body: request });
+    invalidateProducts();
+    return result;
+  },
+  setActive: async (id, active) => {
+    const result = await api(`/admin/products/${id}/status`, { method: 'PATCH', body: { active } });
+    invalidateProducts();
+    return result;
+  },
   updateImage: async (id, imageUrl) => {
     const result = await api(`/admin/products/${id}/image`, {
       method: 'PUT', body: { imageUrl },

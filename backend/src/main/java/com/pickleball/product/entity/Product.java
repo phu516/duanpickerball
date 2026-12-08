@@ -39,6 +39,7 @@ public class Product {
     public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
     public String getEmoji() { return emoji; }
     public boolean isActive() { return active; }
+    public void setActive(boolean active) { this.active = active; }
 
     public void update(Category category, String name, String brand, String description,
                        String emoji, boolean active) {

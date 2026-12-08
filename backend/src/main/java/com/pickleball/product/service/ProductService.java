@@ -83,6 +83,14 @@ public class ProductService {
     }
 
     @Transactional
+    public ProductResponse updateStatus(Long id, boolean active) {
+        Product product = requireProduct(id);
+        product.setActive(active);
+        variants.findByProductIdOrderByIdAsc(id).forEach(v -> v.update(v.getLabel(), v.getPrice(), active));
+        return map(product);
+    }
+
+    @Transactional
     public ProductResponse updateFulfillment(Long id, List<String> methods) {
         Product product = requireProduct(id);
         fulfillment.deleteByProductId(id);
