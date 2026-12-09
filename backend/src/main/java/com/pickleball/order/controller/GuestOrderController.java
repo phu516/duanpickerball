@@ -49,6 +49,12 @@ public class GuestOrderController {
         return orders.create(cookie, request, requestKey);
     }
 
+    @PostMapping("/onsite-instant-orders")
+    @ResponseStatus(HttpStatus.CREATED)
+    public OrderResponse createInstantOnsite(@Valid @RequestBody OrderService.InstantOnsiteOrder request) {
+        return orders.createInstantOnsiteOrder(request);
+    }
+
     @GetMapping("/orders/{code}")
     public OrderResponse detail(@PathVariable("code") String code,
                                 @RequestHeader("X-Guest-Access-Token") String token) {

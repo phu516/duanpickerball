@@ -70,6 +70,15 @@ public class InventoryService {
         }
     }
 
+    public void deductDirectly(ProductVariant variant, int quantity, String reason) {
+        if (!variant.isActive() || !variant.getProduct().isActive() || quantity <= 0 || quantity > variant.available()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
+                    "Không đủ tồn kho cho " + variant.getSku());
+        }
+        variant.adjust(-quantity);
+        movements.save(new InventoryMovement(variant, -quantity, reason, null));
+    }
+
     @Transactional
     public InventoryView adjust(Long variantId, int delta, String reason, Long actorId) {
         ProductVariant variant = lockVariant(variantId);

@@ -14,6 +14,11 @@ export const orderApi = {
     notifyProductsChanged();
     return result;
   },
+  instantOnsite: async request => {
+    const result = await api('/guest/onsite-instant-orders', { method: 'POST', body: request });
+    notifyProductsChanged();
+    return result;
+  },
   detail: (code, token) => api(`/guest/orders/${code}`, { token }),
   cancel: async (code, token) => {
     const result = await api(`/guest/orders/${code}/cancel`, { method: 'POST', token });

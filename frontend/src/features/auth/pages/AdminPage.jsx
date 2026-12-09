@@ -4,7 +4,7 @@ import { api, apiUrl, prefetchApi, resetCsrf } from '../../../shared/api/apiClie
 import { adminBookingApi } from '../../bookings/api/adminBookingApi';
 import { createBookingSync } from '../../bookings/bookingSync';
 import BookingOperationsPanel from '../../bookings/BookingOperationsPanel';
-import { productApi, subscribeProductsChanged } from '../../products/api/productApi';
+import { notifyProductsChanged, productApi, subscribeProductsChanged } from '../../products/api/productApi';
 import { localTime, money } from '../../../shared/utils/format';
 import CourtManagementPanel from './CourtManagementPanel';
 import ProductManager from './ProductManager';
@@ -124,7 +124,7 @@ export default function AdminPage() {
       setAdmin(true); refresh();
     } catch (e) { setMessage(e.message); }
   }
-  async function run(action) { try { await action(); await refresh(); setMessage('Đã cập nhật.'); } catch (e) { setMessage(e.message); } }
+  async function run(action) { try { await action(); await refresh(); notifyProductsChanged(); setMessage('Đã cập nhật.'); } catch (e) { setMessage(e.message); } }
   async function runBookingAction(id, action, body) {
     let saved;
     await bookingSync.update(id, () => action === 'cancel' ? adminBookingApi.cancel(id, body.reason) : adminBookingApi[action](id, body), updated => {
@@ -142,7 +142,17 @@ export default function AdminPage() {
     {tab === 'bookings' && <BookingOperationsPanel bookings={bookings} onAction={runBookingAction} onCancel={(booking, reason) => runBookingAction(booking.id, 'cancel', { reason })} isAdmin/>}
     {tab === 'courts' && <CourtManagementPanel courts={courts} onChanged={refresh}/>}
     {tab === 'hero' && <TournamentAdmin onSessionExpired={() => { setAdmin(false); setMessage('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'); }}/>}
-    {tab === 'orders' && <div className="table-card"><h2>Đơn hàng</h2><div className="table-scroll"><table><thead><tr><th>Mã</th><th>Khách</th><th>Cách nhận</th><th>Tổng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{orders.map(item => <tr key={item.id}><td>{item.orderCode}</td><td>{item.guestName}</td><td>{fulfillmentLabel(item.fulfillmentMethod)}{item.courtName && ` · ${item.courtName}`}</td><td>{money(item.totalAmount)}</td><td><span className="badge">{orderStatusLabel(item.status)}</span></td><td className="actions-cell">{item.status === 'NEW' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/confirm`, { method: 'POST' }))}>Xác nhận</button>}{item.status === 'CONFIRMED' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/prepare`, { method: 'POST' }))}>Chuẩn bị</button>}{item.fulfillmentMethod === 'COURT_DELIVERY' && <button onClick={() => { const username = prompt('Tài khoản nhân viên:'); if (username) run(() => api(`/admin/orders/${item.id}/assign`, { method: 'POST', body: { username } })); }}>Giao nhân viên</button>}</td></tr>)}</tbody></table></div></div>}
+    {tab === 'orders' && <div className="table-card"><h2>Đơn hàng</h2><div className="table-scroll"><table><thead><tr><th>Mã</th><th>Khách</th><th>Cách nhận</th><th>Tổng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{orders.map(item => <tr key={item.id}><td>{item.orderCode}</td><td>{item.guestName}</td><td>{fulfillmentLabel(item.fulfillmentMethod)}{item.courtName && ` · ${item.courtName}`}</td><td>{money(item.totalAmount)}</td><td><span className="badge">{orderStatusLabel(item.status)}</span></td><td className="actions-cell">
+      {item.status === 'NEW' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/confirm`, { method: 'POST' }))}>Xác nhận</button>}
+      {item.status === 'CONFIRMED' && item.fulfillmentMethod === 'HOME_DELIVERY' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/ship`, { method: 'POST' }))}>Đang giao</button>}
+      {item.status === 'CONFIRMED' && item.fulfillmentMethod === 'STORE_PICKUP' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/ready-for-pickup`, { method: 'POST' }))}>Sẵn sàng nhận</button>}
+      {item.status === 'CONFIRMED' && item.fulfillmentMethod === 'COURT_DELIVERY' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/prepare`, { method: 'POST' }))}>Chuẩn bị</button>}
+      {item.status === 'PREPARING' && item.fulfillmentMethod === 'HOME_DELIVERY' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/ship`, { method: 'POST' }))}>Đang giao</button>}
+      {item.status === 'PREPARING' && item.fulfillmentMethod === 'STORE_PICKUP' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/ready-for-pickup`, { method: 'POST' }))}>Sẵn sàng nhận</button>}
+      {(item.status === 'SHIPPING' || item.status === 'READY_FOR_PICKUP') && <button onClick={() => run(() => api(`/admin/orders/${item.id}/complete`, { method: 'POST' }))}>Hoàn tất</button>}
+      {item.fulfillmentMethod === 'COURT_DELIVERY' && item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && <button onClick={() => { const username = prompt('Tài khoản nhân viên:'); if (username) run(() => api(`/admin/orders/${item.id}/assign`, { method: 'POST', body: { username } })); }}>Giao nhân viên</button>}
+      {['NEW', 'CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP'].includes(item.status) && <button onClick={() => run(() => api(`/admin/orders/${item.id}/cancel`, { method: 'POST' }))}>Hủy đơn</button>}
+    </td></tr>)}</tbody></table></div></div>}
     {tab === 'products' && <ProductManager products={products} categories={categories} onChanged={async () => setProducts(await api('/admin/products'))}/>}
     {tab === 'payments' && <div className="table-card"><h2>Giao dịch</h2><div className="table-scroll"><table><thead><tr><th>ID</th><th>Phiếu / đơn</th><th>Mục đích</th><th>Kênh</th><th>Số tiền</th><th>Trạng thái</th><th>Nhận tiền</th><th>Tham chiếu</th></tr></thead><tbody>{payments.map(item => <tr key={item.paymentId}><td>#{item.paymentId}</td><td>{item.bookingCode || item.orderCode || '—'}</td><td>{paymentPurposeLabel(item.purpose)}</td><td>{paymentProviderLabel(item.provider)}</td><td>{money(item.amount)}</td><td><span className="badge">{paymentStatusLabel(item.status)}</span></td><td>{item.paidAt ? localTime(item.paidAt) : '—'}</td><td>{item.providerReference || '—'}</td></tr>)}</tbody></table></div></div>}
   </section>;

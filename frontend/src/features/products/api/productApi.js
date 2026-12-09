@@ -28,6 +28,11 @@ export function cachedProduct(id) {
   return getCached(`/products/${id}`) || getCached('/products')?.find(item => String(item.id) === String(id));
 }
 
+export function isOnsiteOnlyProduct(product) {
+  const opts = product?.fulfillmentOptions || [];
+  return !opts.includes('HOME_DELIVERY') && (opts.includes('STORE_PICKUP') || opts.includes('COURT_DELIVERY'));
+}
+
 function productDetail(id) {
   return cachedApi(`/products/${id}`, { force: true });
 }

@@ -114,6 +114,32 @@ public class OrderService {
         return map(order, guestAccess.issue("ORDER", order.getId()));
     }
 
+    @Transactional
+    public OrderResponse createInstantOnsiteOrder(InstantOnsiteOrder request) {
+        ProductVariant variant = inventory.lockVariant(request.variantId());
+        Long productId = variant.getProduct().getId();
+        boolean supportsOnsite = fulfillment.existsByProductIdAndMethod(productId, "STORE_PICKUP")
+                || fulfillment.existsByProductIdAndMethod(productId, "COURT_DELIVERY");
+        if (!supportsOnsite) {
+            throw bad("FULFILLMENT_UNSUPPORTED", "Sản phẩm này không hỗ trợ thanh toán trực tiếp tại sân");
+        }
+        if (request.quantity() > variant.available()) {
+            throw conflict("INSUFFICIENT_STOCK", "Không đủ tồn kho cho " + variant.getSku());
+        }
+        String customerName = request.name() != null && !request.name().isBlank() ? request.name().trim() : "Khách tại sân";
+        String customerPhone = request.phone() != null && !request.phone().isBlank() ? request.phone().trim() : "0000000000";
+        String note = request.paymentMethod() != null && request.paymentMethod().equals("QR")
+                ? "Thanh toán QR trực tiếp tại sân" : "Thanh toán tiền mặt trực tiếp tại sân";
+        BigDecimal subtotal = variant.getPrice().multiply(BigDecimal.valueOf(request.quantity()));
+        String code = "DH" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+        StoreOrder order = orders.save(new StoreOrder(code, null, customerName, customerPhone, null,
+                "STORE_PICKUP", note, subtotal, BigDecimal.ZERO));
+        orderItems.save(new OrderItem(order, variant, request.quantity()));
+        inventory.deductDirectly(variant, request.quantity(), note);
+        order.changeStatus("COMPLETED");
+        return map(order, null);
+    }
+
     @Transactional(readOnly = true)
     public OrderResponse guestDetail(String code, String token) {
         StoreOrder order = byCode(code);
@@ -146,7 +172,7 @@ public class OrderService {
             case "prepare" -> current.equals("CONFIRMED") ? "PREPARING" : null;
             case "ready-for-pickup" -> current.equals("PREPARING")
                     && order.getFulfillmentMethod().equals("STORE_PICKUP") ? "READY_FOR_PICKUP" : null;
-            case "ship" -> current.equals("PREPARING")
+            case "ship" -> List.of("CONFIRMED", "PREPARING").contains(current)
                     && order.getFulfillmentMethod().equals("HOME_DELIVERY") ? "SHIPPING" : null;
             case "complete" -> List.of("READY_FOR_PICKUP", "SHIPPING").contains(current)
                     ? "COMPLETED" : null;
@@ -285,6 +311,8 @@ public class OrderService {
                               @NotBlank String fulfillmentMethod,
                               String deliveryAddress, String bookingCode,
                               String bookingToken) {}
+    public record InstantOnsiteOrder(@NotNull Long variantId, @Min(1) int quantity,
+                                     String name, String phone, String paymentMethod) {}
     public record Quote(BigDecimal subtotal, BigDecimal deliveryFee,
                         BigDecimal totalAmount, String currency) {}
 }

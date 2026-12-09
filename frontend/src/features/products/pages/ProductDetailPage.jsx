@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Check, Minus, Plus, ShoppingBag, Truck } from 'lucide-react';
-import { productApi, cachedProduct, subscribeProductsChanged } from '../api/productApi';
+import { ArrowLeft, Check, CheckCircle2, CreditCard, Minus, Plus, ShoppingBag, Truck, X } from 'lucide-react';
+import { productApi, cachedProduct, isOnsiteOnlyProduct, subscribeProductsChanged } from '../api/productApi';
 import { useCart } from '../../../app/providers';
 import { money } from '../../../shared/utils/format';
 import ProductPhoto from '../components/ProductPhoto';
+import OnsitePaymentModal from '../components/OnsitePaymentModal';
 import './ProductDetailPage.css';
 
 const fulfillmentLabels = {
@@ -20,8 +21,15 @@ export default function ProductDetailPage({ id }) {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const [attemptedAdd, setAttemptedAdd] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const [toast, setToast] = useState('');
   const addingRef = useRef(false);
   const { add, cartBlocked, error: cartError, refreshCart, cartSyncing } = useCart();
+  useEffect(() => {
+    if (!toast) return undefined;
+    const timer = window.setTimeout(() => setToast(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   useEffect(() => {
     let active = true;
@@ -60,6 +68,7 @@ export default function ProductDetailPage({ id }) {
   const selected = variants.find(item => item.id === Number(variantId)) || product;
   const stock = selected?.stock ?? 0;
   const imageUrl = selected?.imageUrl || product?.imageUrl;
+  const onsiteOnly = isOnsiteOnlyProduct(product);
 
   async function addToCart() {
     if (addingRef.current || !product?.active) return;
@@ -108,10 +117,22 @@ export default function ProductDetailPage({ id }) {
             <span>{quantity}</span>
             <button type="button" onClick={() => setQuantity(value => Math.min(stock, value + 1))} disabled={quantity >= stock} aria-label="Tăng số lượng"><Plus size={16}/></button>
           </div>
-          <button type="button" className="btn primary product-detail-add" onClick={addToCart} disabled={!product.active || !stock || adding}>
+          {onsiteOnly ? <button type="button" className="btn primary product-detail-add" onClick={() => setPaying(true)} disabled={!product.active || !stock}>
+            <CreditCard size={18}/> Thanh toán
+          </button> : <button type="button" className="btn primary product-detail-add" onClick={addToCart} disabled={!product.active || !stock || adding}>
             <ShoppingBag size={18}/> {adding ? 'Đang thêm…' : 'Thêm vào giỏ'}
-          </button>
+          </button>}
         </div>
+        {paying && <OnsitePaymentModal item={product} variant={selected} initialQuantity={quantity} onClose={() => setPaying(false)} onSuccess={(order, qty) => {
+          setPaying(false);
+          setToast(`Đã thanh toán ${qty} “${product.name}” (${order.orderCode}) thành công.`);
+          productApi.detail(id).then(setProduct).catch(() => {});
+        }}/>}
+        {toast && <div className="shop-toast" role="status" aria-live="polite">
+          <span className="shop-toast-icon"><CheckCircle2 size={20}/></span>
+          <span className="shop-toast-message">{toast}</span>
+          <button type="button" className="shop-toast-close" aria-label="Đóng thông báo" onClick={() => setToast('')}><X size={17}/></button>
+        </div>}
 
         {attemptedAdd && (error || cartError || cartBlocked) && <div className="product-detail-cart-feedback" role="alert">
           <p>{error || 'Chưa thể xác nhận cập nhật giỏ hàng. Vui lòng kiểm tra giỏ trước khi thêm tiếp.'}</p>

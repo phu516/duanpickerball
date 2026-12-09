@@ -1,0 +1,29 @@
+.onsite-modal-backdrop{position:fixed;inset:0;z-index:1100;background:rgba(7,31,47,.52);display:grid;place-items:center;padding:20px}
+.onsite-modal{width:min(480px,100%);background:#fff;border-radius:20px;box-shadow:0 24px 64px rgba(8,43,71,.28);padding:24px;display:grid;gap:18px}
+.onsite-modal-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.onsite-modal-header h2{margin:2px 0 0;font-size:20px}
+.onsite-modal-header button{display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:10px;background:#eaf4fa;color:#006598;cursor:pointer}
+.onsite-modal-product{display:flex;align-items:center;gap:14px;padding:12px;border-radius:14px;background:#f5f9fb;border:1px solid #e1edf2}
+.onsite-modal-photo{width:64px;height:64px;border-radius:10px;flex:none}
+.onsite-modal-product strong{display:block;font-size:15px;color:#183446}
+.onsite-modal-product small{display:block;color:#647b89;font-size:12px;margin:2px 0 4px}
+.onsite-modal-product b{font-size:14px;color:#006598}
+.onsite-modal-form{display:grid;gap:14px}
+.onsite-qty-row{display:flex;align-items:center;justify-content:space-between;font-weight:700;color:#24445a;font-size:14px}
+.onsite-qty-control{display:inline-flex;align-items:center;gap:10px;border:1px solid #d5e1e7;border-radius:10px;padding:4px 8px}
+.onsite-qty-control button{display:grid;place-items:center;width:30px;height:30px;border:0;border-radius:8px;background:#eef5f8;color:#006194;cursor:pointer}
+.onsite-qty-control button:disabled{opacity:.4;cursor:not-allowed}
+.onsite-qty-control span{min-width:24px;text-align:center;font-weight:700}
+.onsite-pay-methods{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.onsite-pay-option{display:flex;align-items:center;gap:8px;padding:11px 12px;border:1px solid #dce6ea;border-radius:10px;cursor:pointer;font-size:13px;font-weight:700;color:#24445a}
+.onsite-pay-option input{accent-color:#006194;margin:0}
+.onsite-pay-option.selected{border-color:#0873a2;background:#f1f9fc;color:#006194}
+.onsite-contact-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.onsite-contact-row label{display:grid;gap:5px;font-size:12px;font-weight:700;color:#344f5f}
+.onsite-contact-row label span{font-weight:400;color:#788a95;font-size:11px}
+.onsite-contact-row input{height:40px;padding:8px 10px;border:1px solid #d5e1e7;border-radius:8px;font-size:13px}
+.onsite-modal-total{display:flex;align-items:center;justify-content:space-between;padding-top:12px;border-top:1px solid #e6eef2;font-size:14px;font-weight:700;color:#24445a}
+.onsite-modal-total strong{font-size:20px;color:#006194}
+.onsite-modal-actions{display:flex;justify-content:flex-end;gap:10px}
+.onsite-modal-actions .btn{height:42px;min-height:42px;padding:0 18px}
+@media(max-width:520px){.onsite-pay-methods,.onsite-contact-row{grid-template-columns:1fr}}
