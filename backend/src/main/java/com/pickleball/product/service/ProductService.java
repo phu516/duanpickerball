@@ -110,9 +110,13 @@ public class ProductService {
         List<Long> variantIds = variants.findByProductIdOrderByIdAsc(id).stream()
                 .map(ProductVariant::getId).toList();
         if (!variantIds.isEmpty()) {
-            if (orderItems.existsByVariantIdIn(variantIds) || bookingItems.existsByVariantIdIn(variantIds)) {
+            if (orderItems.existsByVariantIdIn(variantIds)) {
                 throw new BusinessException(HttpStatus.CONFLICT, "PRODUCT_HAS_ORDERS",
                         "Không thể xóa sản phẩm đã có đơn hàng. Hãy chọn Ngừng bán thay thế.");
+            }
+            if (bookingItems.existsByVariantIdIn(variantIds)) {
+                throw new BusinessException(HttpStatus.CONFLICT, "PRODUCT_HAS_BOOKINGS",
+                        "Không thể xóa phụ kiện đã có khách mượn trên phiếu sân.");
             }
             cartItems.deleteByVariantIdIn(variantIds);
             inventoryMovements.deleteByVariantIdIn(variantIds);

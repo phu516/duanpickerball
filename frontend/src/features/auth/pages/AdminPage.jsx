@@ -166,7 +166,7 @@ export default function AdminPage() {
     {tab === 'elo' && <EloAdmin/>}
     {tab === 'bookings' && <BookingOperationsPanel bookings={bookings} onAction={runBookingAction} onCancel={(booking, reason) => runBookingAction(booking.id, 'cancel', { reason })} isAdmin/>}
     {tab === 'courts' && <CourtManagementPanel courts={courts} onChanged={refresh}/>}
-    {tab === 'loans' && <LoanAccessoriesAdmin onChanged={refresh}/>}
+    {tab === 'loans' && <LoanAccessoriesAdmin categories={categories} onChanged={refresh}/>}
     {tab === 'hero' && <TournamentAdmin onSessionExpired={() => { setAdmin(false); setMessage('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'); }}/>}
     {tab === 'orders' && <div className="table-card"><h2>Đơn hàng</h2><div className="table-scroll"><table><thead><tr><th>Mã</th><th>Khách</th><th>Cách nhận</th><th>Tổng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{orders.map(item => {
       const busy = busyOrderId === item.id;

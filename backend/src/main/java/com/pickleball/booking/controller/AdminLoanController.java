@@ -6,14 +6,18 @@ import com.pickleball.booking.entity.BookingItem;
 import com.pickleball.booking.repository.BookingItemRepository;
 import com.pickleball.booking.service.BookingService;
 import com.pickleball.inventory.service.InventoryService;
+import com.pickleball.product.dto.ProductResponse;
 import com.pickleball.product.entity.ProductVariant;
 import com.pickleball.product.repository.ProductVariantRepository;
+import com.pickleball.product.service.ProductService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
 import java.util.stream.Collectors;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
@@ -24,23 +28,33 @@ public class AdminLoanController {
     private final BookingItemRepository bookingItems;
     private final BookingService bookings;
     private final InventoryService inventory;
+    private final ProductService products;
 
     public AdminLoanController(ProductVariantRepository variants, BookingItemRepository bookingItems,
-                               BookingService bookings, InventoryService inventory) {
+                               BookingService bookings, InventoryService inventory, ProductService products) {
         this.variants = variants;
         this.bookingItems = bookingItems;
         this.bookings = bookings;
         this.inventory = inventory;
+        this.products = products;
     }
 
-    public record AccessoryView(Long productId, Long variantId, String name, String category, String sku,
-                                String imageUrl, int totalStock, int borrowedQty, int availableQty) {}
+    public record AccessoryView(Long productId, Long variantId, Long categoryId, String name, String category,
+                                String brand, String description, String emoji, String sku, String imageUrl,
+                                BigDecimal price, int totalStock, int borrowedQty, int availableQty) {}
     public record LoanItemView(Long id, Long variantId, String productName, String sku, int quantity, String status) {}
     public record ActiveLoanView(Long bookingId, String bookingCode, String courtName, String guestName,
                                  String guestPhone, String bookingStatus, OffsetDateTime startAt, OffsetDateTime endAt,
                                  List<LoanItemView> items) {}
     public record Summary(List<AccessoryView> accessories, List<ActiveLoanView> activeLoans) {}
     public record StockUpdateRequest(@Min(0) int totalStock) {}
+    public record CreateAccessoryRequest(@NotNull Long categoryId, @NotBlank String name, @NotBlank String brand,
+                                         String description, @NotBlank String emoji, @Size(max = 500) String imageUrl,
+                                         @NotBlank String sku, @NotNull @DecimalMin("0.01") BigDecimal price,
+                                         @Min(0) int totalStock) {}
+    public record UpdateAccessoryRequest(@NotNull Long categoryId, @NotBlank String name, @NotBlank String brand,
+                                         String description, @NotBlank String emoji, @Size(max = 500) String imageUrl,
+                                         @NotNull @DecimalMin("0.01") BigDecimal price, @Min(0) int totalStock) {}
 
     @GetMapping
     @Transactional(readOnly = true)
@@ -53,8 +67,10 @@ public class AdminLoanController {
         List<AccessoryView> accessories = variants.findAllByOrderByIdAsc().stream()
                 .filter(v -> v.isActive() && v.getProduct().isActive() && isGearCategory(v))
                 .map(v -> new AccessoryView(
-                        v.getProduct().getId(), v.getId(), v.getProduct().getName(),
-                        v.getProduct().getCategory().getName(), v.getSku(), v.getProduct().getImageUrl(),
+                        v.getProduct().getId(), v.getId(), v.getProduct().getCategory().getId(),
+                        v.getProduct().getName(), v.getProduct().getCategory().getName(),
+                        v.getProduct().getBrand(), v.getProduct().getDescription(), v.getProduct().getEmoji(),
+                        v.getSku(), v.getProduct().getImageUrl(), v.getPrice(),
                         v.getStockOnHand(), borrowedByVariant.getOrDefault(v.getId(), 0), v.available()))
                 .toList();
 
@@ -72,6 +88,38 @@ public class AdminLoanController {
         }).toList();
 
         return new Summary(accessories, activeLoans);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProductResponse create(@Valid @RequestBody CreateAccessoryRequest request) {
+        return products.create(new ProductService.ProductRequest(
+                request.categoryId(), request.name().trim(), request.brand().trim(),
+                request.description(), request.emoji(), request.imageUrl(),
+                request.sku().trim(), request.price(), request.totalStock(),
+                List.of("STORE_PICKUP", "COURT_DELIVERY")));
+    }
+
+    @PatchMapping("/{productId}")
+    @Transactional
+    public ProductResponse update(@PathVariable Long productId, @Valid @RequestBody UpdateAccessoryRequest request) {
+        ProductResponse updated = products.update(productId, new ProductService.ProductUpdate(
+                request.categoryId(), request.name().trim(), request.brand().trim(),
+                request.description(), request.emoji(), request.imageUrl(), true));
+        Long variantId = updated.variantId();
+        ProductVariant variant = inventory.lockVariant(variantId);
+        products.updateVariant(variantId, new ProductService.VariantUpdate(variant.getLabel(), request.price(), true));
+        int delta = request.totalStock() - variant.getStockOnHand();
+        if (delta != 0) {
+            inventory.adjust(variantId, delta, "Cập nhật phụ kiện cho mượn tại sân", null);
+        }
+        return products.get(productId);
+    }
+
+    @DeleteMapping("/{productId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long productId) {
+        products.delete(productId);
     }
 
     @PostMapping("/bookings/{bookingId}/return")
