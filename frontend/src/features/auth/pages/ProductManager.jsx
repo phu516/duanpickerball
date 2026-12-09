@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../../shared/api/apiClient';
 import { productApi } from '../../products/api/productApi';
 import { money } from '../../../shared/utils/format';
-import { X } from 'lucide-react';
+import { AlertTriangle, X } from 'lucide-react';
 import './ProductManager.css';
 
 const empty = { categoryId: '', name: '', brand: 'PickleZone', description: '', emoji: '🏓', imageUrl: '', sku: '', price: '', stock: 0, active: true, reason: '' };
@@ -84,7 +84,7 @@ export default function ProductManager({ products, categories, onChanged }) {
   }
   const rows = products.filter(item => `${item.name} ${item.sku}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   return <div className="table-card product-manager">
-    <h2>Sản phẩm ({products.length})</h2>
+    <h2>Sản phẩm</h2>
     {success && <div className="product-manager-success" role="status">{success}</div>}
     <div className="product-manager-toolbar"><input aria-label="Tìm sản phẩm" placeholder="Tìm theo tên hoặc SKU" value={search} onChange={e => setSearch(e.target.value)}/><button className="btn primary" onClick={() => open()}>+ Thêm sản phẩm</button></div>
     <div className="table-scroll"><table><thead><tr><th>Ảnh</th><th>Tên</th><th>Danh mục</th><th>SKU</th><th>Giá</th><th>Còn</th><th>Trạng thái</th></tr></thead><tbody>{rows.map(item => <tr key={item.id}><td>{item.imageUrl ? <img src={item.imageUrl} alt="" className="product-manager-thumb"/> : item.emoji}</td><td><button className="product-name-button" onClick={() => open(item)}>{item.name}</button></td><td>{item.category}</td><td>{item.sku}</td><td>{money(item.price)}</td><td>{item.stock}</td><td>{item.active ? 'Đang bán' : 'Ngừng bán'}</td></tr>)}</tbody></table></div>
@@ -96,6 +96,18 @@ export default function ProductManager({ products, categories, onChanged }) {
         {selected !== 'new' && <><label>Trạng thái<select value={String(draft.active)} onChange={e => setDraft({ ...draft, active: e.target.value === 'true' })}><option value="true">Đang bán</option><option value="false">Ngừng bán</option></select></label><label className="wide">Lý do điều chỉnh tồn kho<input value={draft.reason} onChange={e => setDraft({ ...draft, reason: e.target.value })} placeholder="Bắt buộc nếu thay đổi tồn"/></label></>}
         {error && <p className="product-modal-error wide" role="alert">{error}</p>}
         <div className="product-modal-actions wide">{selected !== 'new' && <button type="button" className={selected.active ? 'product-status-action danger' : 'product-status-action'} disabled={saving} onClick={() => setConfirmClose(true)}>{selected.active ? 'Ngừng bán' : 'Mở bán lại'}</button>}<span/><button type="button" className="btn outline" onClick={close}>Hủy</button><button type="submit" className="btn primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</button></div>
-      </form>{confirmClose && <div className="product-confirm"><p>{selected.active ? `Ngừng bán “${selected.name}”? Lịch sử đơn hàng sẽ được giữ lại.` : `Mở bán lại “${selected.name}”?`}</p><button onClick={() => setConfirmClose(false)}>Hủy</button><button disabled={saving} onClick={remove}>Xác nhận</button></div>}</section></div>}
+      </form>{confirmClose && <div className={`product-confirm ${selected.active ? 'danger' : 'reopen'}`} role="alertdialog" aria-label={selected.active ? 'Xác nhận ngừng bán' : 'Xác nhận mở bán lại'}>
+        <div className="product-confirm-body">
+          <span className="product-confirm-icon" aria-hidden="true"><AlertTriangle size={18} strokeWidth={2.2}/></span>
+          <div>
+            <strong>{selected.active ? `Ngừng bán “${selected.name}”?` : `Mở bán lại “${selected.name}”?`}</strong>
+            <p>{selected.active ? 'Sản phẩm sẽ tạm ẩn khỏi cửa hàng. Lịch sử đơn hàng vẫn được giữ lại.' : 'Sản phẩm sẽ hiển thị trở lại để khách hàng đặt mua.'}</p>
+          </div>
+        </div>
+        <div className="product-confirm-actions">
+          <button type="button" className="btn outline" disabled={saving} onClick={() => setConfirmClose(false)}>Hủy</button>
+          <button type="button" className={selected.active ? 'btn danger' : 'btn primary'} disabled={saving} onClick={remove}>{saving ? 'Đang xử lý…' : 'Xác nhận'}</button>
+        </div>
+      </div>}</section></div>}
   </div>;
 }
