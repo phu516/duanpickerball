@@ -79,6 +79,25 @@ public class InventoryService {
         movements.save(new InventoryMovement(variant, -quantity, reason, null));
     }
 
+    public void reserveQuantity(ProductVariant variant, int quantity) {
+        if (!variant.isActive() || !variant.getProduct().isActive() || quantity <= 0 || quantity > variant.available()) {
+            throw new BusinessException(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",
+                    "Không đủ tồn kho cho " + variant.getSku());
+        }
+        variant.reserve(quantity);
+    }
+
+    public void fulfillReserved(Long variantId, int quantity, String reason) {
+        ProductVariant variant = lockVariant(variantId);
+        variant.fulfill(quantity);
+        movements.save(new InventoryMovement(variant, -quantity, reason, null));
+    }
+
+    public void releaseReserved(Long variantId, int quantity) {
+        ProductVariant variant = lockVariant(variantId);
+        variant.release(quantity);
+    }
+
     @Transactional
     public InventoryView adjust(Long variantId, int delta, String reason, Long actorId) {
         ProductVariant variant = lockVariant(variantId);

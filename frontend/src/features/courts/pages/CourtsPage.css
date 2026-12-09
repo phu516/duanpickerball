@@ -78,6 +78,24 @@
   color: #566570;
 }
 
+.court-card.court-card--mine {
+  border-color: #0873a2;
+  background: linear-gradient(180deg, #f6fbff 0%, #eaf5fc 100%);
+  box-shadow: 0 10px 26px rgba(0, 97, 148, .12);
+}
+
+.court-card.court-card--mine .court-select {
+  color: #006194;
+}
+
+.court-mine-message {
+  margin: 10px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #0b5c87;
+  line-height: 1.45;
+}
+
 .court-card .court-occupied-message {
   display: block;
   margin: 14px 0 0;

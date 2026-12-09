@@ -135,7 +135,7 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
     <p className="booking-table-hint">Bấm vào sân hoặc lịch đặt để xem chi tiết và thao tác.</p>
     <div className="table-scroll"><table className="bookings-table booking-overview"><thead><tr><th>Phiếu / Khách</th><th>Sân / Lịch đặt</th><th>Trạng thái</th><th>Giờ thực tế</th></tr></thead><tbody>{rows.map(booking => <tr key={booking.id}>
       <td data-label="Phiếu / Khách"><b>{booking.bookingCode}</b><div>{booking.guestName}</div><small>{booking.guestPhone}</small></td>
-      <td data-label="Sân / Lịch đặt" className="booking-schedule-cell"><button type="button" className="booking-schedule-button" aria-haspopup="dialog" aria-label={`Mở chi tiết phiếu ${booking.bookingCode}, ${booking.courtName}`} onClick={() => open(booking)}><b>{booking.courtName}</b><span>{scheduleText(booking)}</span><small>Tiền sân: {money(booking.totalAmount)}</small><span className="booking-open-hint">Xem chi tiết <span aria-hidden="true">↗</span></span></button></td>
+      <td data-label="Sân / Lịch đặt" className="booking-schedule-cell"><button type="button" className="booking-schedule-button" aria-haspopup="dialog" aria-label={`Mở chi tiết phiếu ${booking.bookingCode}, ${booking.courtName}`} onClick={() => open(booking)}><b>{booking.courtName}</b><span>{scheduleText(booking)}</span><small>{booking.items?.length > 0 ? `Tổng bill: ${money(booking.totalAmount)} (Sân ${money(booking.courtAmount)} + Đồ ${money(booking.itemsAmount)})` : `Tiền sân: ${money(booking.totalAmount)}`}</small>{booking.items?.length > 0 && <span className="booking-addons-pill">🥤 {booking.items.map(i => `${i.productName} × ${i.quantity}`).join(', ')}</span>}<span className="booking-open-hint">Xem chi tiết <span aria-hidden="true">↗</span></span></button></td>
       <td data-label="Trạng thái"><span className="badge" data-status={booking.status}>{bookingStatusLabel(booking.status)}</span>{booking.noShowReviewRequired && <p className="booking-operation-warning">Phí cần quản lý đối soát.</p>}</td>
       <td data-label="Giờ thực tế"><BookingTimes booking={booking}/></td>
     </tr>)}</tbody></table></div>{!rows.length && <p>Không có phiếu trong nhóm này.</p>}
@@ -173,7 +173,7 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
           {dialog.action === 'cancel' && <p>Hủy phiếu đặt sân này. Vui lòng nhập lý do; các khoản thanh toán được đối soát theo quy trình hiện tại.</p>}
           {dialog.action === 'restore' && <p>Đưa phiếu về Chưa nhận sân để quản lý tiếp tục xử lý. Phí không đến và các khoản thanh toán được giữ lại để đối soát.</p>}
           {dialog.action === 'checkIn' && requiredReason && <p className="booking-late-notice">Đã quá giờ bắt đầu đặt sân. Vui lòng ghi lý do nhận sân muộn.</p>}
-          {dialog.action === 'complete' && balance && <BookingSettlement balance={balance}/>}
+          {dialog.action === 'complete' && balance && <BookingSettlement balance={balance} booking={currentBooking}/>}
           <BookingReasonField action={dialog.action} required={requiredReason} reason={reason} busy={busy} onChange={setReason}/>
           <button type="submit" className={`btn ${dialog.action === 'cancel' ? 'danger' : 'primary'}`}  disabled={busy || detailsLoading || (dialog.action === 'complete' && !balance) || (dialog.action === 'reschedule' && (!newSchedule?.withinHours || !quoteReady || quoteLoading))}>{busy ? 'Đang lưu…' : dialog.action === 'reschedule' ? 'Xác nhận đổi giờ' : dialog.action === 'cancel' ? 'Xác nhận hủy phiếu' : dialog.action === 'checkIn' ? 'Xác nhận nhận sân' : dialog.action === 'complete' ? 'Xác nhận trả sân' : 'Xác nhận'}</button>
         </form>}
@@ -199,7 +199,19 @@ export function BookingTimes({ booking, recorded = false }) {
 }
 
 function BookingSummary({ booking }) {
-  return <div className="booking-detail-grid"><div><small>Khách hàng</small><b>{booking.guestName}</b><span>{booking.guestPhone}</span></div><div><small>Trạng thái</small><span className="badge" data-status={booking.status}>{bookingStatusLabel(booking.status)}</span></div><div><small>Sân / Lịch đặt</small><b>{booking.courtName}</b><span>{scheduleText(booking)}</span></div><div><small>Tiền sân</small><b>{money(booking.totalAmount)}</b></div></div>;
+  const hasAddons = booking.items?.length > 0;
+  return <>
+    <div className="booking-detail-grid">
+      <div><small>Khách hàng</small><b>{booking.guestName}</b><span>{booking.guestPhone}</span></div>
+      <div><small>Trạng thái</small><span className="badge" data-status={booking.status}>{bookingStatusLabel(booking.status)}</span></div>
+      <div><small>Sân / Lịch đặt</small><b>{booking.courtName}</b><span>{scheduleText(booking)}</span></div>
+      <div><small>{hasAddons ? 'Tổng bill (sân & thức uống)' : 'Tiền sân'}</small><b>{money(booking.totalAmount)}</b>{hasAddons && <span>Sân: {money(booking.courtAmount)} · Đồ: {money(booking.itemsAmount)}</span>}</div>
+    </div>
+    {hasAddons && <div className="booking-items-box">
+      <div className="booking-items-box-head"><b>Thức uống &amp; vật dụng đã gọi</b><span>{money(booking.itemsAmount)}</span></div>
+      <ul>{booking.items.map(item => <li key={item.id}><span>{item.productName} × {item.quantity}</span><b>{money(item.lineTotal)}</b></li>)}</ul>
+    </div>}
+  </>;
 }
 
 export function BookingActionMenu({ booking, isAdmin, canCancel, now, onSelect }) {
@@ -215,8 +227,18 @@ export function LifecycleRecordingTime({ now, action }) {
   return <div className="booking-recording-time"><div><span>{action === 'complete' ? 'Giờ trả sân' : 'Giờ nhận sân'}</span><small>Tự động ghi nhận khi xác nhận</small></div><time dateTime={new Date(now).toISOString()}>{lifecycleClock(now)}</time></div>;
 }
 
-export function BookingSettlement({ balance }) {
-  return <div className="booking-settlement"><div><span>Tổng tiền sân</span><b>{money(balance.totalAmount)}</b></div><div><span>Đã thu (sau hoàn tiền)</span><b>{money(balance.paidAmount)}</b></div><div className="booking-settlement-remaining"><span>Còn phải thu</span><strong>{money(balance.remainingAmount)}</strong></div><small>Trả sân không xác nhận đã thu tiền.</small></div>;
+export function BookingSettlement({ balance, booking }) {
+  const hasAddons = booking?.items?.length > 0;
+  return <div className="booking-settlement">
+    {hasAddons && <>
+      <div><span>Tiền sân</span><b>{money(booking.courtAmount)}</b></div>
+      <div><span>Thức uống &amp; vật dụng ({booking.items.map(i => `${i.productName} × ${i.quantity}`).join(', ')})</span><b>{money(booking.itemsAmount)}</b></div>
+    </>}
+    <div><span>{hasAddons ? 'Tổng bill (sân & thức uống)' : 'Tổng tiền sân'}</span><b>{money(balance.totalAmount)}</b></div>
+    <div><span>Đã thu (sau hoàn tiền)</span><b>{money(balance.paidAmount)}</b></div>
+    <div className="booking-settlement-remaining"><span>Còn phải thu</span><strong>{money(balance.remainingAmount)}</strong></div>
+    <small>Trả sân không xác nhận đã thu tiền.</small>
+  </div>;
 }
 
 export function BookingReasonField({ action, required, reason, busy, onChange }) {

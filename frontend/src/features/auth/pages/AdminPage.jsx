@@ -151,6 +151,10 @@ export default function AdminPage() {
       saved = updated;
       setBookings(current => current.map(item => item.id === updated.id ? updated : item));
       setMessage(`Đã ghi nhận phiếu ${updated.bookingCode}.`);
+      if (['complete', 'cancel', 'noShow'].includes(action)) {
+        notifyProductsChanged();
+        api('/admin/products').then(setProducts).catch(() => {});
+      }
     });
     return saved;
   }

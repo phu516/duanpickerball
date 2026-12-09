@@ -11,13 +11,19 @@ import com.pickleball.common.security.GuestAccessService;
 import com.pickleball.court.dto.BookingQuote;
 import com.pickleball.court.entity.Court;
 import com.pickleball.court.service.CourtService;
+import com.pickleball.inventory.service.InventoryService;
+import com.pickleball.product.entity.ProductVariant;
 import com.pickleball.setting.service.BookingPolicyService;
 import com.pickleball.payment.service.PaymentLinkLifecycleService;
+import java.math.BigDecimal;
 import java.time.*;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -29,6 +35,7 @@ public class BookingService {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(BookingService.class);
     private final BookingRepository bookings;
     private final BookingCancellationRepository cancellations;
+    private final BookingItemRepository bookingItems;
     private final CourtService courts;
     private final GuestAccessService guestAccess;
     private final ObjectMapper mapper;
@@ -36,16 +43,20 @@ public class BookingService {
     private final AuditService audit;
     private final IdempotencyService idempotency;
     private final PaymentLinkLifecycleService paymentLinks;
+    private final InventoryService inventory;
     private final org.springframework.context.ApplicationEventPublisher publisher;
     private final BookingOperationsQueries operations;
 
     public BookingService(BookingRepository bookings, BookingCancellationRepository cancellations,
+                          BookingItemRepository bookingItems,
                           CourtService courts, GuestAccessService guestAccess, ObjectMapper mapper,
                           BookingPolicyService policies, AuditService audit,
                           IdempotencyService idempotency, PaymentLinkLifecycleService paymentLinks,
+                          InventoryService inventory,
                           org.springframework.context.ApplicationEventPublisher publisher, BookingOperationsQueries operations) {
         this.bookings = bookings;
         this.cancellations = cancellations;
+        this.bookingItems = bookingItems;
         this.courts = courts;
         this.guestAccess = guestAccess;
         this.mapper = mapper;
@@ -53,6 +64,7 @@ public class BookingService {
         this.audit = audit;
         this.idempotency = idempotency;
         this.paymentLinks = paymentLinks;
+        this.inventory = inventory;
         this.publisher = publisher;
         this.operations = operations;
     }
@@ -73,7 +85,7 @@ public class BookingService {
         var previous = idempotency.previous("BOOKING", requestKey, request);
         if (previous.isPresent()) {
             Booking old = byId(previous.get());
-            return BookingResponse.from(old, guestAccess.issue("BOOKING", old.getId(),
+            return withItems(old, guestAccess.issue("BOOKING", old.getId(),
                     old.getEndAt().plusDays(30)));
         }
         long checkedRetry = System.nanoTime();
@@ -98,8 +110,11 @@ public class BookingService {
                 "hold=" + holdMinutes + "m;arrival=" + arrivalGraceMinutes + "m;minimum=" + minimumMinutes + "m", now.plusMinutes(holdMinutes),
                 minimumMinutes, arrivalGraceMinutes));
         booking.assignOwner(userId);
+        if (request.items() != null && !request.items().isEmpty()) {
+            addItemsInternal(booking, request.items());
+        }
         idempotency.remember("BOOKING", requestKey, request, "BOOKING", booking.getId());
-        var result = BookingResponse.from(booking, guestAccess.issue("BOOKING", booking.getId(),
+        var result = withItems(booking, guestAccess.issue("BOOKING", booking.getId(),
                 booking.getEndAt().plusDays(30)));
         long saved = System.nanoTime();
         log.info("booking_hold retry_check_ms={} lock_ms={} policy_ms={} quote_ms={} save_ms={} elapsed_ms={}",
@@ -118,17 +133,18 @@ public class BookingService {
             if (paymentLinks.hasReceivedBookingPayment(booking.getId())) {
                 throw conflict("PAYMENT_RECEIVED", "Giao dịch đã nhận tiền hoặc đang đối soát. Vui lòng liên hệ quản lý.");
             }
+            releaseItems(booking);
             booking.expire();
             paymentLinks.cancelForBooking(booking.getId());
         }
-        return BookingResponse.from(booking, null);
+        return withItems(booking, null);
     }
 
     @Transactional(readOnly = true)
     public BookingResponse getGuest(String code, String token) {
         Booking booking = byCode(code);
         guestAccess.require(token, "BOOKING", booking.getId());
-        return BookingResponse.from(booking, null);
+        return withItems(booking, null);
     }
 
     @Transactional(readOnly = true)
@@ -158,6 +174,7 @@ public class BookingService {
             courts.lock(booking.getCourt().getId());
             if (!List.of("HOLD", "CONFIRMED").contains(booking.getStatus()))
                 throw conflict("BOOKING_NOT_CANCELLABLE", "Phiếu không còn ở trạng thái có thể hủy");
+            releaseItems(booking);
             booking.cancel(reason);
             paymentLinks.cancelForBooking(booking.getId());
             audit.record("BOOKING_CANCELLATION_APPROVED", "BOOKING", booking.getId(), reason);
@@ -168,12 +185,18 @@ public class BookingService {
 
     @Transactional(readOnly = true)
     public List<BookingResponse> adminList() {
-        return bookings.findAllVisibleToAdmin().stream()
-                .map(booking -> BookingResponse.from(booking, null)).toList();
+        List<Booking> visible = bookings.findAllVisibleToAdmin();
+        if (visible.isEmpty()) return List.of();
+        List<Long> ids = visible.stream().map(Booking::getId).toList();
+        Map<Long, List<BookingItem>> byBooking = bookingItems.findByBookingIdInOrderByIdAsc(ids).stream()
+                .collect(Collectors.groupingBy(item -> item.getBooking().getId()));
+        return visible.stream()
+                .map(booking -> BookingResponse.from(booking, null, byBooking.getOrDefault(booking.getId(), List.of())))
+                .toList();
     }
 
     @Transactional(readOnly = true)
-    public BookingResponse adminDetail(Long id) { return BookingResponse.from(byId(id), null); }
+    public BookingResponse adminDetail(Long id) { return withItems(byId(id), null); }
 
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public BookingResponse reschedule(Long id, BookingRescheduleRequest request) {
@@ -254,7 +277,7 @@ public class BookingService {
                 + ". Lịch mới: " + display.apply(start) + " – " + display.apply(end) + ". Tiền phát sinh: " + additional
                 + " VND. Tổng tiền sân: " + total + " VND. Giữ nguyên tiền cọc và các khoản đã thanh toán.");
         publisher.publishEvent(new BookingUpdates.LifecycleChanged(id));
-        return new ScheduleQuote(BookingResponse.from(booking, null), start.atOffset(ZoneOffset.UTC),
+        return new ScheduleQuote(withItems(booking, null), start.atOffset(ZoneOffset.UTC),
                 end.atOffset(ZoneOffset.UTC), additional, total, balance.paidAmount(), balance.remainingAmount());
     }
 
@@ -265,16 +288,17 @@ public class BookingService {
         if (!List.of("HOLD", "CONFIRMED", "ARRIVED").contains(booking.getStatus())) {
             throw conflict("BOOKING_NOT_CANCELLABLE", "Không thể hủy phiếu ở trạng thái này");
         }
+        releaseItems(booking);
         booking.cancel(reason);
         paymentLinks.cancelForBooking(booking.getId());
         audit.record("BOOKING_CANCELLED", "BOOKING", id, reason);
-        return BookingResponse.from(booking, null);
+        return withItems(booking, null);
     }
 
     @Transactional
     public BookingResponse arrive(Long id, BookingLifecycleRequest request, boolean allowNoShowCorrection) {
         Booking booking = lockById(id);
-        if (List.of("ARRIVED", "CHECKED_IN", "COMPLETED").contains(booking.getStatus())) return BookingResponse.from(booking, null);
+        if (List.of("ARRIVED", "CHECKED_IN", "COMPLETED").contains(booking.getStatus())) return withItems(booking, null);
         boolean restoring = "NO_SHOW".equals(booking.getStatus());
         if (!"CONFIRMED".equals(booking.getStatus()) && !(restoring && allowNoShowCorrection)) {
             throw conflict("INVALID_ARRIVAL", "Chỉ ghi nhận khách đến cho phiếu đã xác nhận; quản lý mới được sửa phiếu không đến.");
@@ -288,7 +312,7 @@ public class BookingService {
                 .plusMinutes(booking.getLateArrivalGraceMinutesSnapshot())) || actual.isBefore(now.minusMinutes(5)));
         booking.arrive(actual, now);
         lifecycleAudit(restoring ? "BOOKING_ARRIVAL_CORRECTED" : "BOOKING_ARRIVED", booking, actual, reason);
-        return BookingResponse.from(booking, null);
+        return withItems(booking, null);
     }
 
     @Transactional
@@ -303,7 +327,7 @@ public class BookingService {
         booking.restoreNoShow();
         audit.record("BOOKING_NO_SHOW_RESTORED", "BOOKING", id, reason);
         publisher.publishEvent(new BookingUpdates.LifecycleChanged(id));
-        return BookingResponse.from(booking, null);
+        return withItems(booking, null);
     }
 
     @Transactional
@@ -325,7 +349,7 @@ public class BookingService {
                 .isAfter(booking.getStartAt().truncatedTo(java.time.temporal.ChronoUnit.MINUTES)));
         booking.checkIn(actual, now);
         lifecycleAudit("BOOKING_CHECKED_IN", booking, actual, reason);
-        return BookingResponse.from(booking, null);
+        return withItems(booking, null);
     }
 
     @Transactional
@@ -334,7 +358,7 @@ public class BookingService {
     @Transactional
     public BookingResponse complete(Long id, BookingLifecycleRequest request) {
         Booking booking = lockById(id);
-        if (booking.getStatus().equals("COMPLETED")) return BookingResponse.from(booking, null);
+        if (booking.getStatus().equals("COMPLETED")) return withItems(booking, null);
         if (!booking.getStatus().equals("CHECKED_IN")) {
             throw conflict("INVALID_COMPLETION", "Chỉ trả sân cho phiếu đã nhận sân.");
         }
@@ -343,9 +367,10 @@ public class BookingService {
         LocalDateTime earliest = booking.getCheckedInAt() == null ? booking.getStartAt().minusMinutes(30) : booking.getCheckedInAt();
         if (actual.isBefore(earliest)) throw conflict("INVALID_COMPLETION_TIME", "Giờ trả sân không được trước giờ nhận sân.");
         String reason = lifecycleReason(request, false);
+        fulfillItems(booking);
         booking.complete(actual, now);
         lifecycleAudit("BOOKING_COMPLETED", booking, actual, reason);
-        return BookingResponse.from(booking, null);
+        return withItems(booking, null);
     }
 
     @Transactional
@@ -359,11 +384,12 @@ public class BookingService {
                         .plusMinutes(booking.getLateArrivalGraceMinutesSnapshot()))) {
             throw conflict("NO_SHOW_TOO_EARLY", "Chưa đủ 30 phút sau giờ bắt đầu hoặc khách đã nhận sân");
         }
+        releaseItems(booking);
         booking.markNoShow();
         String reason = lifecycleReason(request, false);
         audit.record("BOOKING_NO_SHOW", "BOOKING", id, reason.isBlank() ? "Quá hạn đến sân" : reason);
         publisher.publishEvent(new BookingUpdates.LifecycleChanged(id));
-        return BookingResponse.from(booking, null);
+        return withItems(booking, null);
     }
 
     @Transactional
@@ -385,6 +411,7 @@ public class BookingService {
         for (Booking booking : expired) {
             courts.lock(booking.getCourt().getId());
             if (booking.getStatus().equals("HOLD") && booking.getHoldExpiresAt().isBefore(now)) {
+                releaseItems(booking);
                 booking.expire();
                 paymentLinks.cancelForBooking(booking.getId());
             }
@@ -412,6 +439,98 @@ public class BookingService {
     public Booking lockById(Long id) {
         return bookings.findLockedById(id).orElseThrow(() -> new BusinessException(
                 HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy phiếu"));
+    }
+
+    @Transactional
+    public BookingResponse addItemsForOwner(String code, Long userId, List<BookingRequest.AddonItem> items) {
+        Booking candidate = byCode(code);
+        if (candidate.getUserId() == null || !candidate.getUserId().equals(userId)) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy phiếu đặt sân của bạn");
+        }
+        return addItemsToBooking(candidate.getId(), items);
+    }
+
+    @Transactional
+    public BookingResponse addItemsForGuest(String code, String token, List<BookingRequest.AddonItem> items) {
+        Booking candidate = byCode(code);
+        guestAccess.require(token, "BOOKING", candidate.getId());
+        return addItemsToBooking(candidate.getId(), items);
+    }
+
+    private BookingResponse addItemsToBooking(Long bookingId, List<BookingRequest.AddonItem> items) {
+        if (items == null || items.isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "ITEMS_REQUIRED", "Vui lòng chọn ít nhất một thức uống hoặc vật dụng.");
+        }
+        Booking booking = lockById(bookingId);
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        boolean activeHold = "HOLD".equals(booking.getStatus()) && booking.getHoldExpiresAt().isAfter(now);
+        boolean activePlayingOrConfirmed = List.of("CONFIRMED", "ARRIVED", "CHECKED_IN").contains(booking.getStatus())
+                && booking.getEndAt().isAfter(now);
+        if (!activeHold && !activePlayingOrConfirmed) {
+            throw conflict("BOOKING_NOT_ACTIVE", "Chỉ gọi thêm thức uống cho phiếu đang giữ, sắp chơi hoặc đang chơi.");
+        }
+        List<String> added = addItemsInternal(booking, items);
+        audit.record("BOOKING_ITEMS_ADDED", "BOOKING", booking.getId(), String.join(", ", added));
+        publisher.publishEvent(new BookingUpdates.LifecycleChanged(booking.getId()));
+        return withItems(booking, null);
+    }
+
+    private List<String> addItemsInternal(Booking booking, List<BookingRequest.AddonItem> items) {
+        Map<Long, Integer> merged = new TreeMap<>();
+        for (BookingRequest.AddonItem item : items) {
+            if (item != null && item.variantId() != null && item.quantity() > 0) {
+                merged.merge(item.variantId(), item.quantity(), Integer::sum);
+            }
+        }
+        if (merged.isEmpty()) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "ITEMS_REQUIRED", "Vui lòng chọn ít nhất một thức uống hoặc vật dụng.");
+        }
+        List<BookingItem> existingHeld = bookingItems.findByBookingIdOrderByIdAsc(booking.getId()).stream()
+                .filter(i -> "HELD".equals(i.getStatus())).toList();
+        BigDecimal delta = BigDecimal.ZERO;
+        List<String> summary = new java.util.ArrayList<>();
+        for (Map.Entry<Long, Integer> entry : merged.entrySet()) {
+            ProductVariant variant = inventory.lockVariant(entry.getKey());
+            int qty = entry.getValue();
+            inventory.reserveQuantity(variant, qty);
+            BookingItem match = existingHeld.stream()
+                    .filter(i -> i.getVariant().getId().equals(variant.getId())
+                            && i.getUnitPrice().compareTo(variant.getPrice()) == 0)
+                    .findFirst().orElse(null);
+            if (match != null) {
+                match.addQuantity(qty);
+            } else {
+                bookingItems.save(new BookingItem(booking, variant, qty));
+            }
+            delta = delta.add(variant.getPrice().multiply(BigDecimal.valueOf(qty)));
+            summary.add(variant.getProduct().getName() + " × " + qty);
+        }
+        booking.addItemsCharge(delta);
+        return summary;
+    }
+
+    private void fulfillItems(Booking booking) {
+        for (BookingItem item : bookingItems.findByBookingIdOrderByIdAsc(booking.getId())) {
+            if (!"HELD".equals(item.getStatus())) continue;
+            inventory.fulfillReserved(item.getVariant().getId(), item.getQuantity(),
+                    "Đồ dùng/nước uống phiếu sân " + booking.getBookingCode());
+            item.fulfill();
+        }
+    }
+
+    private void releaseItems(Booking booking) {
+        BigDecimal released = BigDecimal.ZERO;
+        for (BookingItem item : bookingItems.findByBookingIdOrderByIdAsc(booking.getId())) {
+            if (!"HELD".equals(item.getStatus())) continue;
+            inventory.releaseReserved(item.getVariant().getId(), item.getQuantity());
+            item.release();
+            released = released.add(item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
+        }
+        if (released.signum() > 0) booking.subtractItemsCharge(released);
+    }
+
+    private BookingResponse withItems(Booking booking, String token) {
+        return BookingResponse.from(booking, token, bookingItems.findByBookingIdOrderByIdAsc(booking.getId()));
     }
 
     private BusinessException conflict(String code, String message) {

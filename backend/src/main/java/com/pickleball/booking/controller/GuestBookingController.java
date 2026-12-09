@@ -39,4 +39,11 @@ public class GuestBookingController {
         return bookings.getGuest(code, token);
     }
 
+    @PostMapping("/{code}/items")
+    public BookingResponse addItems(@PathVariable("code") String code,
+                                    @RequestHeader("X-Guest-Access-Token") String token,
+                                    @Valid @RequestBody CustomerBookingController.AddItemsRequest request) {
+        return bookings.addItemsForGuest(code, token, request.items());
+    }
+
 }

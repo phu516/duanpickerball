@@ -1,3 +1,4 @@
+import { Coffee, Plus } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { guestBookingApi } from '../api/guestBookingApi';
 import { bookingCheckout } from '../../payments/bookingCheckout';
@@ -7,6 +8,7 @@ import { defaultBookingSelection } from '../defaultBookingSelection';
 import { bookingTokenKey, money } from '../../../shared/utils/format';
 import { navigate } from '../../../app/router';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
+import CourtAddonsModal from '../components/CourtAddonsModal';
 import { usePlayerAuth } from '../../auth/PlayerAuthContext';
 import './BookingFormPage.css';
 
@@ -18,7 +20,9 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
   const [date, setDate] = useState(() => initialDate ?? defaultSelection.date);
   const [from, setFrom] = useState(initialFrom ?? defaultSelection.from);
   const [to, setTo] = useState(initialTo ?? defaultSelection.to);
-  const [form, setForm] = useState({ name: user?.fullName || '', phone: user?.phone || '', email: '', note: '' });
+  const [form, setForm] = useState({ name: user?.fullName || '', phone: user?.phone || '', email: user?.email || '', note: '' });
+  const [addons, setAddons] = useState([]);
+  const [addonsOpen, setAddonsOpen] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -115,6 +119,13 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
     clearErrors('date', 'from', 'to');
   }
 
+  const hasProfileContact = Boolean(user?.fullName?.trim() && /^[0-9+() .-]{9,16}$/.test((user?.phone || '').trim()));
+  const contactName = (hasProfileContact ? user.fullName : form.name).trim();
+  const contactPhone = (hasProfileContact ? user.phone : form.phone).trim();
+  const contactEmail = (hasProfileContact ? (user?.email || '') : form.email).trim();
+  const addonsCount = addons.reduce((sum, item) => sum + item.quantity, 0);
+  const addonsTotal = addons.reduce((sum, item) => sum + item.lineTotal, 0);
+
   function validate() {
     const errors = {};
     if (!date) errors.date = 'Vui lòng chọn ngày chơi.';
@@ -127,9 +138,11 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
       else if (start <= Date.now()) errors.from = 'Giờ bắt đầu phải ở tương lai.';
       else if (end - start < 60 * 60 * 1000) errors.to = 'Thời lượng đặt sân tối thiểu là 1 giờ.';
     }
-    if (form.name.trim().length < 2) errors.name = 'Vui lòng nhập họ tên ít nhất 2 ký tự.';
-    if (!/^[0-9+() .-]{9,16}$/.test(form.phone.trim())) errors.phone = 'Vui lòng nhập số điện thoại hợp lệ (9–16 ký tự).';
-    if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) errors.email = 'Email không hợp lệ.';
+    if (!hasProfileContact) {
+      if (contactName.length < 2) errors.name = 'Vui lòng nhập họ tên ít nhất 2 ký tự.';
+      if (!/^[0-9+() .-]{9,16}$/.test(contactPhone)) errors.phone = 'Vui lòng nhập số điện thoại hợp lệ (9–16 ký tự).';
+      if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) errors.email = 'Email không hợp lệ.';
+    }
     return errors;
   }
 
@@ -148,7 +161,8 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
     try {
       const booking = await guestBookingApi.create({ courtId: court.id,
         startAt: offsetDate(date, from), endAt: offsetDate(date, to),
-        name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim() || null, note: form.note.trim() || null }, requestKey.current);
+        name: contactName, phone: contactPhone, email: contactEmail || null, note: form.note.trim() || null,
+        items: addons.map(item => ({ variantId: item.variantId, quantity: item.quantity })) }, requestKey.current);
       sessionStorage.setItem(bookingTokenKey(booking.bookingCode), booking.guestAccessToken);
       bookingCheckout.remember(booking, booking.guestAccessToken);
       navigate(`/booking-payments/${booking.bookingCode}`);
@@ -168,10 +182,23 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
         <label>Bắt đầu<select required value={from} aria-invalid={!!fieldErrors.from} aria-describedby={fieldErrors.from ? 'booking-from-error' : undefined} ref={node => { inputRefs.current.from = node; }} onChange={e => { setFrom(e.target.value); const earliestEnd = bookingTimes[bookingTimes.indexOf(e.target.value) + 2]; if (to < earliestEnd) setTo(earliestEnd); clearErrors('from', 'to'); }}><option value="">Chọn giờ</option>{bookingTimes.slice(0, -2).map(time => <option key={time} disabled={Date.parse(`${date}T${time}:00+07:00`) <= Date.now()}>{time}</option>)}</select>{fieldErrors.from && <small className="booking-field-error" id="booking-from-error">{fieldErrors.from}</small>}</label>
         <label>Kết thúc<select required value={to} aria-invalid={!!fieldErrors.to} aria-describedby={fieldErrors.to ? 'booking-to-error' : undefined} ref={node => { inputRefs.current.to = node; }} onChange={e => { setTo(e.target.value); clearErrors('to'); }}><option value="">Chọn giờ</option>{bookingTimes.slice(bookingTimes.indexOf(from) + 2).map(time => <option key={time}>{time}</option>)}</select>{fieldErrors.to && <small className="booking-field-error" id="booking-to-error">{fieldErrors.to}</small>}</label>
       </div>
-      <label>Họ và tên *<input required minLength="2" value={form.name} aria-invalid={!!fieldErrors.name} aria-describedby={fieldErrors.name ? 'booking-name-error' : undefined} ref={node => { inputRefs.current.name = node; }} onChange={e => updateForm('name', e.target.value)}/>{fieldErrors.name && <small className="booking-field-error" id="booking-name-error">{fieldErrors.name}</small>}</label>
-      <label>Số điện thoại *<input required pattern="[0-9+() .-]{9,16}" value={form.phone} aria-invalid={!!fieldErrors.phone} aria-describedby={fieldErrors.phone ? 'booking-phone-error' : undefined} ref={node => { inputRefs.current.phone = node; }} onChange={e => updateForm('phone', e.target.value)}/>{fieldErrors.phone && <small className="booking-field-error" id="booking-phone-error">{fieldErrors.phone}</small>}</label>
-      <label>Email (không bắt buộc)<input type="email" value={form.email} aria-invalid={!!fieldErrors.email} aria-describedby={fieldErrors.email ? 'booking-email-error' : undefined} ref={node => { inputRefs.current.email = node; }} onChange={e => updateForm('email', e.target.value)}/>{fieldErrors.email && <small className="booking-field-error" id="booking-email-error">{fieldErrors.email}</small>}</label>
-      <label>Ghi chú<textarea maxLength="1000" value={form.note} onChange={e => updateForm('note', e.target.value)}/></label>
+      {!hasProfileContact && <>
+        <label>Họ và tên *<input required minLength="2" value={form.name} aria-invalid={!!fieldErrors.name} aria-describedby={fieldErrors.name ? 'booking-name-error' : undefined} ref={node => { inputRefs.current.name = node; }} onChange={e => updateForm('name', e.target.value)}/>{fieldErrors.name && <small className="booking-field-error" id="booking-name-error">{fieldErrors.name}</small>}</label>
+        <label>Số điện thoại *<input required pattern="[0-9+() .-]{9,16}" value={form.phone} aria-invalid={!!fieldErrors.phone} aria-describedby={fieldErrors.phone ? 'booking-phone-error' : undefined} ref={node => { inputRefs.current.phone = node; }} onChange={e => updateForm('phone', e.target.value)}/>{fieldErrors.phone && <small className="booking-field-error" id="booking-phone-error">{fieldErrors.phone}</small>}</label>
+        <label>Email (không bắt buộc)<input type="email" value={form.email} aria-invalid={!!fieldErrors.email} aria-describedby={fieldErrors.email ? 'booking-email-error' : undefined} ref={node => { inputRefs.current.email = node; }} onChange={e => updateForm('email', e.target.value)}/>{fieldErrors.email && <small className="booking-field-error" id="booking-email-error">{fieldErrors.email}</small>}</label>
+      </>}
+      <div className="booking-addons-field">
+        <span className="booking-addons-label">Thức uống &amp; vật dụng tại sân</span>
+        <button type="button" className={`booking-addons-trigger${addonsCount > 0 ? ' has-items' : ''}`} onClick={() => setAddonsOpen(true)}>
+          <span className="booking-addons-icon"><Coffee size={19}/></span>
+          <span className="booking-addons-copy">
+            <b>{addonsCount > 0 ? `Đã chọn ${addonsCount} món (${money(addonsTotal)})` : 'Chọn thức uống / vật dụng'}</b>
+            <small>{addonsCount > 0 ? addons.map(i => `${i.productName} × ${i.quantity}`).join(', ') : 'Nước uống, bóng, quấn cán… tính chung vào bill khi trả sân'}</small>
+          </span>
+          <span className="booking-addons-action"><Plus size={16}/> {addonsCount > 0 ? 'Sửa' : 'Chọn'}</span>
+        </button>
+      </div>
+      <label className="booking-note-field">Ghi chú<textarea maxLength="1000" value={form.note} placeholder="Ví dụ: cần mượn thêm vợt, yêu cầu nước lạnh…" onChange={e => updateForm('note', e.target.value)}/></label>
       {error && <p className="inline-message error" role="alert">{error}</p>}
       {day?.error && <p role="alert">Không tải được lịch sân. <button type="button" onClick={usePageCalendar ? calendar.retry : () => setAttempt(value => value + 1)}>Thử lại</button></p>}
       {occupied && <p role="status">Sân không còn trống trong khung giờ này. Vui lòng chọn giờ khác.</p>}
@@ -181,11 +208,16 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
         const displayedQuote = quote || instantQuote;
         return <div className="booking-quote-summary" aria-live="polite">
           <div><span>Đơn giá khung giờ đã chọn</span><b>{rateLabel(displayedQuote, money)}</b></div>
-          <div><span>Tổng tiền sân</span><b>{money(displayedQuote.totalAmount)}</b></div>
+          <div><span>Tiền sân</span><b>{money(displayedQuote.totalAmount)}</b></div>
+          {addonsCount > 0 && <>
+            <div><span>Thức uống &amp; vật dụng ({addonsCount} món)</span><b>{money(addonsTotal)}</b></div>
+            <div><span>Tổng bill (trả phần còn lại khi trả sân)</span><b>{money(Number(displayedQuote.totalAmount) + addonsTotal)}</b></div>
+          </>}
           <div className="booking-quote-deposit"><span>Tiền cọc thanh toán QR</span><strong>{money(displayedQuote.depositRequired)}</strong></div>
         </div>;
       })()}
       <div className="form-actions"><p>Khách đến muộn quá 30 phút sau giờ bắt đầu có thể bị ghi nhận không đến và mất cọc.</p><button className="btn primary" disabled={busy || occupied}>{busy ? 'Đang xác nhận và giữ sân…' : 'Tiếp tục thanh toán cọc'}</button></div>
     </form>
+    <CourtAddonsModal isOpen={addonsOpen} initialSelected={addons} confirmLabel="Xác nhận chọn món" onClose={() => setAddonsOpen(false)} onConfirm={items => { setAddons(items); setAddonsOpen(false); requestKey.current = crypto.randomUUID(); }}/>
   </section>;
 }

@@ -77,7 +77,11 @@ export default function BookingDetailPage({ code }) {
       <div className="detail-top"><h2>{booking.courtName}</h2><span className="badge">{bookingStatusLabel(booking.status)}</span></div>
       <div className="detail-row"><span>Khách đặt</span><b>{booking.guestName}</b></div>
       <div className="detail-row"><span>Giờ chơi</span><b>{localTime(booking.startAt)} – {localTime(booking.endAt)}</b></div>
-      <div className="detail-row"><span>Tổng tiền sân</span><b>{money(booking.totalAmount)}</b></div>
+      <div className="detail-row"><span>Tiền sân</span><b>{money(booking.courtAmount ?? booking.totalAmount)}</b></div>
+      {booking.items?.length > 0 && <>
+        {booking.items.map(item => <div key={item.id} className="detail-row"><span>{item.productName} × {item.quantity}</span><b>{money(item.lineTotal)}</b></div>)}
+        <div className="detail-row"><span>Tổng bill (sân &amp; thức uống)</span><b>{money(booking.totalAmount)}</b></div>
+      </>}
       <div className="detail-row"><span>Tiền cọc</span><b>{money(booking.depositRequired)}</b></div>
       {booking.status === 'CONFIRMED' && <p className="booking-cancellation-contact">
         Nếu muốn hủy phiếu, vui lòng liên hệ trực tiếp admin để trao đổi.

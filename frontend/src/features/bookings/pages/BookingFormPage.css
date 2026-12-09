@@ -62,3 +62,91 @@
   font-size: 16px;
 }
 
+.booking-addons-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.booking-addons-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: #2c4a5d;
+}
+
+.booking-addons-trigger {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 76px;
+  padding: 12px 14px;
+  border: 1.5px dashed #b9d3e3;
+  border-radius: 12px;
+  background: #f6fbfe;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s, background-color .15s, box-shadow .15s;
+}
+
+.booking-addons-trigger:hover {
+  border-color: #006194;
+  background: #edf6fc;
+}
+
+.booking-addons-trigger.has-items {
+  border-style: solid;
+  border-color: #0873a2;
+  background: #eff8fd;
+  box-shadow: 0 4px 14px rgba(0, 97, 148, .08);
+}
+
+.booking-addons-icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #dceefa;
+  color: #006194;
+}
+
+.booking-addons-copy {
+  min-width: 0;
+}
+
+.booking-addons-copy b {
+  display: block;
+  font-size: 14px;
+  color: #0f364d;
+  margin-bottom: 3px;
+}
+
+.booking-addons-copy small {
+  display: block;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #5b7280;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.booking-addons-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: #006194;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.booking-note-field textarea {
+  min-height: 76px;
+}
+
+

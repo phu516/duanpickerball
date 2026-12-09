@@ -20,6 +20,15 @@
 .customer-booking-card dt,.customer-ticket dt{color:#607685}
 .customer-booking-card dd,.customer-ticket dd{margin:0;text-align:right;font-weight:600;color:#173d52;overflow-wrap:anywhere}
 .customer-booking-card>.btn{display:flex;justify-content:center;margin-top:22px}
+.customer-booking-card-actions{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+.customer-booking-card-actions .btn{flex:1;justify-content:center;min-height:42px;white-space:nowrap}
+.customer-ticket-addons{margin-top:22px;padding:16px 18px;border:1px solid #d8e7f2;border-radius:16px;background:#f7fbfe}
+.customer-ticket-addons-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.customer-ticket-addons-head h3{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:16px;color:#004b73}
+.customer-ticket-addons-head .btn{min-height:38px;padding:0 14px;font-size:13px}
+.customer-ticket-items{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.customer-ticket-items li{display:flex;justify-content:space-between;gap:12px;padding:8px 12px;border-radius:10px;background:#fff;border:1px solid #e3eef5;font-size:14px;color:#173d52}
+.customer-ticket-items-empty{margin:10px 0 0;font-size:13px;color:#607685}
 .customer-booking-count{color:#607685;font-size:14px}
 .customer-booking-pagination{display:flex;justify-content:center;align-items:center;gap:18px;margin-top:30px}
 .customer-booking-empty{text-align:center;background:#fff;border:1px solid #d7e3ee;border-radius:20px;padding:50px 24px;color:#607685}

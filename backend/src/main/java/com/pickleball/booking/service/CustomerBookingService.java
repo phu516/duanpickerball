@@ -2,12 +2,16 @@ package com.pickleball.booking.service;
 
 import com.pickleball.booking.dto.BookingResponse;
 import com.pickleball.booking.entity.Booking;
+import com.pickleball.booking.entity.BookingItem;
+import com.pickleball.booking.repository.BookingItemRepository;
 import com.pickleball.booking.repository.BookingRepository;
 import com.pickleball.common.exception.BusinessException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,10 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class CustomerBookingService {
     private final BookingRepository bookings;
+    private final BookingItemRepository bookingItems;
     private final BookingOperationsQueries operations;
 
-    public CustomerBookingService(BookingRepository bookings, BookingOperationsQueries operations) {
+    public CustomerBookingService(BookingRepository bookings, BookingItemRepository bookingItems,
+                                  BookingOperationsQueries operations) {
         this.bookings = bookings;
+        this.bookingItems = bookingItems;
         this.operations = operations;
     }
 
@@ -35,8 +42,12 @@ public class CustomerBookingService {
         }
         var now = LocalDateTime.now(ZoneOffset.UTC);
         var result = bookings.findCustomerHistory(userId, group, now, PageRequest.of(page, 12));
+        List<Long> ids = result.getContent().stream().map(Booking::getId).toList();
+        Map<Long, List<BookingItem>> byBooking = ids.isEmpty() ? Map.of()
+                : bookingItems.findByBookingIdInOrderByIdAsc(ids).stream()
+                        .collect(Collectors.groupingBy(item -> item.getBooking().getId()));
         return new History(result.getContent().stream()
-                .map(b -> new Item(BookingResponse.from(b, null), effectiveStatus(b, now))).toList(),
+                .map(b -> new Item(BookingResponse.from(b, null, byBooking.getOrDefault(b.getId(), List.of())), effectiveStatus(b, now))).toList(),
                 result.getNumber(), result.getTotalPages(), result.getTotalElements());
     }
 
@@ -45,7 +56,8 @@ public class CustomerBookingService {
         // A missing code and another customer's code deliberately have the same response.
         Booking booking = bookings.findOwnedByCode(code, userId).orElseThrow(() ->
                 new BusinessException(HttpStatus.NOT_FOUND, "BOOKING_NOT_FOUND", "Không tìm thấy phiếu đặt sân của bạn"));
-        return new Ticket(BookingResponse.from(booking, null), effectiveStatus(booking, LocalDateTime.now(ZoneOffset.UTC)),
+        return new Ticket(BookingResponse.from(booking, null, bookingItems.findByBookingIdOrderByIdAsc(booking.getId())),
+                effectiveStatus(booking, LocalDateTime.now(ZoneOffset.UTC)),
                 operations.balance(booking.getId(), booking.getTotalAmount()));
     }
 

@@ -115,6 +115,14 @@ public class Booking {
         totalAmount = totalAmount.add(amount);
         priceSnapshot = snapshot;
     }
+    public void addItemsCharge(BigDecimal amount) {
+        totalAmount = totalAmount.add(amount);
+        updatedAt = LocalDateTime.now(java.time.ZoneOffset.UTC);
+    }
+    public void subtractItemsCharge(BigDecimal amount) {
+        totalAmount = totalAmount.subtract(amount).max(BigDecimal.ZERO);
+        updatedAt = LocalDateTime.now(java.time.ZoneOffset.UTC);
+    }
     public String getPriceSnapshot() { return priceSnapshot; }
     public void checkIn() { transition("CHECKED_IN"); }
     public void complete() { transition("COMPLETED"); }

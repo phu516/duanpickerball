@@ -1,5 +1,6 @@
 package com.pickleball.product.service;
 
+import com.pickleball.booking.repository.BookingItemRepository;
 import com.pickleball.cart.repository.CartItemRepository;
 import com.pickleball.category.entity.Category;
 import com.pickleball.category.repository.CategoryRepository;
@@ -28,11 +29,13 @@ public class ProductService {
     private final OrderItemRepository orderItems;
     private final CartItemRepository cartItems;
     private final InventoryMovementRepository inventoryMovements;
+    private final BookingItemRepository bookingItems;
 
     public ProductService(ProductRepository products, ProductVariantRepository variants,
                           ProductFulfillmentRepository fulfillment, ProductImageRepository images,
                           CategoryRepository categories, OrderItemRepository orderItems,
-                          CartItemRepository cartItems, InventoryMovementRepository inventoryMovements) {
+                          CartItemRepository cartItems, InventoryMovementRepository inventoryMovements,
+                          BookingItemRepository bookingItems) {
         this.products = products;
         this.variants = variants;
         this.fulfillment = fulfillment;
@@ -41,6 +44,7 @@ public class ProductService {
         this.orderItems = orderItems;
         this.cartItems = cartItems;
         this.inventoryMovements = inventoryMovements;
+        this.bookingItems = bookingItems;
     }
 
     @Transactional(readOnly = true)
@@ -106,7 +110,7 @@ public class ProductService {
         List<Long> variantIds = variants.findByProductIdOrderByIdAsc(id).stream()
                 .map(ProductVariant::getId).toList();
         if (!variantIds.isEmpty()) {
-            if (orderItems.existsByVariantIdIn(variantIds)) {
+            if (orderItems.existsByVariantIdIn(variantIds) || bookingItems.existsByVariantIdIn(variantIds)) {
                 throw new BusinessException(HttpStatus.CONFLICT, "PRODUCT_HAS_ORDERS",
                         "Không thể xóa sản phẩm đã có đơn hàng. Hãy chọn Ngừng bán thay thế.");
             }
