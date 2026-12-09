@@ -196,7 +196,19 @@
   color: #006194;
 }
 
-.addons-meta span {
+.addons-loan-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e6f6ee;
+  color: #157444;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.addons-meta span:last-child {
   color: #708491;
 }
 

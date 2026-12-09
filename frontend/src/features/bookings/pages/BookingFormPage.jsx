@@ -124,7 +124,9 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
   const contactPhone = (hasProfileContact ? user.phone : form.phone).trim();
   const contactEmail = (hasProfileContact ? (user?.email || '') : form.email).trim();
   const addonsCount = addons.reduce((sum, item) => sum + item.quantity, 0);
-  const addonsTotal = addons.reduce((sum, item) => sum + item.lineTotal, 0);
+  const purchaseAddons = addons.filter(item => item.kind !== 'LOAN');
+  const loanAddons = addons.filter(item => item.kind === 'LOAN');
+  const addonsTotal = purchaseAddons.reduce((sum, item) => sum + item.lineTotal, 0);
 
   function validate() {
     const errors = {};
@@ -162,7 +164,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
       const booking = await guestBookingApi.create({ courtId: court.id,
         startAt: offsetDate(date, from), endAt: offsetDate(date, to),
         name: contactName, phone: contactPhone, email: contactEmail || null, note: form.note.trim() || null,
-        items: addons.map(item => ({ variantId: item.variantId, quantity: item.quantity })) }, requestKey.current);
+        items: addons.map(item => ({ variantId: item.variantId, quantity: item.quantity, kind: item.kind })) }, requestKey.current);
       sessionStorage.setItem(bookingTokenKey(booking.bookingCode), booking.guestAccessToken);
       bookingCheckout.remember(booking, booking.guestAccessToken);
       navigate(`/booking-payments/${booking.bookingCode}`);
@@ -188,12 +190,12 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
         <label>Email (không bắt buộc)<input type="email" value={form.email} aria-invalid={!!fieldErrors.email} aria-describedby={fieldErrors.email ? 'booking-email-error' : undefined} ref={node => { inputRefs.current.email = node; }} onChange={e => updateForm('email', e.target.value)}/>{fieldErrors.email && <small className="booking-field-error" id="booking-email-error">{fieldErrors.email}</small>}</label>
       </>}
       <div className="booking-addons-field">
-        <span className="booking-addons-label">Thức uống &amp; vật dụng tại sân</span>
+        <span className="booking-addons-label">Thức uống &amp; Mượn vợt, bóng tại sân</span>
         <button type="button" className={`booking-addons-trigger${addonsCount > 0 ? ' has-items' : ''}`} onClick={() => setAddonsOpen(true)}>
           <span className="booking-addons-icon"><Coffee size={19}/></span>
           <span className="booking-addons-copy">
-            <b>{addonsCount > 0 ? `Đã chọn ${addonsCount} món (${money(addonsTotal)})` : 'Chọn thức uống / vật dụng'}</b>
-            <small>{addonsCount > 0 ? addons.map(i => `${i.productName} × ${i.quantity}`).join(', ') : 'Nước uống, bóng, quấn cán… tính chung vào bill khi trả sân'}</small>
+            <b>{addonsCount > 0 ? `Đã chọn ${addonsCount} món${addonsTotal > 0 ? ` (${money(addonsTotal)})` : ' (Mượn miễn phí)'}` : 'Chọn thức uống / mượn vợt, bóng'}</b>
+            <small>{addonsCount > 0 ? addons.map(i => `${i.kind === 'LOAN' ? '[Mượn] ' : ''}${i.productName} × ${i.quantity}`).join(', ') : 'Nước uống cộng bill · Vợt & bóng cho mượn miễn phí'}</small>
           </span>
           <span className="booking-addons-action"><Plus size={16}/> {addonsCount > 0 ? 'Sửa' : 'Chọn'}</span>
         </button>
@@ -209,10 +211,9 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
         return <div className="booking-quote-summary" aria-live="polite">
           <div><span>Đơn giá khung giờ đã chọn</span><b>{rateLabel(displayedQuote, money)}</b></div>
           <div><span>Tiền sân</span><b>{money(displayedQuote.totalAmount)}</b></div>
-          {addonsCount > 0 && <>
-            <div><span>Thức uống &amp; vật dụng ({addonsCount} món)</span><b>{money(addonsTotal)}</b></div>
-            <div><span>Tổng bill (trả phần còn lại khi trả sân)</span><b>{money(Number(displayedQuote.totalAmount) + addonsTotal)}</b></div>
-          </>}
+          {purchaseAddons.length > 0 && <div><span>Thức uống ({purchaseAddons.reduce((s, i) => s + i.quantity, 0)} món)</span><b>{money(addonsTotal)}</b></div>}
+          {loanAddons.length > 0 && <div><span>Mượn vợt &amp; bóng ({loanAddons.map(i => `${i.productName} × ${i.quantity}`).join(', ')})</span><b>Miễn phí (0 ₫)</b></div>}
+          {addonsTotal > 0 && <div><span>Tổng bill (trả phần còn lại khi trả sân)</span><b>{money(Number(displayedQuote.totalAmount) + addonsTotal)}</b></div>}
           <div className="booking-quote-deposit"><span>Tiền cọc thanh toán QR</span><strong>{money(displayedQuote.depositRequired)}</strong></div>
         </div>;
       })()}

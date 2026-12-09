@@ -36,7 +36,7 @@ export default function CustomerBookingTicketPage({ code }) {
     if (!items.length) { setAddonsOpen(false); return; }
     setAddonsBusy(true); setAddonsError(''); setAddonsNotice('');
     try {
-      await guestBookingApi.addMyItems(code, items.map(i => ({ variantId: i.variantId, quantity: i.quantity })));
+      await guestBookingApi.addMyItems(code, items.map(i => ({ variantId: i.variantId, quantity: i.quantity, kind: i.kind })));
       setAddonsNotice('Đã thêm thức uống vào phiếu và cập nhật tổng bill.');
       setAddonsOpen(false);
       refresh();
@@ -74,8 +74,8 @@ export default function CustomerBookingTicketPage({ code }) {
             {canOrderAddons && <button type="button" className="btn primary" onClick={() => { setAddonsError(''); setAddonsOpen(true); }}><Coffee size={16}/> Chọn thêm</button>}
           </div>
           {booking.items?.length > 0 ? <ul className="customer-ticket-items">{booking.items.map(item => (
-            <li key={item.id}><span>{item.productName} × {item.quantity}</span><b>{money(item.lineTotal)}</b></li>
-          ))}</ul> : <p className="customer-ticket-items-empty">Chưa gọi thêm thức uống hay vật dụng nào.</p>}
+            <li key={item.id}><span>{item.itemKind === 'LOAN' ? '[Mượn] ' : ''}{item.productName} × {item.quantity}</span><b>{item.itemKind === 'LOAN' ? (item.status === 'RETURNED' ? 'Đã trả' : 'Miễn phí (0 ₫)') : money(item.lineTotal)}</b></li>
+          ))}</ul> : <p className="customer-ticket-items-empty">Chưa gọi thêm thức uống hay mượn vợt, bóng.</p>}
         </div>
         {booking.cancelReason && <p>Lý do hủy: {booking.cancelReason}</p>}</div>
         <aside className={`customer-ticket-present ${canPresent ? '' : 'inactive'}`}>

@@ -107,7 +107,10 @@
 .booking-reschedule-times{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media(max-width:640px){.booking-reschedule-times{grid-template-columns:1fr}}
 .booking-addons-pill{display:inline-block;margin-top:2px;padding:4px 9px;border-radius:8px;background:#eaf5fc;border:1px solid #cce3f2;color:#085c87;font-size:11px;font-weight:700;line-height:1.4}
+.booking-addons-pill.is-loan{background:#e8f7ef;border-color:#bde5ce;color:#157444}
 .booking-items-box{margin-top:16px;padding:14px 16px;border:1px solid #d9e7f0;border-radius:12px;background:#f7fbfe}
+.booking-items-box.is-loan{background:#f5fbf8;border-color:#cde9d8}
+.booking-items-box.is-loan .booking-items-box-head span{color:#157444}
 .booking-items-box-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:13px;color:#143a50}
 .booking-items-box-head span{font-weight:800;color:#006194}
 .booking-items-box ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}

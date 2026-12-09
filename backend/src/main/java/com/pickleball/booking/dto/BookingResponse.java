@@ -23,7 +23,7 @@ public record BookingResponse(Long id, String bookingCode, Long courtId, String 
                               boolean noShowReviewRequired,
                               List<Item> items) {
     public record Item(Long id, Long variantId, String productName, String sku,
-                       BigDecimal unitPrice, int quantity, BigDecimal lineTotal, String status) {}
+                       BigDecimal unitPrice, int quantity, BigDecimal lineTotal, String status, String itemKind) {}
 
     public static BookingResponse from(Booking booking, String token) {
         return from(booking, token, List.of());
@@ -39,7 +39,8 @@ public record BookingResponse(Long id, String bookingCode, Long courtId, String 
         List<Item> mappedItems = activeItems.stream()
                 .map(item -> new Item(item.getId(), item.getVariant().getId(), item.getProductName(),
                         item.getSku(), item.getUnitPrice(), item.getQuantity(),
-                        item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())), item.getStatus()))
+                        item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())),
+                        item.getStatus(), item.getItemKind()))
                 .toList();
         return new BookingResponse(booking.getId(), booking.getBookingCode(),
                 booking.getCourt().getId(), booking.getCourt().getName(),

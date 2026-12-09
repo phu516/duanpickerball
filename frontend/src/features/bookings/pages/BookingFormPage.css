@@ -149,4 +149,81 @@
   min-height: 76px;
 }
 
+.my-booking-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.my-booking-locked-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.my-booking-locked-fields input:disabled,
+.my-booking-locked-note textarea:disabled {
+  background: #f4f8fb;
+  color: #415c6e;
+  border-color: #dce7ef;
+  cursor: not-allowed;
+}
+
+.my-booking-locked-note > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.my-booking-items-summary {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.my-booking-items-group {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #deebf3;
+  background: #f8fbfd;
+}
+
+.my-booking-items-group > b {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #0f364d;
+}
+
+.my-booking-items-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.my-booking-items-group li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: #325062;
+}
+
+.my-booking-qr-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .my-booking-locked-fields {
+    grid-template-columns: 1fr;
+  }
+}
+
+
 

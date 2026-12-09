@@ -475,11 +475,35 @@ public class BookingService {
         return withItems(booking, null);
     }
 
+    @Transactional
+    public BookingResponse returnBookingLoans(Long bookingId) {
+        Booking booking = lockById(bookingId);
+        List<String> returned = new java.util.ArrayList<>();
+        for (BookingItem item : bookingItems.findByBookingIdOrderByIdAsc(booking.getId())) {
+            if (!"HELD".equals(item.getStatus()) || !"LOAN".equals(item.getItemKind())) continue;
+            inventory.releaseReserved(item.getVariant().getId(), item.getQuantity());
+            item.markReturned();
+            returned.add(item.getProductName() + " × " + item.getQuantity());
+        }
+        if (!returned.isEmpty()) {
+            audit.record("BOOKING_LOANS_RETURNED", "BOOKING", booking.getId(), String.join(", ", returned));
+            publisher.publishEvent(new BookingUpdates.LifecycleChanged(booking.getId()));
+        }
+        return withItems(booking, null);
+    }
+
     private List<String> addItemsInternal(Booking booking, List<BookingRequest.AddonItem> items) {
-        Map<Long, Integer> merged = new TreeMap<>();
+        record ItemKey(Long variantId, String kind) implements Comparable<ItemKey> {
+            @Override public int compareTo(ItemKey other) {
+                int c = variantId.compareTo(other.variantId);
+                return c != 0 ? c : kind.compareTo(other.kind);
+            }
+        }
+        Map<ItemKey, Integer> merged = new TreeMap<>();
         for (BookingRequest.AddonItem item : items) {
             if (item != null && item.variantId() != null && item.quantity() > 0) {
-                merged.merge(item.variantId(), item.quantity(), Integer::sum);
+                String kind = "LOAN".equalsIgnoreCase(item.kind()) ? "LOAN" : "PURCHASE";
+                merged.merge(new ItemKey(item.variantId(), kind), item.quantity(), Integer::sum);
             }
         }
         if (merged.isEmpty()) {
@@ -489,32 +513,44 @@ public class BookingService {
                 .filter(i -> "HELD".equals(i.getStatus())).toList();
         BigDecimal delta = BigDecimal.ZERO;
         List<String> summary = new java.util.ArrayList<>();
-        for (Map.Entry<Long, Integer> entry : merged.entrySet()) {
-            ProductVariant variant = inventory.lockVariant(entry.getKey());
+        for (Map.Entry<ItemKey, Integer> entry : merged.entrySet()) {
+            ProductVariant variant = inventory.lockVariant(entry.getKey().variantId());
+            String kind = entry.getKey().kind();
             int qty = entry.getValue();
             inventory.reserveQuantity(variant, qty);
+            BigDecimal expectedPrice = "LOAN".equals(kind) ? BigDecimal.ZERO : variant.getPrice();
             BookingItem match = existingHeld.stream()
                     .filter(i -> i.getVariant().getId().equals(variant.getId())
-                            && i.getUnitPrice().compareTo(variant.getPrice()) == 0)
+                            && kind.equals(i.getItemKind())
+                            && i.getUnitPrice().compareTo(expectedPrice) == 0)
                     .findFirst().orElse(null);
             if (match != null) {
                 match.addQuantity(qty);
             } else {
-                bookingItems.save(new BookingItem(booking, variant, qty));
+                bookingItems.save(new BookingItem(booking, variant, qty, kind));
             }
-            delta = delta.add(variant.getPrice().multiply(BigDecimal.valueOf(qty)));
-            summary.add(variant.getProduct().getName() + " × " + qty);
+            if (!"LOAN".equals(kind)) {
+                delta = delta.add(variant.getPrice().multiply(BigDecimal.valueOf(qty)));
+            }
+            summary.add(("LOAN".equals(kind) ? "[Mượn] " : "") + variant.getProduct().getName() + " × " + qty);
         }
-        booking.addItemsCharge(delta);
+        if (delta.signum() > 0) {
+            booking.addItemsCharge(delta);
+        }
         return summary;
     }
 
     private void fulfillItems(Booking booking) {
         for (BookingItem item : bookingItems.findByBookingIdOrderByIdAsc(booking.getId())) {
             if (!"HELD".equals(item.getStatus())) continue;
-            inventory.fulfillReserved(item.getVariant().getId(), item.getQuantity(),
-                    "Đồ dùng/nước uống phiếu sân " + booking.getBookingCode());
-            item.fulfill();
+            if ("LOAN".equals(item.getItemKind())) {
+                inventory.releaseReserved(item.getVariant().getId(), item.getQuantity());
+                item.markReturned();
+            } else {
+                inventory.fulfillReserved(item.getVariant().getId(), item.getQuantity(),
+                        "Đồ dùng/nước uống phiếu sân " + booking.getBookingCode());
+                item.fulfill();
+            }
         }
     }
 
@@ -524,7 +560,9 @@ public class BookingService {
             if (!"HELD".equals(item.getStatus())) continue;
             inventory.releaseReserved(item.getVariant().getId(), item.getQuantity());
             item.release();
-            released = released.add(item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
+            if (!"LOAN".equals(item.getItemKind())) {
+                released = released.add(item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())));
+            }
         }
         if (released.signum() > 0) booking.subtractItemsCharge(released);
     }

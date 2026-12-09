@@ -80,20 +80,34 @@
 
 .court-card.court-card--mine {
   border-color: #0873a2;
-  background: linear-gradient(180deg, #f6fbff 0%, #eaf5fc 100%);
-  box-shadow: 0 10px 26px rgba(0, 97, 148, .12);
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(0, 97, 148, .1);
+}
+
+.court-card.court-card--mine .court-card-title {
+  align-items: center;
+}
+
+.court-card.court-card--mine .court-card-title > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.court-mine-pill {
+  flex: none;
+  margin-left: auto;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #eef2f6;
+  color: #4f6270;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .court-card.court-card--mine .court-select {
   color: #006194;
-}
-
-.court-mine-message {
-  margin: 10px 0 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: #0b5c87;
-  line-height: 1.45;
+  font-weight: 700;
 }
 
 .court-card .court-occupied-message {

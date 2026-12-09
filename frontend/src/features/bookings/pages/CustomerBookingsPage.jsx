@@ -21,7 +21,7 @@ export default function CustomerBookingsPage() {
     if (!items.length) { setAddonBooking(null); return; }
     setAddonBusy(true); setAddonError('');
     try {
-      await guestBookingApi.addMyItems(addonBooking.bookingCode, items.map(i => ({ variantId: i.variantId, quantity: i.quantity })));
+      await guestBookingApi.addMyItems(addonBooking.bookingCode, items.map(i => ({ variantId: i.variantId, quantity: i.quantity, kind: i.kind })));
       setNotice(`Đã thêm ${items.reduce((s, i) => s + i.quantity, 0)} món vào phiếu ${addonBooking.bookingCode}.`);
       setAddonBooking(null);
       refresh();
@@ -55,7 +55,8 @@ export default function CustomerBookingsPage() {
           <h2>{booking.courtName}</h2><p className="customer-booking-time"><CalendarDays size={20}/><span>{localTime(booking.startAt)}<br/>đến {localTime(booking.endAt)}</span></p>
           <dl>
             <div><dt>Tiền sân</dt><dd>{money(booking.courtAmount ?? booking.totalAmount)}</dd></div>
-            {Number(booking.itemsAmount) > 0 && <div><dt>Thức uống ({booking.items.reduce((s, i) => s + i.quantity, 0)} món)</dt><dd>{money(booking.itemsAmount)}</dd></div>}
+            {booking.items?.some(i => i.itemKind !== 'LOAN') && <div><dt>Thức uống ({booking.items.filter(i => i.itemKind !== 'LOAN').reduce((s, i) => s + i.quantity, 0)} món)</dt><dd>{money(booking.itemsAmount)}</dd></div>}
+            {booking.items?.some(i => i.itemKind === 'LOAN') && <div><dt>Mượn vợt &amp; bóng</dt><dd>{booking.items.filter(i => i.itemKind === 'LOAN').reduce((s, i) => s + i.quantity, 0)} món · Miễn phí</dd></div>}
             <div><dt>Tổng bill</dt><dd><strong>{money(booking.totalAmount)}</strong></dd></div>
             <div><dt>Cọc yêu cầu</dt><dd>{money(booking.depositRequired)}</dd></div>
           </dl>

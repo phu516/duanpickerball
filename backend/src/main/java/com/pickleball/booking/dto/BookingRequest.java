@@ -18,5 +18,9 @@ public record BookingRequest(@NotNull Long courtId,
         this(courtId, name, phone, email, note, startAt, endAt, null);
     }
 
-    public record AddonItem(@NotNull Long variantId, @Min(1) int quantity) {}
+    public record AddonItem(@NotNull Long variantId, @Min(1) int quantity, String kind) {
+        public AddonItem(Long variantId, int quantity) {
+            this(variantId, quantity, "PURCHASE");
+        }
+    }
 }

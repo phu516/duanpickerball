@@ -8,6 +8,7 @@ import { notifyProductsChanged, productApi, subscribeProductsChanged } from '../
 import { localTime, money } from '../../../shared/utils/format';
 import CourtManagementPanel from './CourtManagementPanel';
 import ProductManager from './ProductManager';
+import LoanAccessoriesAdmin from './LoanAccessoriesAdmin';
 import TournamentAdmin from './TournamentAdmin';
 import EloAdmin from '../../elo/EloAdmin';
 import './AdminPage.css';
@@ -161,10 +162,11 @@ export default function AdminPage() {
   if (!admin) return <section className="container section narrow"><span className="eyebrow">KHU VỰC QUẢN LÝ</span><h1>Đăng nhập admin</h1><p>Đăng nhập bằng tài khoản quản trị để quản lý sân và đơn hàng.</p>{message && <p className="inline-message error">{message}</p>}<form className="detail-card form-stack" onSubmit={login}><label>Tài khoản<input autoComplete="username" value={credentials.username} onChange={e => setCredentials({ ...credentials, username: e.target.value })}/></label><label>Mật khẩu<input type="password" autoComplete="current-password" value={credentials.password} onChange={e => setCredentials({ ...credentials, password: e.target.value })}/></label><button className="btn primary">Đăng nhập</button></form></section>;
   return <section className="container section admin"><div className="section-heading"><div><span className="eyebrow">PICKLEZONE MANAGER</span><h1>Quản lý cửa hàng & sân</h1></div><button className="btn outline" onClick={() => run(async () => { await api('/admin/auth/logout', { method: 'POST' }); resetCsrf('admin'); setAdmin(false); })}>Đăng xuất</button></div>{message && <p className="inline-message">{message}</p>}
     <div className="stats"><div><b>{courts.length}</b><span>Sân</span></div><div><b>{bookings.length}</b><span>Phiếu</span></div><div><b>{orders.length}</b><span>Đơn</span></div><div><b>{products.length}</b><span>Sản phẩm</span></div></div>
-    <div className="tabs">{[['bookings','Phiếu sân'],['courts','Sân & giá'],['orders','Đơn hàng'],['products','Sản phẩm'],['payments','Thanh toán'],['hero','Giải đấu'],['elo','Elo']].map(([key, label]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
+    <div className="tabs">{[['bookings','Phiếu sân'],['courts','Sân & giá'],['orders','Đơn hàng'],['products','Sản phẩm'],['loans','Phụ kiện khách hàng mượn'],['payments','Thanh toán'],['hero','Giải đấu'],['elo','Elo']].map(([key, label]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
     {tab === 'elo' && <EloAdmin/>}
     {tab === 'bookings' && <BookingOperationsPanel bookings={bookings} onAction={runBookingAction} onCancel={(booking, reason) => runBookingAction(booking.id, 'cancel', { reason })} isAdmin/>}
     {tab === 'courts' && <CourtManagementPanel courts={courts} onChanged={refresh}/>}
+    {tab === 'loans' && <LoanAccessoriesAdmin onChanged={refresh}/>}
     {tab === 'hero' && <TournamentAdmin onSessionExpired={() => { setAdmin(false); setMessage('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'); }}/>}
     {tab === 'orders' && <div className="table-card"><h2>Đơn hàng</h2><div className="table-scroll"><table><thead><tr><th>Mã</th><th>Khách</th><th>Cách nhận</th><th>Tổng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{orders.map(item => {
       const busy = busyOrderId === item.id;

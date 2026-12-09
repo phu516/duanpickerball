@@ -18,16 +18,22 @@ public class BookingItem {
     @Column(nullable = false) private BigDecimal unitPrice;
     @Column(nullable = false) private int quantity;
     @Column(nullable = false) private String status;
+    @Column(nullable = false) private String itemKind;
     @Column(nullable = false) private LocalDateTime createdAt;
 
     protected BookingItem() {}
 
     public BookingItem(Booking booking, ProductVariant variant, int quantity) {
+        this(booking, variant, quantity, "PURCHASE");
+    }
+
+    public BookingItem(Booking booking, ProductVariant variant, int quantity, String itemKind) {
         this.booking = booking;
         this.variant = variant;
         this.productName = variant.getProduct().getName();
         this.sku = variant.getSku();
-        this.unitPrice = variant.getPrice();
+        this.itemKind = "LOAN".equalsIgnoreCase(itemKind) ? "LOAN" : "PURCHASE";
+        this.unitPrice = "LOAN".equals(this.itemKind) ? BigDecimal.ZERO : variant.getPrice();
         this.quantity = quantity;
         this.status = "HELD";
         this.createdAt = LocalDateTime.now(java.time.ZoneOffset.UTC);
@@ -41,8 +47,10 @@ public class BookingItem {
     public BigDecimal getUnitPrice() { return unitPrice; }
     public int getQuantity() { return quantity; }
     public String getStatus() { return status; }
+    public String getItemKind() { return itemKind; }
 
     public void addQuantity(int extra) { this.quantity += extra; }
     public void fulfill() { this.status = "FULFILLED"; }
+    public void markReturned() { this.status = "RETURNED"; }
     public void release() { this.status = "RELEASED"; }
 }

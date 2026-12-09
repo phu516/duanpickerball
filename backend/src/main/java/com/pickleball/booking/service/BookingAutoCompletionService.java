@@ -36,9 +36,14 @@ public class BookingAutoCompletionService {
         if (operations.balance(id, booking.getTotalAmount()).remainingAmount().signum() > 0) return false;
         for (BookingItem item : bookingItems.findByBookingIdOrderByIdAsc(id)) {
             if (!"HELD".equals(item.getStatus())) continue;
-            inventory.fulfillReserved(item.getVariant().getId(), item.getQuantity(),
-                    "Đồ dùng/nước uống phiếu sân " + booking.getBookingCode());
-            item.fulfill();
+            if ("LOAN".equals(item.getItemKind())) {
+                inventory.releaseReserved(item.getVariant().getId(), item.getQuantity());
+                item.markReturned();
+            } else {
+                inventory.fulfillReserved(item.getVariant().getId(), item.getQuantity(),
+                        "Đồ dùng/nước uống phiếu sân " + booking.getBookingCode());
+                item.fulfill();
+            }
         }
         booking.completeBySchedule(now);
         String end = booking.getEndAt().atOffset(ZoneOffset.UTC).withOffsetSameInstant(ZoneOffset.ofHours(7))

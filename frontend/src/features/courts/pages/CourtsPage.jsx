@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MapPin, X } from 'lucide-react';
 import { cachedApi, getCached, invalidateCache, api } from '../../../shared/api/apiClient';
-import { navigate } from '../../../app/router';
 import { usePlayerAuth } from '../../auth/PlayerAuthContext';
 import { money } from '../../../shared/utils/format';
 import { bookingTimes } from '../../bookings/bookingTimes';
 import { courtQuote, rateLabel } from '../../bookings/courtPricing';
 import { defaultBookingSelection } from '../../bookings/defaultBookingSelection';
 import BookingFormPage from '../../bookings/pages/BookingFormPage';
+import MyBookingModal from '../../bookings/components/MyBookingModal';
 import DateTimePicker from '../../../shared/components/DateTimePicker';
 import './CourtsPage.css';
 
@@ -82,6 +82,7 @@ export default function CourtsPage() {
   const [courts, setCourts] = useState(() => getCached('/courts') ?? []);
   const [myBookings, setMyBookings] = useState([]);
   const [court, setCourt] = useState(null);
+  const [myBookingCode, setMyBookingCode] = useState(null);
   const [error, setError] = useState('');
   const [from, setFrom] = useState(defaultSelection.from);
   const [to, setTo] = useState(defaultSelection.to);
@@ -199,13 +200,18 @@ export default function CourtsPage() {
         && ['CONFIRMED', 'ARRIVED', 'CHECKED_IN'].includes(s)
         && ((new Date(b.startAt).getTime() < endAt && new Date(b.endAt).getTime() > startAt) || s === 'CHECKED_IN'));
       const isMine = status === 'BOOKED' && !!myMatch;
-      return <button key={item.id} type="button" className={`court-card${isMine ? ' court-card--mine' : status ? ' court-card--occupied' : ''}`} disabled={!!status && !isMine} onClick={() => isMine ? navigate(`/my-bookings/${encodeURIComponent(myMatch.booking.bookingCode)}`) : setCourt(item)}>
-        <div className="court-card-title"><b className="court-code">{item.code}</b><div><h2>{item.name}</h2><p><MapPin size={16}/> {item.indoor ? 'Trong nhà' : 'Ngoài trời'} · {item.surface}</p></div></div>
+      return <button key={item.id} type="button" className={`court-card${isMine ? ' court-card--mine' : status ? ' court-card--occupied' : ''}`} disabled={!!status && !isMine} onClick={() => isMine ? setMyBookingCode(myMatch.booking.bookingCode) : setCourt(item)}>
+        <div className="court-card-title">
+          <b className="court-code">{item.code}</b>
+          <div><h2>{item.name}</h2><p><MapPin size={16}/> {item.indoor ? 'Trong nhà' : 'Ngoài trời'} · {item.surface}</p></div>
+          {isMine && <span className="court-mine-pill">{myMatch.status === 'CHECKED_IN' ? 'Đang chơi' : 'Đã đặt'}</span>}
+        </div>
         <div className="mini-court-art"><div className="mini-court-lines"><i/><i/><i/><i/></div><span>🟡</span></div>
-        <div className="court-card-foot"><strong>{rateLabel(courtQuote(item, date, from, to), money)}</strong><span className="court-select">{isMine ? (myMatch.status === 'CHECKED_IN' ? 'Đang chơi · Gọi đồ →' : 'Sân của bạn →') : status === 'BOOKED' ? 'Đã đặt' : status === 'BLOCKED' ? 'Tạm khóa' : status === 'HOLD' ? 'Đang chờ cọc' : 'Chọn sân →'}</span></div>
-        {isMine ? <p className="court-mine-message">Bạn đã đặt sân này ({myMatch.booking.bookingCode}). Bấm để xem phiếu &amp; gọi thức uống.</p> : status && <p className="court-occupied-message">{status === 'BOOKED' ? 'Khung giờ này đã có phiếu đặt.' : status === 'HOLD' ? 'Sân đang được giữ tạm để thanh toán cọc.' : 'Sân tạm khóa trong khung giờ đã chọn.'}</p>}
+        <div className="court-card-foot"><strong>{rateLabel(courtQuote(item, date, from, to), money)}</strong><span className="court-select">{isMine ? 'Xem chi tiết →' : status === 'BOOKED' ? 'Đã đặt' : status === 'BLOCKED' ? 'Tạm khóa' : status === 'HOLD' ? 'Đang chờ cọc' : 'Chọn sân →'}</span></div>
+        {!isMine && status && <p className="court-occupied-message">{status === 'BOOKED' ? 'Khung giờ này đã có phiếu đặt.' : status === 'HOLD' ? 'Sân đang được giữ tạm để thanh toán cọc.' : 'Sân tạm khóa trong khung giờ đã chọn.'}</p>}
       </button>;
     })}</div>
     {court && <BookingDialog court={courts.find(item => item.id === court.id) ?? court} date={date} from={from} to={to} calendar={{ date, slots: availability, loading: false, error: availabilityError, retry: () => setAvailabilityRefresh(value => value + 1) }} onClose={closeDialog}/>}
+    {myBookingCode && <MyBookingModal bookingCode={myBookingCode} onClose={() => setMyBookingCode(null)} onUpdated={() => setAvailabilityRefresh(value => value + 1)}/>}
   </div>;
 }

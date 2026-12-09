@@ -12,5 +12,8 @@ public interface BookingItemRepository extends JpaRepository<BookingItem, Long> 
     @EntityGraph(attributePaths = {"variant"})
     List<BookingItem> findByBookingIdInOrderByIdAsc(List<Long> bookingIds);
 
+    @EntityGraph(attributePaths = {"booking", "booking.court", "variant", "variant.product"})
+    List<BookingItem> findByItemKindAndStatusOrderByIdDesc(String itemKind, String status);
+
     boolean existsByVariantIdIn(List<Long> variantIds);
 }
