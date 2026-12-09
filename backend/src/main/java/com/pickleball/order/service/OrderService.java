@@ -157,7 +157,14 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<OrderResponse> adminList() {
-        return orders.findAllByOrderByIdDesc().stream().map(order -> map(order, null)).toList();
+        List<StoreOrder> all = orders.findAllByOrderByIdDesc();
+        if (all.isEmpty()) return List.of();
+        List<Long> ids = all.stream().map(StoreOrder::getId).toList();
+        Map<Long, List<OrderItem>> byOrder = orderItems.findByOrderIdIn(ids).stream()
+                .collect(java.util.stream.Collectors.groupingBy(item -> item.getOrder().getId()));
+        return all.stream()
+                .map(order -> OrderResponse.from(order, byOrder.getOrDefault(order.getId(), List.of()), null))
+                .toList();
     }
 
     @Transactional(readOnly = true)

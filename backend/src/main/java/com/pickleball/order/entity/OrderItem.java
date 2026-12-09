@@ -31,6 +31,7 @@ public class OrderItem {
     }
 
     public Long getId() { return id; }
+    public StoreOrder getOrder() { return order; }
     public ProductVariant getVariant() { return variant; }
     public String getProductName() { return productName; }
     public String getSku() { return sku; }

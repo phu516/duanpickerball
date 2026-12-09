@@ -24,6 +24,7 @@ export default function AdminPage() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [busyOrderId, setBusyOrderId] = useState(null);
 
   const [message, setMessage] = useState('');
 
@@ -125,6 +126,25 @@ export default function AdminPage() {
     } catch (e) { setMessage(e.message); }
   }
   async function run(action) { try { await action(); await refresh(); notifyProductsChanged(); setMessage('Đã cập nhật.'); } catch (e) { setMessage(e.message); } }
+  async function runOrderAction(id, actionPath, body) {
+    if (busyOrderId !== null) return;
+    setBusyOrderId(id);
+    setMessage('');
+    try {
+      const updated = await api(`/admin/orders/${id}/${actionPath}`, {
+        method: 'POST',
+        ...(body ? { body } : {}),
+      });
+      setOrders(current => current.map(item => item.id === updated.id ? updated : item));
+      setMessage(`Đã cập nhật đơn ${updated.orderCode}.`);
+      notifyProductsChanged();
+      api('/admin/products').then(setProducts).catch(() => {});
+    } catch (e) {
+      setMessage(e.message);
+    } finally {
+      setBusyOrderId(null);
+    }
+  }
   async function runBookingAction(id, action, body) {
     let saved;
     await bookingSync.update(id, () => action === 'cancel' ? adminBookingApi.cancel(id, body.reason) : adminBookingApi[action](id, body), updated => {
@@ -142,17 +162,20 @@ export default function AdminPage() {
     {tab === 'bookings' && <BookingOperationsPanel bookings={bookings} onAction={runBookingAction} onCancel={(booking, reason) => runBookingAction(booking.id, 'cancel', { reason })} isAdmin/>}
     {tab === 'courts' && <CourtManagementPanel courts={courts} onChanged={refresh}/>}
     {tab === 'hero' && <TournamentAdmin onSessionExpired={() => { setAdmin(false); setMessage('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'); }}/>}
-    {tab === 'orders' && <div className="table-card"><h2>Đơn hàng</h2><div className="table-scroll"><table><thead><tr><th>Mã</th><th>Khách</th><th>Cách nhận</th><th>Tổng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{orders.map(item => <tr key={item.id}><td>{item.orderCode}</td><td>{item.guestName}</td><td>{fulfillmentLabel(item.fulfillmentMethod)}{item.courtName && ` · ${item.courtName}`}</td><td>{money(item.totalAmount)}</td><td><span className="badge">{orderStatusLabel(item.status)}</span></td><td className="actions-cell">
-      {item.status === 'NEW' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/confirm`, { method: 'POST' }))}>Xác nhận</button>}
-      {item.status === 'CONFIRMED' && item.fulfillmentMethod === 'HOME_DELIVERY' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/ship`, { method: 'POST' }))}>Đang giao</button>}
-      {item.status === 'CONFIRMED' && item.fulfillmentMethod === 'STORE_PICKUP' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/ready-for-pickup`, { method: 'POST' }))}>Sẵn sàng nhận</button>}
-      {item.status === 'CONFIRMED' && item.fulfillmentMethod === 'COURT_DELIVERY' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/prepare`, { method: 'POST' }))}>Chuẩn bị</button>}
-      {item.status === 'PREPARING' && item.fulfillmentMethod === 'HOME_DELIVERY' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/ship`, { method: 'POST' }))}>Đang giao</button>}
-      {item.status === 'PREPARING' && item.fulfillmentMethod === 'STORE_PICKUP' && <button onClick={() => run(() => api(`/admin/orders/${item.id}/ready-for-pickup`, { method: 'POST' }))}>Sẵn sàng nhận</button>}
-      {(item.status === 'SHIPPING' || item.status === 'READY_FOR_PICKUP') && <button onClick={() => run(() => api(`/admin/orders/${item.id}/complete`, { method: 'POST' }))}>Hoàn tất</button>}
-      {item.fulfillmentMethod === 'COURT_DELIVERY' && item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && <button onClick={() => { const username = prompt('Tài khoản nhân viên:'); if (username) run(() => api(`/admin/orders/${item.id}/assign`, { method: 'POST', body: { username } })); }}>Giao nhân viên</button>}
-      {['NEW', 'CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP'].includes(item.status) && <button onClick={() => run(() => api(`/admin/orders/${item.id}/cancel`, { method: 'POST' }))}>Hủy đơn</button>}
-    </td></tr>)}</tbody></table></div></div>}
+    {tab === 'orders' && <div className="table-card"><h2>Đơn hàng</h2><div className="table-scroll"><table><thead><tr><th>Mã</th><th>Khách</th><th>Cách nhận</th><th>Tổng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{orders.map(item => {
+      const busy = busyOrderId === item.id;
+      return <tr key={item.id}><td>{item.orderCode}</td><td>{item.guestName}</td><td>{fulfillmentLabel(item.fulfillmentMethod)}{item.courtName && ` · ${item.courtName}`}</td><td>{money(item.totalAmount)}</td><td><span className="badge">{orderStatusLabel(item.status)}</span></td><td><div className="orders-actions">
+        {item.status === 'NEW' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => runOrderAction(item.id, 'confirm')}>{busy ? 'Đang xử lý…' : 'Xác nhận'}</button>}
+        {item.status === 'CONFIRMED' && item.fulfillmentMethod === 'HOME_DELIVERY' && <button type="button" className="order-action order-action-ship" disabled={busy} onClick={() => runOrderAction(item.id, 'ship')}>{busy ? 'Đang xử lý…' : 'Đang giao'}</button>}
+        {item.status === 'CONFIRMED' && item.fulfillmentMethod === 'STORE_PICKUP' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => runOrderAction(item.id, 'ready-for-pickup')}>{busy ? 'Đang xử lý…' : 'Sẵn sàng nhận'}</button>}
+        {item.status === 'CONFIRMED' && item.fulfillmentMethod === 'COURT_DELIVERY' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => runOrderAction(item.id, 'prepare')}>{busy ? 'Đang xử lý…' : 'Chuẩn bị'}</button>}
+        {item.status === 'PREPARING' && item.fulfillmentMethod === 'HOME_DELIVERY' && <button type="button" className="order-action order-action-ship" disabled={busy} onClick={() => runOrderAction(item.id, 'ship')}>{busy ? 'Đang xử lý…' : 'Đang giao'}</button>}
+        {item.status === 'PREPARING' && item.fulfillmentMethod === 'STORE_PICKUP' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => runOrderAction(item.id, 'ready-for-pickup')}>{busy ? 'Đang xử lý…' : 'Sẵn sàng nhận'}</button>}
+        {(item.status === 'SHIPPING' || item.status === 'READY_FOR_PICKUP') && <button type="button" className="order-action order-action-complete" disabled={busy} onClick={() => runOrderAction(item.id, 'complete')}>{busy ? 'Đang xử lý…' : 'Hoàn tất'}</button>}
+        {item.fulfillmentMethod === 'COURT_DELIVERY' && item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => { const username = prompt('Tài khoản nhân viên:'); if (username) runOrderAction(item.id, 'assign', { username }); }}>Giao nhân viên</button>}
+        {['NEW', 'CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP'].includes(item.status) && <button type="button" className="order-action order-action-cancel" disabled={busy} onClick={() => runOrderAction(item.id, 'cancel')}>Hủy đơn</button>}
+      </div></td></tr>;
+    })}</tbody></table></div></div>}
     {tab === 'products' && <ProductManager products={products} categories={categories} onChanged={async () => setProducts(await api('/admin/products'))}/>}
     {tab === 'payments' && <div className="table-card"><h2>Giao dịch</h2><div className="table-scroll"><table><thead><tr><th>ID</th><th>Phiếu / đơn</th><th>Mục đích</th><th>Kênh</th><th>Số tiền</th><th>Trạng thái</th><th>Nhận tiền</th><th>Tham chiếu</th></tr></thead><tbody>{payments.map(item => <tr key={item.paymentId}><td>#{item.paymentId}</td><td>{item.bookingCode || item.orderCode || '—'}</td><td>{paymentPurposeLabel(item.purpose)}</td><td>{paymentProviderLabel(item.provider)}</td><td>{money(item.amount)}</td><td><span className="badge">{paymentStatusLabel(item.status)}</span></td><td>{item.paidAt ? localTime(item.paidAt) : '—'}</td><td>{item.providerReference || '—'}</td></tr>)}</tbody></table></div></div>}
   </section>;
