@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface OrderRepository extends JpaRepository<StoreOrder, Long> {
     Optional<StoreOrder> findByOrderCode(String orderCode);
+    List<StoreOrder> findAllByOrderByIdDesc();
     List<StoreOrder> findByAssignedStaffUsernameAndFulfillmentMethod(String username, String method);
     List<StoreOrder> findByStatusAndCreatedAtBefore(String status, LocalDateTime before);
 }

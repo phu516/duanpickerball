@@ -157,7 +157,7 @@ public class OrderService {
 
     @Transactional(readOnly = true)
     public List<OrderResponse> adminList() {
-        return orders.findAll().stream().map(order -> map(order, null)).toList();
+        return orders.findAllByOrderByIdDesc().stream().map(order -> map(order, null)).toList();
     }
 
     @Transactional(readOnly = true)

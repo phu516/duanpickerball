@@ -112,9 +112,12 @@ public class DevDataSeeder implements CommandLineRunner {
             product = products.save(product);
             variants.save(new ProductVariant(product, seed.sku(), "Mặc định",
                     BigDecimal.valueOf(seed.price()), seed.stock()));
-            fulfillment.save(new ProductFulfillmentOption(product, "STORE_PICKUP"));
-            fulfillment.save(new ProductFulfillmentOption(product, "COURT_DELIVERY"));
-            fulfillment.save(new ProductFulfillmentOption(product, "HOME_DELIVERY"));
+            if ("nuoc-uong".equals(seed.categorySlug())) {
+                fulfillment.save(new ProductFulfillmentOption(product, "STORE_PICKUP"));
+                fulfillment.save(new ProductFulfillmentOption(product, "COURT_DELIVERY"));
+            } else {
+                fulfillment.save(new ProductFulfillmentOption(product, "HOME_DELIVERY"));
+            }
         }
     }
 
