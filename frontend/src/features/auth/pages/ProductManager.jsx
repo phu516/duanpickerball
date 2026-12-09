@@ -5,7 +5,25 @@ import { money } from '../../../shared/utils/format';
 import { AlertTriangle, CheckCircle2, Trash2, X } from 'lucide-react';
 import './ProductManager.css';
 
-const empty = { categoryId: '', name: '', brand: 'PickleZone', description: '', emoji: '🏓', imageUrl: '', sku: '', price: '', stock: 0, active: true, reason: '' };
+const empty = { categoryId: '', name: '', brand: 'PickleZone', description: '', emoji: '🏓', imageUrl: '', sku: '', price: '', stock: 0, active: true, salesChannel: 'ONLINE', reason: '' };
+const CHANNEL_OPTIONS = {
+  ONSITE: ['STORE_PICKUP', 'COURT_DELIVERY'],
+  ONLINE: ['HOME_DELIVERY'],
+  BOTH: ['STORE_PICKUP', 'COURT_DELIVERY', 'HOME_DELIVERY'],
+};
+function channelFromOptions(options = []) {
+  const hasHome = options.includes('HOME_DELIVERY');
+  const hasOnsite = options.includes('STORE_PICKUP') || options.includes('COURT_DELIVERY');
+  if (hasHome && hasOnsite) return 'BOTH';
+  if (hasHome) return 'ONLINE';
+  return 'ONSITE';
+}
+function channelLabel(options = []) {
+  const channel = channelFromOptions(options);
+  if (channel === 'ONLINE') return 'Bán online';
+  if (channel === 'BOTH') return 'Tại sân & Online';
+  return 'Tại sân';
+}
 
 export default function ProductManager({ products, categories, onChanged }) {
   const [search, setSearch] = useState('');
@@ -44,7 +62,7 @@ export default function ProductManager({ products, categories, onChanged }) {
     const nextDraft = item ? { categoryId: String(categories.find(c => c.name === item.category)?.id || ''), name: item.name, brand: item.brand,
       description: item.description || '', emoji: item.emoji, imageUrl: item.imageUrl || '', sku: variant?.sku || item.sku,
       price: variant?.price || item.price, stock: inventory.find(i => i.variantId === variant?.id)?.onHand ?? item.stock,
-      active: item.active, reason: '' } : { ...empty };
+      active: item.active, salesChannel: channelFromOptions(item.fulfillmentOptions), reason: '' } : { ...empty };
     setDraft(nextDraft);
     setInitialDraft(nextDraft);
     setError(''); setConfirmAction(null);
@@ -69,7 +87,8 @@ export default function ProductManager({ products, categories, onChanged }) {
     draft.imageUrl !== initialDraft.imageUrl ||
     Number(draft.price) !== Number(initialDraft.price) ||
     Number(draft.stock) !== Number(initialDraft.stock) ||
-    Boolean(draft.active) !== Boolean(initialDraft.active)
+    Boolean(draft.active) !== Boolean(initialDraft.active) ||
+    draft.salesChannel !== initialDraft.salesChannel
   );
   async function save(event) {
     event.preventDefault();
@@ -78,7 +97,7 @@ export default function ProductManager({ products, categories, onChanged }) {
     try {
       if (selected === 'new') {
         await productApi.create({ ...draft, categoryId: Number(draft.categoryId), price: Number(draft.price), stock: Number(draft.stock),
-          fulfillmentOptions: ['STORE_PICKUP', 'COURT_DELIVERY'] });
+          fulfillmentOptions: CHANNEL_OPTIONS[draft.salesChannel || 'ONSITE'] });
       } else {
         const variant = selected.variants.find(v => v.id === variantId);
         const stock = inventory.find(i => i.variantId === variantId);
@@ -87,6 +106,9 @@ export default function ProductManager({ products, categories, onChanged }) {
         if (stock && Number(draft.stock) < stock.reserved) throw new Error('Tồn kho không được thấp hơn số lượng đang giữ.');
         await productApi.update(selected.id, { categoryId: Number(draft.categoryId), name: draft.name, brand: draft.brand,
           description: draft.description, emoji: draft.emoji, imageUrl: draft.imageUrl, active: draft.active });
+        if (draft.salesChannel !== initialDraft.salesChannel) {
+          await productApi.updateFulfillment(selected.id, CHANNEL_OPTIONS[draft.salesChannel]);
+        }
         await productApi.updateVariant(variant.id, { label: variant.label, price: Number(draft.price), active: variant.active });
         if (delta) await api('/admin/inventory/adjustments', { method: 'POST', body: { variantId, delta, reason: draft.reason.trim() } });
       }
@@ -123,10 +145,10 @@ export default function ProductManager({ products, categories, onChanged }) {
   return <div className="table-card product-manager">
     <h2>Sản phẩm</h2>
     <div className="product-manager-toolbar"><input aria-label="Tìm sản phẩm" placeholder="Tìm theo tên hoặc SKU" value={search} onChange={e => setSearch(e.target.value)}/><button className="btn primary" onClick={() => open()}>+ Thêm sản phẩm</button></div>
-    <div className="table-scroll"><table><thead><tr><th>Ảnh</th><th>Tên</th><th>Danh mục</th><th>SKU</th><th>Giá</th><th>Còn</th><th>Trạng thái</th></tr></thead><tbody>{rows.map(item => <tr key={item.id}><td>{item.imageUrl ? <img src={item.imageUrl} alt="" className="product-manager-thumb"/> : item.emoji}</td><td><button className="product-name-button" onClick={() => open(item)}>{item.name}</button></td><td>{item.category}</td><td>{item.sku}</td><td>{money(item.price)}</td><td>{item.stock}</td><td>{item.active ? 'Đang bán' : 'Ngừng bán'}</td></tr>)}</tbody></table></div>
+    <div className="table-scroll"><table><thead><tr><th>Ảnh</th><th>Tên</th><th>Danh mục</th><th>Luồng bán</th><th>SKU</th><th>Giá</th><th>Còn</th><th>Trạng thái</th></tr></thead><tbody>{rows.map(item => <tr key={item.id}><td>{item.imageUrl ? <img src={item.imageUrl} alt="" className="product-manager-thumb"/> : item.emoji}</td><td><button className="product-name-button" onClick={() => open(item)}>{item.name}</button></td><td>{item.category}</td><td>{channelLabel(item.fulfillmentOptions)}</td><td>{item.sku}</td><td>{money(item.price)}</td><td>{item.stock}</td><td>{item.active ? 'Đang bán' : 'Ngừng bán'}</td></tr>)}</tbody></table></div>
     {selected && <div className="product-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}><section role="dialog" aria-modal="true" aria-label={selected === 'new' ? 'Thêm sản phẩm' : `Chi tiết ${selected.name}`} className="product-modal"><div className="product-modal-header"><h2>{selected === 'new' ? 'Thêm sản phẩm' : 'Chi tiết sản phẩm'}</h2><button type="button" aria-label="Đóng" onClick={close}><X size={20} strokeWidth={2.4}/></button></div>
       {selected !== 'new' && <div className="product-modal-identity">{selected.imageUrl && <img src={selected.imageUrl} alt=""/>}<div><strong>{selected.name}</strong><small>{draft.sku}</small></div></div>}
-      <form onSubmit={save} className="product-modal-form"><label>Tên sản phẩm<input required value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })}/></label><label>Danh mục<select required value={draft.categoryId} onChange={e => setDraft({ ...draft, categoryId: e.target.value })}><option value="">Chọn danh mục</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Thương hiệu<input required value={draft.brand} onChange={e => setDraft({ ...draft, brand: e.target.value })}/></label><label>Biểu tượng<input required value={draft.emoji} onChange={e => setDraft({ ...draft, emoji: e.target.value })}/></label><label className="wide">Mô tả<textarea value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><label className="wide">URL ảnh<input type="url" maxLength="500" value={draft.imageUrl} onChange={e => setDraft({ ...draft, imageUrl: e.target.value })}/></label>
+      <form onSubmit={save} className="product-modal-form"><label>Tên sản phẩm<input required value={draft.name} onChange={e => setDraft({ ...draft, name: e.target.value })}/></label><label>Danh mục<select required value={draft.categoryId} onChange={e => { const nextCatId = e.target.value; const cat = categories.find(c => String(c.id) === nextCatId); setDraft({ ...draft, categoryId: nextCatId, ...(selected === 'new' && cat ? { salesChannel: cat.name.toLowerCase().includes('nước') ? 'ONSITE' : 'ONLINE' } : {}) }); }}><option value="">Chọn danh mục</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Luồng bán hàng<select value={draft.salesChannel} onChange={e => setDraft({ ...draft, salesChannel: e.target.value })}><option value="ONSITE">Bán trực tiếp tại sân</option><option value="ONLINE">Bán hàng online (Giao về nhà)</option><option value="BOTH">Cả tại sân &amp; Online</option></select></label><label>Thương hiệu<input required value={draft.brand} onChange={e => setDraft({ ...draft, brand: e.target.value })}/></label><label>Biểu tượng<input required value={draft.emoji} onChange={e => setDraft({ ...draft, emoji: e.target.value })}/></label><label className="wide">Mô tả<textarea value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })}/></label><label className="wide">URL ảnh<input type="url" maxLength="500" value={draft.imageUrl} onChange={e => setDraft({ ...draft, imageUrl: e.target.value })}/></label>
         {selected === 'new' ? <label>SKU<input required value={draft.sku} onChange={e => setDraft({ ...draft, sku: e.target.value })}/></label> : <label>Phiên bản<select value={variantId || ''} onChange={e => changeVariant(e.target.value)}>{selected.variants.map(v => <option key={v.id} value={v.id}>{v.label} · {v.sku}</option>)}</select></label>}
         <label>Giá bán<input required type="number" min="1" step="1" value={draft.price} onChange={e => setDraft({ ...draft, price: e.target.value })}/></label><label>Tồn thực tế<input required type="number" min="0" step="1" value={draft.stock} onChange={e => setDraft({ ...draft, stock: e.target.value })}/></label>
         {selected !== 'new' && <><label>Trạng thái<select value={String(draft.active)} onChange={e => setDraft({ ...draft, active: e.target.value === 'true' })}><option value="true">Đang bán</option><option value="false">Ngừng bán</option></select></label><label className="wide">Lý do điều chỉnh tồn kho<input value={draft.reason} onChange={e => setDraft({ ...draft, reason: e.target.value })} placeholder="Bắt buộc nếu thay đổi tồn"/></label></>}

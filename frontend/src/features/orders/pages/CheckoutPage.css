@@ -31,6 +31,8 @@
 .fulfillment-choice{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:11px;min-height:125px;padding:14px;border:1px solid #dce6ea;border-radius:12px;background:#fff;cursor:pointer;transition:border-color .16s,background .16s,box-shadow .16s}
 .fulfillment-choice:hover{border-color:#9abfce}
 .fulfillment-choice.selected{border-color:#0873a2;background:#f1f9fc;box-shadow:0 0 0 2px #0873a216}
+.fulfillment-choice.disabled{opacity:.52;cursor:not-allowed;background:#f7fafb}
+.fulfillment-choice.disabled:hover{border-color:#dce6ea}
 .fulfillment-choice input[type=radio]{position:absolute;top:12px;right:12px;width:15px;height:15px;margin:0;accent-color:#006194}
 .fulfillment-icon{display:grid;place-items:center;width:35px;height:35px;border-radius:10px;background:#eef5f7;color:#567787}
 .selected .fulfillment-icon{background:#dceff6;color:#006194}

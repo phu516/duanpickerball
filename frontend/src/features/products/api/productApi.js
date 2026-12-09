@@ -56,6 +56,11 @@ export const productApi = {
     notifyProductsChanged();
     return result;
   },
+  updateFulfillment: async (id, methods) => {
+    const result = await api(`/admin/products/${id}/fulfillment-options`, { method: 'PUT', body: methods });
+    notifyProductsChanged();
+    return result;
+  },
   remove: async id => {
     await api(`/admin/products/${id}`, { method: 'DELETE' });
     notifyProductsChanged();

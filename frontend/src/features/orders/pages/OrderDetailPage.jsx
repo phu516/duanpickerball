@@ -25,7 +25,7 @@ export default function OrderDetailPage({ code }) {
     clearOrderCheckout(code);
     if (prepared) {
       setOrder(prepared.order); setPayment(prepared.payment);
-      setMessage(prepared.paymentError || ''); setPaymentOpen(!!prepared.payment);
+      setMessage(prepared.paymentError || (prepared.paymentMethod === 'COD' ? 'Đã đặt hàng thành công. Bạn sẽ thanh toán khi nhận hàng.' : '')); setPaymentOpen(!!prepared.payment);
       return;
     }
     setOrder(null); setPayment(null); setPaymentOpen(false); setMessage('');

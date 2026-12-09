@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, CircleHelp, House, MapPin, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Banknote, Check, CircleHelp, House, MapPin, QrCode, Store } from 'lucide-react';
 import { useCart } from '../../../app/providers';
 import { usePlayerAuth } from '../../auth/PlayerAuthContext';
 import ProductPhoto from '../../products/components/ProductPhoto';
+import { productApi } from '../../products/api/productApi';
 import { orderApi } from '../api/orderApi';
 import { money, orderTokenKey } from '../../../shared/utils/format';
 import { navigate } from '../../../app/router';
@@ -15,6 +16,8 @@ export default function CheckoutPage() {
   const { user } = usePlayerAuth();
   const [form, setForm] = useState({ name: '', phone: '', email: '', deliveryAddress: '', bookingCode: '' });
   const [mode, setMode] = useState('onsite');
+  const [paymentMethod, setPaymentMethod] = useState('QR');
+  const [channelSupport, setChannelSupport] = useState({ onsite: true, home: true });
   const [playing, setPlaying] = useState([]);
   const [contextLoading, setContextLoading] = useState(true);
   const [contextError, setContextError] = useState('');
@@ -50,6 +53,25 @@ export default function CheckoutPage() {
   }, [contextAttempt]);
 
   useEffect(() => {
+    if (!cart.length) { setChannelSupport({ onsite: true, home: true }); return undefined; }
+    let active = true;
+    productApi.list().then(products => {
+      if (!active) return;
+      const items = cart.map(line => products.find(p => p.variants?.some(v => v.sku === line.sku))).filter(Boolean);
+      if (!items.length) return;
+      const onsite = items.every(p => {
+        const opts = p.fulfillmentOptions || [];
+        return opts.includes('STORE_PICKUP') || opts.includes('COURT_DELIVERY');
+      });
+      const home = items.every(p => (p.fulfillmentOptions || []).includes('HOME_DELIVERY'));
+      setChannelSupport({ onsite, home });
+      if (onsite && !home) setMode('onsite');
+      else if (home && !onsite) setMode('home');
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [cart]);
+
+  useEffect(() => {
     if (!user) return;
     setForm(current => ({ ...current, name: current.name || user.fullName || '', phone: current.phone || user.phone || '' }));
   }, [user]);
@@ -76,6 +98,13 @@ export default function CheckoutPage() {
     submitting.current = true; setBusy(true); setError('');
     try {
       const request = checkoutRequest(form, mode, sessionStorage);
+      if (mode === 'home' && paymentMethod === 'COD') {
+        const order = await orderApi.create(request, requestKey.current);
+        sessionStorage.setItem(orderTokenKey(order.orderCode), order.guestAccessToken);
+        rememberOrderCheckout({ order, payment: null, paymentError: '', paymentMethod: 'COD' });
+        setCart([]); navigate(`/orders/${order.orderCode}`);
+        return;
+      }
       const result = await orderApi.checkout(request, requestKey.current);
       sessionStorage.setItem(orderTokenKey(result.order.orderCode), result.order.guestAccessToken);
       rememberOrderCheckout(result);
@@ -94,8 +123,11 @@ export default function CheckoutPage() {
   }
   function selectMode(value) {
     if (submitting.current) return;
+    if (value === 'onsite' && !channelSupport.onsite) return;
+    if (value === 'home' && !channelSupport.home) return;
     setMode(value); setError(''); requestKey.current = crypto.randomUUID();
   }
+  const channelConflict = cart.length > 0 && !channelSupport.onsite && !channelSupport.home;
   const showContact = mode === 'home' || editContact || !form.name.trim() || !/^[0-9+() .-]{9,16}$/.test(form.phone);
 
   return <section className="container section checkout-page">
@@ -109,6 +141,7 @@ export default function CheckoutPage() {
     {(cartSyncing || cartBlocked) && <p role="status">Vui lòng chờ giỏ hàng đồng bộ hoặc tải lại giỏ trước khi thanh toán.</p>}
     {error && <p className="inline-message error" role="alert">{error}</p>}
     {quoteError && <p className="inline-message error" role="alert">{quoteError}</p>}
+    {channelConflict && <p className="inline-message error" role="alert">Giỏ hàng đang có cả sản phẩm chỉ bán tại sân và sản phẩm chỉ bán online. Vui lòng quay lại giỏ hàng để tách đơn.</p>}
     {contextError && <div className="inline-message" role="status"><p>{contextError}</p><button type="button" className="btn outline" disabled={contextLoading || busy} onClick={() => setContextAttempt(value => value + 1)}>Tải lại thông tin sân</button></div>}
     {!cart.length ? <div className="checkout-empty"><p>Giỏ hàng đang trống, hãy chọn sản phẩm trước khi thanh toán.</p><a className="btn primary" href="#/products">Xem sản phẩm <ArrowRight size={16}/></a></div>
       : <div className="checkout-layout">
@@ -117,11 +150,13 @@ export default function CheckoutPage() {
           <section className="checkout-panel">
             <div className="checkout-section-title"><span>01</span><div><h2>Bạn muốn nhận hàng ở đâu?</h2><p>Chọn cách nhận trước khi thanh toán.</p></div></div>
             <div className="fulfillment-options checkout-modes">
-              {[['onsite', 'Mua tại sân', 'Nhận tại sân đang chơi hoặc tại quầy', Store], ['home', 'Giao về nhà', 'Nhận hàng tại địa chỉ của bạn', House]].map(([value, title, detail, Icon]) => <label key={value} className={`fulfillment-choice ${mode === value ? 'selected' : ''}`}>
-                <input type="radio" name="checkoutMode" checked={mode === value} onChange={() => selectMode(value)}/>
-                <span className="fulfillment-icon"><Icon size={19}/></span><span className="fulfillment-copy"><b>{title}</b><small>{detail}</small></span><span className="fulfillment-check"><Check size={14}/></span>
+              {[['onsite', 'Mua tại sân', 'Nhận tại sân đang chơi hoặc tại quầy', Store, channelSupport.onsite], ['home', 'Giao về nhà', 'Nhận hàng tại địa chỉ của bạn', House, channelSupport.home]].map(([value, title, detail, Icon, allowed]) => <label key={value} className={`fulfillment-choice ${mode === value ? 'selected' : ''} ${!allowed ? 'disabled' : ''}`}>
+                <input type="radio" name="checkoutMode" checked={mode === value} disabled={!allowed} onChange={() => selectMode(value)}/>
+                <span className="fulfillment-icon"><Icon size={19}/></span><span className="fulfillment-copy"><b>{title}</b><small>{allowed ? detail : 'Không áp dụng cho sản phẩm trong giỏ'}</small></span><span className="fulfillment-check"><Check size={14}/></span>
               </label>)}
             </div>
+            {channelSupport.onsite && !channelSupport.home && <div className="checkout-pickup-note"><MapPin size={17}/><span>Sản phẩm trong giỏ thuộc nhóm bán trực tiếp tại sân (nhận tại quầy hoặc giao ra sân).</span></div>}
+            {!channelSupport.onsite && channelSupport.home && <div className="checkout-pickup-note"><House size={17}/><span>Sản phẩm trong giỏ thuộc nhóm bán hàng online (giao về nhà).</span></div>}
             {contextLoading && <p role="status">Đang lấy thông tin nhận hàng…</p>}
             {mode === 'onsite' && !contextLoading && <>
               {playing.length > 0 ? <label className="checkout-address-field">Nơi nhận hàng <i>*</i><select required value={form.bookingCode} onChange={event => field('bookingCode', event.target.value)}>{playing.length > 1 && <option value="">Chọn sân hoặc quầy</option>}{playing.map(booking => <option key={booking.bookingCode} value={booking.bookingCode}>{booking.courtName} · {booking.bookingCode}</option>)}<option value="PICKUP">Nhận tại quầy</option></select></label>
@@ -139,14 +174,24 @@ export default function CheckoutPage() {
           </section>}
 
 
-          {mode === 'home' && <section className="checkout-panel"><div className="checkout-section-title"><span>03</span><div><h2>Địa chỉ nhận hàng</h2></div></div>
-            <label className="checkout-address-field">Địa chỉ giao hàng <i>*</i><textarea autoComplete="street-address" required rows="3" value={form.deliveryAddress} onChange={event => field('deliveryAddress', event.target.value)} placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố"/></label>
-          </section>}
+          {mode === 'home' && <>
+            <section className="checkout-panel"><div className="checkout-section-title"><span>03</span><div><h2>Địa chỉ nhận hàng</h2></div></div>
+              <label className="checkout-address-field">Địa chỉ giao hàng <i>*</i><textarea autoComplete="street-address" required rows="3" value={form.deliveryAddress} onChange={event => field('deliveryAddress', event.target.value)} placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố"/></label>
+            </section>
+            <section className="checkout-panel"><div className="checkout-section-title"><span>04</span><div><h2>Phương thức thanh toán</h2><p>Chọn hình thức thanh toán khi giao hàng về nhà.</p></div></div>
+              <div className="fulfillment-options checkout-modes">
+                {[['QR', 'Thanh toán QR', 'Quét mã QR chuyển khoản ngay sau khi đặt', QrCode], ['COD', 'Nhận hàng mới thanh toán', 'Thanh toán tiền mặt khi nhận hàng (COD)', Banknote]].map(([value, title, detail, Icon]) => <label key={value} className={`fulfillment-choice ${paymentMethod === value ? 'selected' : ''}`}>
+                  <input type="radio" name="paymentMethod" checked={paymentMethod === value} onChange={() => { if (!submitting.current) { setPaymentMethod(value); requestKey.current = crypto.randomUUID(); } }}/>
+                  <span className="fulfillment-icon"><Icon size={19}/></span><span className="fulfillment-copy"><b>{title}</b><small>{detail}</small></span><span className="fulfillment-check"><Check size={14}/></span>
+                </label>)}
+              </div>
+            </section>
+          </>}
           </fieldset>
           <div className="checkout-trust-note"><CircleHelp size={16}/><span>Phí giao hàng và tổng tiền cuối cùng sẽ được xác nhận trước khi đặt đơn.</span></div>
           <div className="checkout-form-actions">
             {!quoting && !quoteReady ? <button type="button" className="btn outline" disabled={busy} onClick={() => setQuoteAttempt(value => value + 1)}>Thử lại kiểm tra giá</button> : <span>{quoting ? 'Đang kiểm tra giá…' : 'Đã kiểm tra giá và phí nhận hàng'}</span>}
-            <button className="btn primary" disabled={!cart.length || busy || contextLoading || quoting || !quoteReady}>{busy ? 'Đang chuẩn bị thanh toán…' : 'Thanh toán QR'} <ArrowRight size={17}/></button>
+            <button className="btn primary" disabled={!cart.length || busy || contextLoading || quoting || !quoteReady || channelConflict}>{busy ? (mode === 'home' && paymentMethod === 'COD' ? 'Đang đặt hàng…' : 'Đang chuẩn bị thanh toán…') : (mode === 'home' && paymentMethod === 'COD' ? 'Đặt hàng (Thanh toán khi nhận)' : 'Thanh toán QR')} <ArrowRight size={17}/></button>
           </div>
         </form>
 
