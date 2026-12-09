@@ -15,4 +15,5 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariant, 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select v from ProductVariant v where v.id = :id")
     ProductVariant findLocked(@Param("id") Long id);
+    void deleteByProductId(Long productId);
 }

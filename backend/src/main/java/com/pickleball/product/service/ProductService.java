@@ -1,8 +1,11 @@
 package com.pickleball.product.service;
 
+import com.pickleball.cart.repository.CartItemRepository;
 import com.pickleball.category.entity.Category;
 import com.pickleball.category.repository.CategoryRepository;
 import com.pickleball.common.exception.BusinessException;
+import com.pickleball.inventory.repository.InventoryMovementRepository;
+import com.pickleball.order.repository.OrderItemRepository;
 import com.pickleball.product.dto.ProductResponse;
 import com.pickleball.product.entity.*;
 import com.pickleball.product.repository.*;
@@ -22,15 +25,22 @@ public class ProductService {
     private final ProductFulfillmentRepository fulfillment;
     private final ProductImageRepository images;
     private final CategoryRepository categories;
+    private final OrderItemRepository orderItems;
+    private final CartItemRepository cartItems;
+    private final InventoryMovementRepository inventoryMovements;
 
     public ProductService(ProductRepository products, ProductVariantRepository variants,
                           ProductFulfillmentRepository fulfillment, ProductImageRepository images,
-                          CategoryRepository categories) {
+                          CategoryRepository categories, OrderItemRepository orderItems,
+                          CartItemRepository cartItems, InventoryMovementRepository inventoryMovements) {
         this.products = products;
         this.variants = variants;
         this.fulfillment = fulfillment;
         this.images = images;
         this.categories = categories;
+        this.orderItems = orderItems;
+        this.cartItems = cartItems;
+        this.inventoryMovements = inventoryMovements;
     }
 
     @Transactional(readOnly = true)
@@ -88,6 +98,25 @@ public class ProductService {
         product.setActive(active);
         variants.findByProductIdOrderByIdAsc(id).forEach(v -> v.update(v.getLabel(), v.getPrice(), active));
         return map(product);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        Product product = requireProduct(id);
+        List<Long> variantIds = variants.findByProductIdOrderByIdAsc(id).stream()
+                .map(ProductVariant::getId).toList();
+        if (!variantIds.isEmpty()) {
+            if (orderItems.existsByVariantIdIn(variantIds)) {
+                throw new BusinessException(HttpStatus.CONFLICT, "PRODUCT_HAS_ORDERS",
+                        "Không thể xóa sản phẩm đã có đơn hàng. Hãy chọn Ngừng bán thay thế.");
+            }
+            cartItems.deleteByVariantIdIn(variantIds);
+            inventoryMovements.deleteByVariantIdIn(variantIds);
+        }
+        images.deleteByProductId(id);
+        fulfillment.deleteByProductId(id);
+        variants.deleteByProductId(id);
+        products.delete(product);
     }
 
     @Transactional

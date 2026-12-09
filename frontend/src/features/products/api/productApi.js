@@ -42,6 +42,10 @@ export const productApi = {
     invalidateProducts();
     return result;
   },
+  remove: async id => {
+    await api(`/admin/products/${id}`, { method: 'DELETE' });
+    invalidateProducts();
+  },
   updateImage: async (id, imageUrl) => {
     const result = await api(`/admin/products/${id}/image`, {
       method: 'PUT', body: { imageUrl },

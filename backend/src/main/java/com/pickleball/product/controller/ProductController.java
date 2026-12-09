@@ -46,6 +46,12 @@ public class ProductController {
         return products.updateStatus(id, request.active());
     }
 
+    @DeleteMapping("/admin/products/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void delete(@PathVariable Long id) {
+        products.delete(id);
+    }
+
     public record StatusRequest(boolean active) {}
 
     @PutMapping("/admin/products/{id}/fulfillment-options")

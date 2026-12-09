@@ -6,4 +6,5 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface InventoryMovementRepository extends JpaRepository<InventoryMovement, Long> {
     List<InventoryMovement> findByOrderByCreatedAtDesc();
+    void deleteByVariantIdIn(List<Long> variantIds);
 }

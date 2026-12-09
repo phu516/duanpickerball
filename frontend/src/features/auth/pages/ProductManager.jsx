@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../../shared/api/apiClient';
 import { productApi } from '../../products/api/productApi';
 import { money } from '../../../shared/utils/format';
-import { AlertTriangle, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Trash2, X } from 'lucide-react';
 import './ProductManager.css';
 
 const empty = { categoryId: '', name: '', brand: 'PickleZone', description: '', emoji: '🏓', imageUrl: '', sku: '', price: '', stock: 0, active: true, reason: '' };
@@ -16,7 +16,7 @@ export default function ProductManager({ products, categories, onChanged }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
-  const [confirmClose, setConfirmClose] = useState(false);
+  const [confirmAction, setConfirmAction] = useState(null);
 
   useEffect(() => {
     if (!success) return undefined;
@@ -27,10 +27,14 @@ export default function ProductManager({ products, categories, onChanged }) {
   useEffect(() => { api('/admin/inventory').then(setInventory).catch(() => {}); }, [products]);
   useEffect(() => {
     if (!selected) return undefined;
-    const keydown = event => { if (event.key === 'Escape') close(); };
+    const keydown = event => {
+      if (event.key !== 'Escape') return;
+      if (confirmAction) { if (!saving) setConfirmAction(null); return; }
+      close();
+    };
     document.addEventListener('keydown', keydown);
     return () => document.removeEventListener('keydown', keydown);
-  }, [selected, draft, saving]);
+  }, [selected, draft, saving, confirmAction]);
 
   function open(item = null) {
     const variant = item?.variants?.[0];
@@ -40,9 +44,9 @@ export default function ProductManager({ products, categories, onChanged }) {
       description: item.description || '', emoji: item.emoji, imageUrl: item.imageUrl || '', sku: variant?.sku || item.sku,
       price: variant?.price || item.price, stock: inventory.find(i => i.variantId === variant?.id)?.onHand ?? item.stock,
       active: item.active, reason: '' } : { ...empty });
-    setError(''); setConfirmClose(false);
+    setError(''); setConfirmAction(null);
   }
-  function close() { if (saving) return; setSelected(null); setError(''); setConfirmClose(false); }
+  function close() { if (saving) return; setSelected(null); setError(''); setConfirmAction(null); }
   function changeVariant(id) {
     const variant = selected.variants.find(v => v.id === Number(id));
     const stock = inventory.find(i => i.variantId === variant.id);
@@ -71,21 +75,33 @@ export default function ProductManager({ products, categories, onChanged }) {
       setSelected(null);
     } catch (e) { setError(e.message); } finally { setSaving(false); }
   }
-  async function remove() {
+  async function toggleStatus() {
     setSaving(true); setError('');
     try {
       const message = selected.active ? `Đã ngừng bán sản phẩm “${selected.name}”.` : `Đã mở bán lại sản phẩm “${selected.name}”.`;
       await productApi.setActive(selected.id, !selected.active);
       await onChanged();
       setSuccess(message);
+      setConfirmAction(null);
       setSelected(null);
     }
-    catch (e) { setError(e.message); } finally { setSaving(false); }
+    catch (e) { setError(e.message); setConfirmAction(null); } finally { setSaving(false); }
+  }
+  async function deleteProduct() {
+    setSaving(true); setError('');
+    try {
+      const message = `Đã xóa sản phẩm “${selected.name}” thành công.`;
+      await productApi.remove(selected.id);
+      await onChanged();
+      setSuccess(message);
+      setConfirmAction(null);
+      setSelected(null);
+    }
+    catch (e) { setError(e.message); setConfirmAction(null); } finally { setSaving(false); }
   }
   const rows = products.filter(item => `${item.name} ${item.sku}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
   return <div className="table-card product-manager">
     <h2>Sản phẩm</h2>
-    {success && <div className="product-manager-success" role="status">{success}</div>}
     <div className="product-manager-toolbar"><input aria-label="Tìm sản phẩm" placeholder="Tìm theo tên hoặc SKU" value={search} onChange={e => setSearch(e.target.value)}/><button className="btn primary" onClick={() => open()}>+ Thêm sản phẩm</button></div>
     <div className="table-scroll"><table><thead><tr><th>Ảnh</th><th>Tên</th><th>Danh mục</th><th>SKU</th><th>Giá</th><th>Còn</th><th>Trạng thái</th></tr></thead><tbody>{rows.map(item => <tr key={item.id}><td>{item.imageUrl ? <img src={item.imageUrl} alt="" className="product-manager-thumb"/> : item.emoji}</td><td><button className="product-name-button" onClick={() => open(item)}>{item.name}</button></td><td>{item.category}</td><td>{item.sku}</td><td>{money(item.price)}</td><td>{item.stock}</td><td>{item.active ? 'Đang bán' : 'Ngừng bán'}</td></tr>)}</tbody></table></div>
     {selected && <div className="product-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) close(); }}><section role="dialog" aria-modal="true" aria-label={selected === 'new' ? 'Thêm sản phẩm' : `Chi tiết ${selected.name}`} className="product-modal"><div className="product-modal-header"><h2>{selected === 'new' ? 'Thêm sản phẩm' : 'Chi tiết sản phẩm'}</h2><button type="button" aria-label="Đóng" onClick={close}><X size={20} strokeWidth={2.4}/></button></div>
@@ -95,19 +111,27 @@ export default function ProductManager({ products, categories, onChanged }) {
         <label>Giá bán<input required type="number" min="1" step="1" value={draft.price} onChange={e => setDraft({ ...draft, price: e.target.value })}/></label><label>Tồn thực tế<input required type="number" min="0" step="1" value={draft.stock} onChange={e => setDraft({ ...draft, stock: e.target.value })}/></label>
         {selected !== 'new' && <><label>Trạng thái<select value={String(draft.active)} onChange={e => setDraft({ ...draft, active: e.target.value === 'true' })}><option value="true">Đang bán</option><option value="false">Ngừng bán</option></select></label><label className="wide">Lý do điều chỉnh tồn kho<input value={draft.reason} onChange={e => setDraft({ ...draft, reason: e.target.value })} placeholder="Bắt buộc nếu thay đổi tồn"/></label></>}
         {error && <p className="product-modal-error wide" role="alert">{error}</p>}
-        <div className="product-modal-actions wide">{selected !== 'new' && <button type="button" className={selected.active ? 'product-status-action danger' : 'product-status-action'} disabled={saving} onClick={() => setConfirmClose(true)}>{selected.active ? 'Ngừng bán' : 'Mở bán lại'}</button>}<span/><button type="button" className="btn outline" onClick={close}>Hủy</button><button type="submit" className="btn primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</button></div>
-      </form>{confirmClose && <div className={`product-confirm ${selected.active ? 'danger' : 'reopen'}`} role="alertdialog" aria-label={selected.active ? 'Xác nhận ngừng bán' : 'Xác nhận mở bán lại'}>
+        <div className="product-modal-actions wide">{selected !== 'new' && <><button type="button" className={selected.active ? 'product-status-action danger' : 'product-status-action'} disabled={saving} onClick={() => setConfirmAction('toggleStatus')}>{selected.active ? 'Ngừng bán' : 'Mở bán lại'}</button><button type="button" className="product-status-action delete" disabled={saving} onClick={() => setConfirmAction('delete')}><Trash2 size={15} strokeWidth={2.2}/> Xóa sản phẩm</button></>}<span/><button type="button" className="btn outline" onClick={close}>Hủy</button><button type="submit" className="btn primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</button></div>
+      </form></section></div>}
+    {selected && confirmAction && <div className="product-confirm-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setConfirmAction(null); }}>
+      <div className={`product-confirm ${confirmAction === 'delete' ? 'delete' : selected.active ? 'danger' : 'reopen'}`} role="alertdialog" aria-modal="true" aria-label={confirmAction === 'delete' ? 'Xác nhận xóa sản phẩm' : selected.active ? 'Xác nhận ngừng bán' : 'Xác nhận mở bán lại'}>
         <div className="product-confirm-body">
-          <span className="product-confirm-icon" aria-hidden="true"><AlertTriangle size={18} strokeWidth={2.2}/></span>
+          <span className="product-confirm-icon" aria-hidden="true">{confirmAction === 'delete' ? <Trash2 size={18} strokeWidth={2.2}/> : <AlertTriangle size={18} strokeWidth={2.2}/>}</span>
           <div>
-            <strong>{selected.active ? `Ngừng bán “${selected.name}”?` : `Mở bán lại “${selected.name}”?`}</strong>
-            <p>{selected.active ? 'Sản phẩm sẽ tạm ẩn khỏi cửa hàng. Lịch sử đơn hàng vẫn được giữ lại.' : 'Sản phẩm sẽ hiển thị trở lại để khách hàng đặt mua.'}</p>
+            <strong>{confirmAction === 'delete' ? `Xóa sản phẩm “${selected.name}”?` : selected.active ? `Ngừng bán “${selected.name}”?` : `Mở bán lại “${selected.name}”?`}</strong>
+            <p>{confirmAction === 'delete' ? 'Sản phẩm sẽ bị xóa vĩnh viễn khỏi hệ thống và không thể khôi phục.' : selected.active ? 'Sản phẩm sẽ tạm ẩn khỏi cửa hàng. Lịch sử đơn hàng vẫn được giữ lại.' : 'Sản phẩm sẽ hiển thị trở lại để khách hàng đặt mua.'}</p>
           </div>
         </div>
         <div className="product-confirm-actions">
-          <button type="button" className="btn outline" disabled={saving} onClick={() => setConfirmClose(false)}>Hủy</button>
-          <button type="button" className={selected.active ? 'btn danger' : 'btn primary'} disabled={saving} onClick={remove}>{saving ? 'Đang xử lý…' : 'Xác nhận'}</button>
+          <button type="button" className="btn outline" disabled={saving} onClick={() => setConfirmAction(null)}>Hủy</button>
+          <button type="button" className={confirmAction === 'delete' || selected.active ? 'btn danger' : 'btn primary'} disabled={saving} onClick={confirmAction === 'delete' ? deleteProduct : toggleStatus}>{saving ? 'Đang xử lý…' : 'Xác nhận'}</button>
         </div>
-      </div>}</section></div>}
+      </div>
+    </div>}
+    {success && <div className="product-toast" role="status" aria-live="polite">
+      <span className="product-toast-icon" aria-hidden="true"><CheckCircle2 size={20}/></span>
+      <span className="product-toast-message">{success}</span>
+      <button type="button" className="product-toast-close" aria-label="Đóng thông báo" onClick={() => setSuccess('')}><X size={17}/></button>
+    </div>}
   </div>;
 }
