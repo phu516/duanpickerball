@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, ShoppingBag } from 'lucide-react';
 import { cachedApi, getCached } from '../../../shared/api/apiClient';
+import { subscribeProductsChanged } from '../api/productApi';
 import { useCart } from '../../../app/providers';
 import { money } from '../../../shared/utils/format';
 import ProductPhoto from '../components/ProductPhoto';
@@ -15,15 +16,28 @@ export default function ProductsPage({ featured = false }) {
   const { add } = useCart();
   useEffect(() => {
     let active = true;
-    cachedApi('/products', {
-      ttlMs: 60_000,
-      force: true,
-      onUpdate: data => { if (active) setProducts(data); },
-    })
-      .then(data => { if (active) setProducts(data); })
-      .catch(error => { if (active) setMessage(error.message); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    const loadProducts = (force = false) => {
+      if (document.visibilityState === 'hidden') return;
+      cachedApi('/products', {
+        ttlMs: 60_000,
+        force,
+        onUpdate: data => { if (active) setProducts(data); },
+      })
+        .then(data => { if (active) setProducts(data); })
+        .catch(error => { if (active) setMessage(error.message); })
+        .finally(() => { if (active) setLoading(false); });
+    };
+    loadProducts(true);
+    const refreshLatest = () => loadProducts(true);
+    const unsubscribe = subscribeProductsChanged(refreshLatest);
+    const timer = window.setInterval(refreshLatest, 5000);
+    window.addEventListener('focus', refreshLatest);
+    return () => {
+      active = false;
+      unsubscribe();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshLatest);
+    };
   }, []);
   const categories = ['Tất cả', ...new Set(products.map(item => item.category))];
   const visible = useMemo(() => products.filter(item => (category === 'Tất cả' || item.category === category)

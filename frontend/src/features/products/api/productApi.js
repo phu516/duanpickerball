@@ -1,9 +1,23 @@
 import { api, cachedApi, getCached, invalidateCache } from '../../../shared/api/apiClient';
 
 const cacheDurationMs = 60_000;
+const productChannel = typeof BroadcastChannel === 'function'
+  ? new BroadcastChannel('picklezone-products') : null;
 
 function invalidateProducts() {
   invalidateCache('/products');
+}
+
+export function notifyProductsChanged() {
+  invalidateProducts();
+  productChannel?.postMessage({ type: 'changed', at: Date.now() });
+}
+
+export function subscribeProductsChanged(listener) {
+  if (!productChannel) return () => {};
+  const handler = () => listener();
+  productChannel.addEventListener('message', handler);
+  return () => productChannel.removeEventListener('message', handler);
 }
 
 function listProducts() {
@@ -24,40 +38,40 @@ export const productApi = {
   categories: () => api('/categories'),
   create: async request => {
     const result = await api('/admin/products', { method: 'POST', body: request });
-    invalidateProducts();
+    notifyProductsChanged();
     return result;
   },
   update: async (id, request) => {
     const result = await api(`/admin/products/${id}`, { method: 'PATCH', body: request });
-    invalidateProducts();
+    notifyProductsChanged();
     return result;
   },
   updateVariant: async (id, request) => {
     const result = await api(`/admin/product-variants/${id}`, { method: 'PATCH', body: request });
-    invalidateProducts();
+    notifyProductsChanged();
     return result;
   },
   setActive: async (id, active) => {
     const result = await api(`/admin/products/${id}/status`, { method: 'PATCH', body: { active } });
-    invalidateProducts();
+    notifyProductsChanged();
     return result;
   },
   remove: async id => {
     await api(`/admin/products/${id}`, { method: 'DELETE' });
-    invalidateProducts();
+    notifyProductsChanged();
   },
   updateImage: async (id, imageUrl) => {
     const result = await api(`/admin/products/${id}/image`, {
       method: 'PUT', body: { imageUrl },
     });
-    invalidateProducts();
+    notifyProductsChanged();
     return result;
   },
   updateVariantImage: async (id, imageUrl) => {
     const result = await api(`/admin/product-variants/${id}/image`, {
       method: 'PUT', body: { imageUrl },
     });
-    invalidateProducts();
+    notifyProductsChanged();
     return result;
   },
 };

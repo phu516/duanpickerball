@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Check, Minus, Plus, ShoppingBag, Truck } from 'lucide-react';
-import { productApi, cachedProduct } from '../api/productApi';
+import { productApi, cachedProduct, subscribeProductsChanged } from '../api/productApi';
 import { useCart } from '../../../app/providers';
 import { money } from '../../../shared/utils/format';
 import ProductPhoto from '../components/ProductPhoto';
@@ -32,16 +32,28 @@ export default function ProductDetailPage({ id }) {
     setLoading(!cached);
     setError('');
     setAttemptedAdd(false);
-    productApi.detail(id)
-      .then(data => {
-        if (!active) return;
-        setProduct(data);
-        setVariantId(current => data.variants?.some(variant => variant.active && variant.id === Number(current))
-          ? current : data.variantId);
-      })
-      .catch(problem => { if (active) setError(problem.message || 'Không tìm thấy sản phẩm.'); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    const loadDetail = () => {
+      if (document.visibilityState === 'hidden') return;
+      productApi.detail(id)
+        .then(data => {
+          if (!active) return;
+          setProduct(data);
+          setVariantId(current => data.variants?.some(variant => variant.active && variant.id === Number(current))
+            ? current : data.variantId);
+        })
+        .catch(problem => { if (active) setError(problem.message || 'Không tìm thấy sản phẩm.'); })
+        .finally(() => { if (active) setLoading(false); });
+    };
+    loadDetail();
+    const unsubscribe = subscribeProductsChanged(loadDetail);
+    const timer = window.setInterval(loadDetail, 5000);
+    window.addEventListener('focus', loadDetail);
+    return () => {
+      active = false;
+      unsubscribe();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', loadDetail);
+    };
   }, [id]);
 
   const variants = useMemo(() => product?.variants?.filter(item => item.active) || [], [product]);

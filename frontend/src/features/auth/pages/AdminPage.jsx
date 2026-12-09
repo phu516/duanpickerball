@@ -4,7 +4,7 @@ import { api, apiUrl, prefetchApi, resetCsrf } from '../../../shared/api/apiClie
 import { adminBookingApi } from '../../bookings/api/adminBookingApi';
 import { createBookingSync } from '../../bookings/bookingSync';
 import BookingOperationsPanel from '../../bookings/BookingOperationsPanel';
-import { productApi } from '../../products/api/productApi';
+import { productApi, subscribeProductsChanged } from '../../products/api/productApi';
 import { localTime, money } from '../../../shared/utils/format';
 import CourtManagementPanel from './CourtManagementPanel';
 import ProductManager from './ProductManager';
@@ -50,6 +50,25 @@ export default function AdminPage() {
     const timer = window.setInterval(loadPayments, 20_000);
     return () => { active = false; window.clearInterval(timer); };
   }, [admin, tab]);
+  useEffect(() => {
+    if (!admin) return undefined;
+    let active = true;
+    const loadProductsAndOrders = () => {
+      if (document.visibilityState === 'hidden') return;
+      Promise.all([api('/admin/products'), api('/admin/orders')])
+        .then(([p, o]) => { if (active) { setProducts(p); setOrders(o); } })
+        .catch(() => {});
+    };
+    const unsubscribe = subscribeProductsChanged(loadProductsAndOrders);
+    const timer = window.setInterval(loadProductsAndOrders, 5000);
+    window.addEventListener('focus', loadProductsAndOrders);
+    return () => {
+      active = false;
+      unsubscribe();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', loadProductsAndOrders);
+    };
+  }, [admin]);
   useEffect(() => {
     if (!admin) return undefined;
     let active = true;

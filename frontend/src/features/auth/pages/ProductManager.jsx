@@ -11,6 +11,7 @@ export default function ProductManager({ products, categories, onChanged }) {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
   const [draft, setDraft] = useState(empty);
+  const [initialDraft, setInitialDraft] = useState(empty);
   const [variantId, setVariantId] = useState(null);
   const [inventory, setInventory] = useState([]);
   const [saving, setSaving] = useState(false);
@@ -40,10 +41,12 @@ export default function ProductManager({ products, categories, onChanged }) {
     const variant = item?.variants?.[0];
     setSelected(item || 'new');
     setVariantId(variant?.id || null);
-    setDraft(item ? { categoryId: String(categories.find(c => c.name === item.category)?.id || ''), name: item.name, brand: item.brand,
+    const nextDraft = item ? { categoryId: String(categories.find(c => c.name === item.category)?.id || ''), name: item.name, brand: item.brand,
       description: item.description || '', emoji: item.emoji, imageUrl: item.imageUrl || '', sku: variant?.sku || item.sku,
       price: variant?.price || item.price, stock: inventory.find(i => i.variantId === variant?.id)?.onHand ?? item.stock,
-      active: item.active, reason: '' } : { ...empty });
+      active: item.active, reason: '' } : { ...empty };
+    setDraft(nextDraft);
+    setInitialDraft(nextDraft);
     setError(''); setConfirmAction(null);
   }
   function close() { if (saving) return; setSelected(null); setError(''); setConfirmAction(null); }
@@ -51,10 +54,27 @@ export default function ProductManager({ products, categories, onChanged }) {
     const variant = selected.variants.find(v => v.id === Number(id));
     const stock = inventory.find(i => i.variantId === variant.id);
     setVariantId(variant.id);
-    setDraft(current => ({ ...current, sku: variant.sku, price: variant.price, stock: stock?.onHand ?? variant.stock, reason: '' }));
+    setDraft(current => {
+      const next = { ...current, sku: variant.sku, price: variant.price, stock: stock?.onHand ?? variant.stock, reason: '' };
+      setInitialDraft(next);
+      return next;
+    });
   }
+  const hasChanges = selected === 'new' || (
+    String(draft.categoryId) !== String(initialDraft.categoryId) ||
+    draft.name !== initialDraft.name ||
+    draft.brand !== initialDraft.brand ||
+    draft.description !== initialDraft.description ||
+    draft.emoji !== initialDraft.emoji ||
+    draft.imageUrl !== initialDraft.imageUrl ||
+    Number(draft.price) !== Number(initialDraft.price) ||
+    Number(draft.stock) !== Number(initialDraft.stock) ||
+    Boolean(draft.active) !== Boolean(initialDraft.active)
+  );
   async function save(event) {
-    event.preventDefault(); setSaving(true); setError('');
+    event.preventDefault();
+    if (selected !== 'new' && !hasChanges) return;
+    setSaving(true); setError('');
     try {
       if (selected === 'new') {
         await productApi.create({ ...draft, categoryId: Number(draft.categoryId), price: Number(draft.price), stock: Number(draft.stock),
@@ -111,7 +131,7 @@ export default function ProductManager({ products, categories, onChanged }) {
         <label>Giá bán<input required type="number" min="1" step="1" value={draft.price} onChange={e => setDraft({ ...draft, price: e.target.value })}/></label><label>Tồn thực tế<input required type="number" min="0" step="1" value={draft.stock} onChange={e => setDraft({ ...draft, stock: e.target.value })}/></label>
         {selected !== 'new' && <><label>Trạng thái<select value={String(draft.active)} onChange={e => setDraft({ ...draft, active: e.target.value === 'true' })}><option value="true">Đang bán</option><option value="false">Ngừng bán</option></select></label><label className="wide">Lý do điều chỉnh tồn kho<input value={draft.reason} onChange={e => setDraft({ ...draft, reason: e.target.value })} placeholder="Bắt buộc nếu thay đổi tồn"/></label></>}
         {error && <p className="product-modal-error wide" role="alert">{error}</p>}
-        <div className="product-modal-actions wide">{selected !== 'new' && <><button type="button" className={selected.active ? 'product-status-action danger' : 'product-status-action'} disabled={saving} onClick={() => setConfirmAction('toggleStatus')}>{selected.active ? 'Ngừng bán' : 'Mở bán lại'}</button><button type="button" className="product-status-action delete" disabled={saving} onClick={() => setConfirmAction('delete')}><Trash2 size={15} strokeWidth={2.2}/> Xóa sản phẩm</button></>}<span/><button type="button" className="btn outline" onClick={close}>Hủy</button><button type="submit" className="btn primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</button></div>
+        <div className="product-modal-actions wide">{selected !== 'new' && <><button type="button" className={selected.active ? 'product-status-action danger' : 'product-status-action'} disabled={saving} onClick={() => setConfirmAction('toggleStatus')}>{selected.active ? 'Ngừng bán' : 'Mở bán lại'}</button><button type="button" className="product-status-action delete" disabled={saving} onClick={() => setConfirmAction('delete')}><Trash2 size={15} strokeWidth={2.2}/> Xóa sản phẩm</button></>}<span/><button type="button" className="btn outline" onClick={close}>Hủy</button><button type="submit" className="btn primary" disabled={saving || !hasChanges}>{saving ? 'Đang lưu…' : 'Lưu thay đổi'}</button></div>
       </form></section></div>}
     {selected && confirmAction && <div className="product-confirm-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setConfirmAction(null); }}>
       <div className={`product-confirm ${confirmAction === 'delete' ? 'delete' : selected.active ? 'danger' : 'reopen'}`} role="alertdialog" aria-modal="true" aria-label={confirmAction === 'delete' ? 'Xác nhận xóa sản phẩm' : selected.active ? 'Xác nhận ngừng bán' : 'Xác nhận mở bán lại'}>
