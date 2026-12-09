@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, Pencil, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { CheckCircle2, Plus, Save, Trash2, X } from 'lucide-react';
 import { api } from '../../../shared/api/apiClient';
 import { notifyProductsChanged, subscribeProductsChanged } from '../../products/api/productApi';
 import { bookingStatusLabel } from '../../bookings/bookingLifecycle';
@@ -14,7 +14,6 @@ const emptyDraft = {
   emoji: '🏓',
   imageUrl: '',
   sku: '',
-  price: '100000',
   totalStock: '20',
 };
 
@@ -29,14 +28,12 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
   const [data, setData] = useState({ accessories: [], activeLoans: [] });
   const [drafts, setDrafts] = useState({});
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
 
-  const [modalTarget, setModalTarget] = useState(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [form, setForm] = useState(emptyDraft);
-  const [initialForm, setInitialForm] = useState(emptyDraft);
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(null);
@@ -52,8 +49,7 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const load = useCallback((silent = false) => {
-    if (!silent) setLoading(true);
+  const load = useCallback(() => {
     api('/admin/loan-accessories')
       .then(res => {
         setData(res);
@@ -66,107 +62,66 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
         });
         setError('');
       })
-      .catch(e => setError(e.message || 'Không tải được dữ liệu phụ kiện mượn.'))
-      .finally(() => setLoading(false));
+      .catch(e => setError(e.message || 'Không tải được dữ liệu phụ kiện mượn.'));
   }, []);
 
   useEffect(() => {
-    load(false);
-    const onSync = () => load(true);
-    const unsubscribe = subscribeProductsChanged(onSync);
-    const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') load(true); }, 5000);
-    window.addEventListener('focus', onSync);
+    load();
+    const unsubscribe = subscribeProductsChanged(load);
+    const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') load(); }, 5000);
+    window.addEventListener('focus', load);
     return () => {
       unsubscribe();
       window.clearInterval(timer);
-      window.removeEventListener('focus', onSync);
+      window.removeEventListener('focus', load);
     };
   }, [load]);
 
   useEffect(() => {
-    if (!modalTarget && !confirmDelete) return undefined;
+    if (!createOpen && !confirmDelete) return undefined;
     const onKey = event => {
       if (event.key !== 'Escape' || saving) return;
       if (confirmDelete) setConfirmDelete(null);
-      else setModalTarget(null);
+      else setCreateOpen(false);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [modalTarget, confirmDelete, saving]);
+  }, [createOpen, confirmDelete, saving]);
 
   function openCreate() {
     const defaultCatId = String(gearCategories[0]?.id || '');
-    const next = { ...emptyDraft, categoryId: defaultCatId };
-    setForm(next);
-    setInitialForm(next);
+    setForm({ ...emptyDraft, categoryId: defaultCatId });
     setModalError('');
-    setModalTarget('new');
+    setCreateOpen(true);
   }
 
-  function openEdit(item) {
-    const next = {
-      categoryId: String(item.categoryId || gearCategories[0]?.id || ''),
-      name: item.name || '',
-      brand: item.brand || 'PickleZone',
-      description: item.description || '',
-      emoji: item.emoji || '🏓',
-      imageUrl: item.imageUrl || '',
-      sku: item.sku || '',
-      price: String(item.price ?? '100000'),
-      totalStock: String(item.totalStock ?? 0),
-    };
-    setForm(next);
-    setInitialForm(next);
-    setModalError('');
-    setModalTarget(item);
-  }
-
-  const hasChanges = modalTarget === 'new' || (
-    String(form.categoryId) !== String(initialForm.categoryId) ||
-    form.name !== initialForm.name ||
-    form.brand !== initialForm.brand ||
-    form.description !== initialForm.description ||
-    form.emoji !== initialForm.emoji ||
-    form.imageUrl !== initialForm.imageUrl ||
-    Number(form.price) !== Number(initialForm.price) ||
-    Number(form.totalStock) !== Number(initialForm.totalStock)
-  );
-
-  async function saveModal(event) {
+  async function saveCreate(event) {
     event.preventDefault();
-    if (saving || (modalTarget !== 'new' && !hasChanges)) return;
+    if (saving) return;
     setSaving(true);
     setModalError('');
     try {
-      const payload = {
-        categoryId: Number(form.categoryId),
-        name: form.name.trim(),
-        brand: form.brand.trim(),
-        description: form.description,
-        emoji: form.emoji.trim() || '🏓',
-        imageUrl: form.imageUrl.trim() || null,
-        price: Number(form.price),
-        totalStock: Number(form.totalStock),
-      };
-      if (modalTarget === 'new') {
-        await api('/admin/loan-accessories', {
-          method: 'POST',
-          body: { ...payload, sku: form.sku.trim() },
-        });
-        setToast(`Đã thêm phụ kiện “${payload.name}” thành công.`);
-      } else {
-        await api(`/admin/loan-accessories/${modalTarget.productId}`, {
-          method: 'PATCH',
-          body: payload,
-        });
-        setToast(`Đã cập nhật phụ kiện “${payload.name}” thành công.`);
-      }
-      setModalTarget(null);
+      await api('/admin/loan-accessories', {
+        method: 'POST',
+        body: {
+          categoryId: Number(form.categoryId),
+          name: form.name.trim(),
+          brand: form.brand.trim(),
+          description: form.description,
+          emoji: form.emoji.trim() || '🏓',
+          imageUrl: form.imageUrl.trim() || null,
+          sku: form.sku.trim(),
+          price: 1000,
+          totalStock: Number(form.totalStock),
+        },
+      });
+      setToast(`Đã thêm phụ kiện “${form.name.trim()}” thành công.`);
+      setCreateOpen(false);
       notifyProductsChanged();
-      await load(true);
+      load();
       onChanged?.();
     } catch (e) {
-      setModalError(e.message || 'Không thể lưu phụ kiện.');
+      setModalError(e.message || 'Không thể thêm phụ kiện.');
     } finally {
       setSaving(false);
     }
@@ -180,11 +135,8 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
       await api(`/admin/loan-accessories/${confirmDelete.productId}`, { method: 'DELETE' });
       setToast(`Đã xóa phụ kiện “${confirmDelete.name}” thành công.`);
       setConfirmDelete(null);
-      if (modalTarget && modalTarget !== 'new' && modalTarget.productId === confirmDelete.productId) {
-        setModalTarget(null);
-      }
       notifyProductsChanged();
-      await load(true);
+      load();
       onChanged?.();
     } catch (e) {
       setError(e.message || 'Không thể xóa phụ kiện này.');
@@ -208,7 +160,7 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
       });
       setToast(`Đã cập nhật số lượng “${item.name}” thành ${target}.`);
       notifyProductsChanged();
-      await load(true);
+      load();
       onChanged?.();
     } catch (e) {
       setError(e.message || 'Không thể cập nhật số lượng.');
@@ -223,7 +175,7 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
       await api(`/admin/loan-accessories/bookings/${loan.bookingId}/return`, { method: 'POST' });
       setToast(`Đã xác nhận trả phụ kiện cho phiếu ${loan.bookingCode}.`);
       notifyProductsChanged();
-      await load(true);
+      load();
       onChanged?.();
     } catch (e) {
       setError(e.message || 'Không thể xác nhận trả phụ kiện.');
@@ -243,11 +195,10 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
     <div className="loan-admin-header">
       <div>
         <h2>Phụ kiện khách hàng mượn</h2>
-        <p>Quản lý thêm, sửa, xóa và số lượng vợt &amp; bóng cho mượn miễn phí tại sân. Khách mượn sẽ tự động trừ và hoàn lại khi trả sân.</p>
+        <p>Quản lý thêm, xóa và số lượng vợt &amp; bóng cho mượn miễn phí tại sân. Khách mượn sẽ tự động trừ và hoàn lại khi trả sân.</p>
       </div>
       <div className="loan-admin-head-actions">
         <button type="button" className="btn primary" onClick={openCreate}><Plus size={16}/> Thêm phụ kiện</button>
-        <button type="button" className="btn outline" disabled={loading} onClick={() => load(false)}><RefreshCw size={16}/> Tải lại</button>
       </div>
     </div>
 
@@ -277,21 +228,17 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
           <tbody>
             {filteredAccessories.map(item => {
               const busy = busyId === `stock-${item.variantId}`;
+              const unchanged = Number(drafts[item.variantId]) === item.totalStock;
               return <tr key={item.variantId}>
                 <td><div className="loan-product-cell">{item.imageUrl ? <img src={item.imageUrl} alt=""/> : <span className="loan-emoji">{item.emoji || '🏓'}</span>}<strong>{item.name}</strong></div></td>
                 <td>{item.category}</td>
                 <td>{item.sku}</td>
-                <td>
-                  <div className="loan-stock-edit">
-                    <input className="loan-stock-input" type="number" min={item.borrowedQty} value={drafts[item.variantId] ?? item.totalStock} onChange={e => setDrafts(c => ({ ...c, [item.variantId]: e.target.value }))}/>
-                    <button type="button" className="order-action order-action-primary" disabled={busy || Number(drafts[item.variantId]) === item.totalStock} onClick={() => saveStock(item)}>{busy ? '…' : 'Lưu'}</button>
-                  </div>
-                </td>
+                <td><input className="loan-stock-input" type="number" min={item.borrowedQty} value={drafts[item.variantId] ?? item.totalStock} onChange={e => setDrafts(c => ({ ...c, [item.variantId]: e.target.value }))}/></td>
                 <td><span className="loan-pill borrowed">{item.borrowedQty}</span></td>
                 <td><span className="loan-pill available">{item.availableQty}</span></td>
                 <td>
                   <div className="orders-actions">
-                    <button type="button" className="order-action order-action-primary" onClick={() => openEdit(item)}><Pencil size={13}/> Sửa</button>
+                    <button type="button" className="order-action order-action-primary" disabled={busy || unchanged} onClick={() => saveStock(item)}><Save size={13}/> {busy ? 'Đang lưu…' : 'Lưu'}</button>
                     <button type="button" className="order-action order-action-cancel" onClick={() => setConfirmDelete(item)}><Trash2 size={13}/> Xóa</button>
                   </div>
                 </td>
@@ -327,13 +274,13 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
       )}
     </div>
 
-    {modalTarget && <div className="product-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setModalTarget(null); }}>
-      <section role="dialog" aria-modal="true" aria-label={modalTarget === 'new' ? 'Thêm phụ kiện cho mượn' : `Sửa ${modalTarget.name}`} className="product-modal">
+    {createOpen && <div className="product-modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setCreateOpen(false); }}>
+      <section role="dialog" aria-modal="true" aria-label="Thêm phụ kiện cho mượn" className="product-modal">
         <div className="product-modal-header">
-          <h2>{modalTarget === 'new' ? 'Thêm phụ kiện cho mượn' : 'Sửa thông tin phụ kiện'}</h2>
-          <button type="button" aria-label="Đóng" disabled={saving} onClick={() => setModalTarget(null)}><X size={20} strokeWidth={2.4}/></button>
+          <h2>Thêm phụ kiện cho mượn</h2>
+          <button type="button" aria-label="Đóng" disabled={saving} onClick={() => setCreateOpen(false)}><X size={20} strokeWidth={2.4}/></button>
         </div>
-        <form onSubmit={saveModal} className="product-modal-form" style={{ marginTop: 18 }}>
+        <form onSubmit={saveCreate} className="product-modal-form" style={{ marginTop: 18 }}>
           <label>Tên phụ kiện *<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ví dụ: Vợt Carbon Pro 16mm"/></label>
           <label>Loại phụ kiện *<select required value={form.categoryId} onChange={e => setForm({ ...form, categoryId: e.target.value })}>
             <option value="">Chọn danh mục</option>
@@ -341,21 +288,15 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
           </select></label>
           <label>Thương hiệu *<input required value={form.brand} onChange={e => setForm({ ...form, brand: e.target.value })}/></label>
           <label>Biểu tượng *<input required value={form.emoji} onChange={e => setForm({ ...form, emoji: e.target.value })}/></label>
-          {modalTarget === 'new' ? (
-            <label>Mã SKU *<input required value={form.sku} onChange={e => setForm({ ...form, sku: e.target.value })} placeholder="Ví dụ: PK-001"/></label>
-          ) : (
-            <label>Mã SKU<input disabled readOnly value={form.sku}/></label>
-          )}
-          <label>Tổng số lượng cho mượn *<input required type="number" min={modalTarget === 'new' ? 0 : modalTarget.borrowedQty} step="1" value={form.totalStock} onChange={e => setForm({ ...form, totalStock: e.target.value })}/></label>
-          <label>Giá tham khảo (VNĐ) *<input required type="number" min="1" step="1" value={form.price} onChange={e => setForm({ ...form, price: e.target.value })}/></label>
-          <label>URL ảnh<input type="url" maxLength="500" value={form.imageUrl} onChange={e => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://..."/></label>
+          <label>Mã SKU *<input required value={form.sku} onChange={e => setForm({ ...form, sku: e.target.value })} placeholder="Ví dụ: PK-001"/></label>
+          <label>Tổng số lượng cho mượn *<input required type="number" min="0" step="1" value={form.totalStock} onChange={e => setForm({ ...form, totalStock: e.target.value })}/></label>
+          <label className="wide">URL ảnh<input type="url" maxLength="500" value={form.imageUrl} onChange={e => setForm({ ...form, imageUrl: e.target.value })} placeholder="https://..."/></label>
           <label className="wide">Mô tả<textarea value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} placeholder="Mô tả thông số vợt, bóng…"/></label>
           {modalError && <p className="product-modal-error wide" role="alert">{modalError}</p>}
           <div className="product-modal-actions wide">
-            {modalTarget !== 'new' && <button type="button" className="product-status-action delete" disabled={saving} onClick={() => setConfirmDelete(modalTarget)}><Trash2 size={15}/> Xóa phụ kiện</button>}
             <span/>
-            <button type="button" className="btn outline" disabled={saving} onClick={() => setModalTarget(null)}>Hủy</button>
-            <button type="submit" className="btn primary" disabled={saving || !hasChanges}>{saving ? 'Đang lưu…' : modalTarget === 'new' ? 'Thêm phụ kiện' : 'Lưu thay đổi'}</button>
+            <button type="button" className="btn outline" disabled={saving} onClick={() => setCreateOpen(false)}>Hủy</button>
+            <button type="submit" className="btn primary" disabled={saving}>{saving ? 'Đang lưu…' : 'Thêm phụ kiện'}</button>
           </div>
         </form>
       </section>
@@ -367,7 +308,7 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
           <span className="product-confirm-icon" aria-hidden="true"><Trash2 size={18} strokeWidth={2.2}/></span>
           <div>
             <strong>Xóa phụ kiện “{confirmDelete.name}”?</strong>
-            <p>Phụ kiện sẽ bị xóa khỏi kho cho mượn và trang cửa hàng. Không thể khôi phục sau khi xóa.</p>
+            <p>Phụ kiện sẽ bị xóa khỏi kho cho mượn. Không thể khôi phục sau khi xóa.</p>
           </div>
         </div>
         <div className="product-confirm-actions">
