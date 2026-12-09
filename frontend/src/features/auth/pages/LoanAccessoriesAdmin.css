@@ -94,6 +94,30 @@
   opacity: .45;
 }
 
+.loan-admin .order-action-primary {
+  border-color: #0073ae;
+  background: #006194;
+  color: #fff;
+}
+
+.loan-admin .order-action-primary:hover:not(:disabled) {
+  border-color: #b8dbf5;
+  background: #e1f1ff;
+  color: #005b8d;
+}
+
+.loan-admin .order-action-cancel {
+  border-color: #bd3037;
+  background: #ae2830;
+  color: #fff;
+}
+
+.loan-admin .order-action-cancel:hover:not(:disabled) {
+  border-color: #f3c2c5;
+  background: #ffebeb;
+  color: #a62128;
+}
+
 .loan-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
