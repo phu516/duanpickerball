@@ -1,4 +1,4 @@
-create table loan_accessories (
+create table if not exists loan_accessories (
   id bigint auto_increment primary key,
   name varchar(240) not null,
   category_name varchar(120) not null default 'Phụ kiện cho mượn',
@@ -23,7 +23,8 @@ where p.active = true and v.active = true
     lower(c.slug) like '%vot%' or lower(c.slug) like '%phu-kien%'
     or lower(c.name) like '%vợt%' or lower(c.name) like '%bóng%'
     or lower(c.name) like '%banh%' or lower(c.name) like '%phụ kiện%'
-  );
+  )
+  and not exists (select 1 from loan_accessories la where la.sku = v.sku);
 
 alter table booking_items modify column variant_id bigint null;
 alter table booking_items add column loan_accessory_id bigint null;
