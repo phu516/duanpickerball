@@ -72,7 +72,7 @@ export default function MyBookingModal({ bookingCode, onClose, onUpdated }) {
     try {
       const updatedTicket = await guestBookingApi.addMyItems(
         bookingCode,
-        selected.map(i => ({ variantId: i.variantId, quantity: i.quantity, kind: i.kind }))
+        selected.map(i => ({ variantId: i.variantId || null, loanAccessoryId: i.loanAccessoryId || null, quantity: i.quantity, kind: i.kind }))
       );
       setTicket(updatedTicket);
       setAddonsOpen(false);

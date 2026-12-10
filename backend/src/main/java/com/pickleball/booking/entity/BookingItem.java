@@ -11,8 +11,10 @@ public class BookingItem {
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY) private Long id;
     @ManyToOne(optional = false, fetch = FetchType.LAZY)
     @JoinColumn(name = "booking_id") private Booking booking;
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @ManyToOne(optional = true, fetch = FetchType.LAZY)
     @JoinColumn(name = "variant_id") private ProductVariant variant;
+    @ManyToOne(optional = true, fetch = FetchType.LAZY)
+    @JoinColumn(name = "loan_accessory_id") private LoanAccessory loanAccessory;
     @Column(nullable = false) private String productName;
     @Column(nullable = false) private String sku;
     @Column(nullable = false) private BigDecimal unitPrice;
@@ -30,6 +32,7 @@ public class BookingItem {
     public BookingItem(Booking booking, ProductVariant variant, int quantity, String itemKind) {
         this.booking = booking;
         this.variant = variant;
+        this.loanAccessory = null;
         this.productName = variant.getProduct().getName();
         this.sku = variant.getSku();
         this.itemKind = "LOAN".equalsIgnoreCase(itemKind) ? "LOAN" : "PURCHASE";
@@ -39,9 +42,23 @@ public class BookingItem {
         this.createdAt = LocalDateTime.now(java.time.ZoneOffset.UTC);
     }
 
+    public BookingItem(Booking booking, LoanAccessory loanAccessory, int quantity) {
+        this.booking = booking;
+        this.variant = null;
+        this.loanAccessory = loanAccessory;
+        this.productName = loanAccessory.getName();
+        this.sku = loanAccessory.getSku();
+        this.itemKind = "LOAN";
+        this.unitPrice = BigDecimal.ZERO;
+        this.quantity = quantity;
+        this.status = "HELD";
+        this.createdAt = LocalDateTime.now(java.time.ZoneOffset.UTC);
+    }
+
     public Long getId() { return id; }
     public Booking getBooking() { return booking; }
     public ProductVariant getVariant() { return variant; }
+    public LoanAccessory getLoanAccessory() { return loanAccessory; }
     public String getProductName() { return productName; }
     public String getSku() { return sku; }
     public BigDecimal getUnitPrice() { return unitPrice; }
@@ -53,4 +70,5 @@ public class BookingItem {
     public void fulfill() { this.status = "FULFILLED"; }
     public void markReturned() { this.status = "RETURNED"; }
     public void release() { this.status = "RELEASED"; }
+    public void clearLoanAccessory() { this.loanAccessory = null; }
 }

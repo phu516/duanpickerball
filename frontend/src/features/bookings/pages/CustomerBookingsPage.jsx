@@ -21,7 +21,7 @@ export default function CustomerBookingsPage() {
     if (!items.length) { setAddonBooking(null); return; }
     setAddonBusy(true); setAddonError('');
     try {
-      await guestBookingApi.addMyItems(addonBooking.bookingCode, items.map(i => ({ variantId: i.variantId, quantity: i.quantity, kind: i.kind })));
+      await guestBookingApi.addMyItems(addonBooking.bookingCode, items.map(i => ({ variantId: i.variantId || null, loanAccessoryId: i.loanAccessoryId || null, quantity: i.quantity, kind: i.kind })));
       setNotice(`Đã thêm ${items.reduce((s, i) => s + i.quantity, 0)} món vào phiếu ${addonBooking.bookingCode}.`);
       setAddonBooking(null);
       refresh();

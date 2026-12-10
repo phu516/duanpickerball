@@ -22,7 +22,7 @@ public record BookingResponse(Long id, String bookingCode, Long courtId, String 
                               OffsetDateTime completedAt, OffsetDateTime completionRecordedAt,
                               boolean noShowReviewRequired,
                               List<Item> items) {
-    public record Item(Long id, Long variantId, String productName, String sku,
+    public record Item(Long id, Long variantId, Long loanAccessoryId, String productName, String sku,
                        BigDecimal unitPrice, int quantity, BigDecimal lineTotal, String status, String itemKind) {}
 
     public static BookingResponse from(Booking booking, String token) {
@@ -37,7 +37,10 @@ public record BookingResponse(Long id, String bookingCode, Long courtId, String 
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         BigDecimal courtAmount = booking.getTotalAmount().subtract(itemsAmount).max(BigDecimal.ZERO);
         List<Item> mappedItems = activeItems.stream()
-                .map(item -> new Item(item.getId(), item.getVariant().getId(), item.getProductName(),
+                .map(item -> new Item(item.getId(),
+                        item.getVariant() != null ? item.getVariant().getId() : null,
+                        item.getLoanAccessory() != null ? item.getLoanAccessory().getId() : null,
+                        item.getProductName(),
                         item.getSku(), item.getUnitPrice(), item.getQuantity(),
                         item.getUnitPrice().multiply(BigDecimal.valueOf(item.getQuantity())),
                         item.getStatus(), item.getItemKind()))

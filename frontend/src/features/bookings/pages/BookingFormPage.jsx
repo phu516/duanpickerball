@@ -164,7 +164,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
       const booking = await guestBookingApi.create({ courtId: court.id,
         startAt: offsetDate(date, from), endAt: offsetDate(date, to),
         name: contactName, phone: contactPhone, email: contactEmail || null, note: form.note.trim() || null,
-        items: addons.map(item => ({ variantId: item.variantId, quantity: item.quantity, kind: item.kind })) }, requestKey.current);
+        items: addons.map(item => ({ variantId: item.variantId || null, loanAccessoryId: item.loanAccessoryId || null, quantity: item.quantity, kind: item.kind })) }, requestKey.current);
       sessionStorage.setItem(bookingTokenKey(booking.bookingCode), booking.guestAccessToken);
       bookingCheckout.remember(booking, booking.guestAccessToken);
       navigate(`/booking-payments/${booking.bookingCode}`);

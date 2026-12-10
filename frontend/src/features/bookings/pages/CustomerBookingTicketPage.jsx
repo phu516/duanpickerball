@@ -36,7 +36,7 @@ export default function CustomerBookingTicketPage({ code }) {
     if (!items.length) { setAddonsOpen(false); return; }
     setAddonsBusy(true); setAddonsError(''); setAddonsNotice('');
     try {
-      await guestBookingApi.addMyItems(code, items.map(i => ({ variantId: i.variantId, quantity: i.quantity, kind: i.kind })));
+      await guestBookingApi.addMyItems(code, items.map(i => ({ variantId: i.variantId || null, loanAccessoryId: i.loanAccessoryId || null, quantity: i.quantity, kind: i.kind })));
       setAddonsNotice('Đã thêm thức uống vào phiếu và cập nhật tổng bill.');
       setAddonsOpen(false);
       refresh();

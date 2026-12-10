@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Plus, Save, Trash2, X } from 'lucide-react';
 import { api } from '../../../shared/api/apiClient';
-import { notifyProductsChanged, subscribeProductsChanged } from '../../products/api/productApi';
 import { bookingStatusLabel } from '../../bookings/bookingLifecycle';
 import { localTime } from '../../../shared/utils/format';
 import './LoanAccessoriesAdmin.css';
 
+const LOAN_CATEGORIES = ['Vợt pickleball', 'Bóng pickleball', 'Phụ kiện cho mượn'];
+
 const emptyDraft = {
-  categoryId: '',
+  categoryName: LOAN_CATEGORIES[0],
   name: '',
   brand: 'PickleZone',
   description: '',
@@ -17,14 +18,7 @@ const emptyDraft = {
   totalStock: '20',
 };
 
-function isGearCategoryObj(cat) {
-  const slug = (cat.slug || '').toLowerCase();
-  const name = (cat.name || '').toLowerCase();
-  return slug.includes('vot') || slug.includes('phu-kien')
-    || name.includes('vợt') || name.includes('bóng') || name.includes('banh') || name.includes('phụ kiện');
-}
-
-export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
+export default function LoanAccessoriesAdmin({ onChanged }) {
   const [data, setData] = useState({ accessories: [], activeLoans: [] });
   const [drafts, setDrafts] = useState({});
   const [search, setSearch] = useState('');
@@ -37,11 +31,6 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
   const [saving, setSaving] = useState(false);
   const [modalError, setModalError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(null);
-
-  const gearCategories = useMemo(() => {
-    const matched = categories.filter(isGearCategoryObj);
-    return matched.length ? matched : categories;
-  }, [categories]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -56,7 +45,7 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
         setDrafts(() => {
           const next = {};
           for (const item of res.accessories) {
-            next[item.variantId] = String(item.totalStock);
+            next[item.id] = String(item.totalStock);
           }
           return next;
         });
@@ -67,11 +56,9 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
 
   useEffect(() => {
     load();
-    const unsubscribe = subscribeProductsChanged(load);
     const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') load(); }, 5000);
     window.addEventListener('focus', load);
     return () => {
-      unsubscribe();
       window.clearInterval(timer);
       window.removeEventListener('focus', load);
     };
@@ -89,8 +76,7 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
   }, [createOpen, confirmDelete, saving]);
 
   function openCreate() {
-    const defaultCatId = String(gearCategories[0]?.id || '');
-    setForm({ ...emptyDraft, categoryId: defaultCatId });
+    setForm({ ...emptyDraft, categoryName: LOAN_CATEGORIES[0] });
     setModalError('');
     setCreateOpen(true);
   }
@@ -104,20 +90,18 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
       await api('/admin/loan-accessories', {
         method: 'POST',
         body: {
-          categoryId: Number(form.categoryId),
+          categoryName: form.categoryName.trim() || LOAN_CATEGORIES[0],
           name: form.name.trim(),
           brand: form.brand.trim(),
           description: form.description,
           emoji: form.emoji.trim() || '🏓',
           imageUrl: form.imageUrl.trim() || null,
           sku: form.sku.trim(),
-          price: 1000,
           totalStock: Number(form.totalStock),
         },
       });
       setToast(`Đã thêm phụ kiện “${form.name.trim()}” thành công.`);
       setCreateOpen(false);
-      notifyProductsChanged();
       load();
       onChanged?.();
     } catch (e) {
@@ -132,10 +116,9 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
     setSaving(true);
     setError('');
     try {
-      await api(`/admin/loan-accessories/${confirmDelete.productId}`, { method: 'DELETE' });
+      await api(`/admin/loan-accessories/${confirmDelete.id}`, { method: 'DELETE' });
       setToast(`Đã xóa phụ kiện “${confirmDelete.name}” thành công.`);
       setConfirmDelete(null);
-      notifyProductsChanged();
       load();
       onChanged?.();
     } catch (e) {
@@ -147,19 +130,18 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
   }
 
   async function saveStock(item) {
-    const target = Number(drafts[item.variantId]);
+    const target = Number(drafts[item.id]);
     if (!Number.isInteger(target) || target < 0) {
       setError('Số lượng phải là số nguyên không âm.');
       return;
     }
-    setBusyId(`stock-${item.variantId}`); setError('');
+    setBusyId(`stock-${item.id}`); setError('');
     try {
-      await api(`/admin/loan-accessories/${item.variantId}/stock`, {
+      await api(`/admin/loan-accessories/${item.id}/stock`, {
         method: 'PATCH',
         body: { totalStock: target },
       });
       setToast(`Đã cập nhật số lượng “${item.name}” thành ${target}.`);
-      notifyProductsChanged();
       load();
       onChanged?.();
     } catch (e) {
@@ -174,7 +156,6 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
     try {
       await api(`/admin/loan-accessories/bookings/${loan.bookingId}/return`, { method: 'POST' });
       setToast(`Đã xác nhận trả phụ kiện cho phiếu ${loan.bookingCode}.`);
-      notifyProductsChanged();
       load();
       onChanged?.();
     } catch (e) {
@@ -227,13 +208,13 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
           <thead><tr><th>Sản phẩm</th><th>Danh mục</th><th>SKU</th><th>Tổng số lượng</th><th>Đang mượn</th><th>Còn lại</th><th>Thao tác</th></tr></thead>
           <tbody>
             {filteredAccessories.map(item => {
-              const busy = busyId === `stock-${item.variantId}`;
-              const unchanged = Number(drafts[item.variantId]) === item.totalStock;
-              return <tr key={item.variantId}>
+              const busy = busyId === `stock-${item.id}`;
+              const unchanged = Number(drafts[item.id]) === item.totalStock;
+              return <tr key={item.id}>
                 <td><div className="loan-product-cell">{item.imageUrl ? <img src={item.imageUrl} alt=""/> : <span className="loan-emoji">{item.emoji || '🏓'}</span>}<strong>{item.name}</strong></div></td>
                 <td>{item.category}</td>
                 <td>{item.sku}</td>
-                <td><input className="loan-stock-input" type="number" min={item.borrowedQty} value={drafts[item.variantId] ?? item.totalStock} onChange={e => setDrafts(c => ({ ...c, [item.variantId]: e.target.value }))}/></td>
+                <td><input className="loan-stock-input" type="number" min={item.borrowedQty} value={drafts[item.id] ?? item.totalStock} onChange={e => setDrafts(c => ({ ...c, [item.id]: e.target.value }))}/></td>
                 <td><span className="loan-pill borrowed">{item.borrowedQty}</span></td>
                 <td><span className="loan-pill available">{item.availableQty}</span></td>
                 <td>
@@ -282,9 +263,8 @@ export default function LoanAccessoriesAdmin({ categories = [], onChanged }) {
         </div>
         <form onSubmit={saveCreate} className="product-modal-form" style={{ marginTop: 18 }}>
           <label>Tên phụ kiện *<input required value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="Ví dụ: Vợt Carbon Pro 16mm"/></label>
-          <label>Loại phụ kiện *<select required value={form.categoryId} onChange={e => setForm({ ...form, categoryId: e.target.value })}>
-            <option value="">Chọn danh mục</option>
-            {gearCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+          <label>Loại phụ kiện *<select required value={form.categoryName} onChange={e => setForm({ ...form, categoryName: e.target.value })}>
+            {LOAN_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
           </select></label>
           <label>Thương hiệu *<input required value={form.brand} onChange={e => setForm({ ...form, brand: e.target.value })}/></label>
           <label>Biểu tượng *<input required value={form.emoji} onChange={e => setForm({ ...form, emoji: e.target.value })}/></label>

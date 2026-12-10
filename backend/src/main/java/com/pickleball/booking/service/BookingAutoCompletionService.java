@@ -4,6 +4,7 @@ import com.pickleball.audit.service.AuditService;
 import com.pickleball.booking.entity.BookingItem;
 import com.pickleball.booking.repository.BookingItemRepository;
 import com.pickleball.booking.repository.BookingRepository;
+import com.pickleball.booking.repository.LoanAccessoryRepository;
 import com.pickleball.inventory.service.InventoryService;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -16,15 +17,17 @@ import org.springframework.transaction.annotation.Transactional;
 public class BookingAutoCompletionService {
     private final BookingRepository bookings;
     private final BookingItemRepository bookingItems;
+    private final LoanAccessoryRepository loanAccessories;
     private final InventoryService inventory;
     private final BookingOperationsQueries operations;
     private final AuditService audit;
     private final ApplicationEventPublisher publisher;
 
     public BookingAutoCompletionService(BookingRepository bookings, BookingItemRepository bookingItems,
+            LoanAccessoryRepository loanAccessories,
             InventoryService inventory, BookingOperationsQueries operations,
             AuditService audit, ApplicationEventPublisher publisher) {
-        this.bookings = bookings; this.bookingItems = bookingItems; this.inventory = inventory;
+        this.bookings = bookings; this.bookingItems = bookingItems; this.loanAccessories = loanAccessories; this.inventory = inventory;
         this.operations = operations; this.audit = audit; this.publisher = publisher;
     }
 
@@ -37,9 +40,14 @@ public class BookingAutoCompletionService {
         for (BookingItem item : bookingItems.findByBookingIdOrderByIdAsc(id)) {
             if (!"HELD".equals(item.getStatus())) continue;
             if ("LOAN".equals(item.getItemKind())) {
-                inventory.releaseReserved(item.getVariant().getId(), item.getQuantity());
+                if (item.getLoanAccessory() != null) {
+                    loanAccessories.findLockedById(item.getLoanAccessory().getId())
+                            .ifPresent(acc -> acc.returnBorrowed(item.getQuantity()));
+                } else if (item.getVariant() != null) {
+                    inventory.releaseReserved(item.getVariant().getId(), item.getQuantity());
+                }
                 item.markReturned();
-            } else {
+            } else if (item.getVariant() != null) {
                 inventory.fulfillReserved(item.getVariant().getId(), item.getQuantity(),
                         "Đồ dùng/nước uống phiếu sân " + booking.getBookingCode());
                 item.fulfill();

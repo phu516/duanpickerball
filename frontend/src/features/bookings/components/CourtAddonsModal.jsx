@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Coffee, Minus, Plus, Search, Sparkles, X } from 'lucide-react';
+import { api } from '../../../shared/api/apiClient';
 import { productApi } from '../../products/api/productApi';
 import ProductPhoto from '../../products/components/ProductPhoto';
 import { money } from '../../../shared/utils/format';
 import './CourtAddonsModal.css';
 
-function classifyProduct(product) {
+function isDrinkProduct(product) {
   const cat = (product.category || '').toLowerCase();
-  const name = (product.name || '').toLowerCase();
-  if (cat.includes('trang phục') || cat.includes('quần') || cat.includes('áo')) return 'EXCLUDE';
-  if (cat.includes('nước')) return 'DRINK';
-  if (cat.includes('vợt') || cat.includes('phụ kiện') || name.includes('vợt') || name.includes('bóng') || name.includes('banh')) return 'GEAR';
-  return 'EXCLUDE';
+  return cat.includes('nước');
+}
+
+function itemKey(item) {
+  return item.kind === 'LOAN' ? `loan-${item.loanAccessoryId}` : `drink-${item.variantId}`;
 }
 
 export default function CourtAddonsModal({
@@ -24,7 +25,7 @@ export default function CourtAddonsModal({
   onClose,
   onConfirm,
 }) {
-  const [products, setProducts] = useState([]);
+  const [catalog, setCatalog] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [tab, setTab] = useState('ALL');
@@ -35,7 +36,10 @@ export default function CourtAddonsModal({
     if (!isOpen) return undefined;
     const initialMap = {};
     initialSelected.forEach(item => {
-      if (item.variantId && item.quantity > 0) initialMap[item.variantId] = item.quantity;
+      if (item.quantity > 0) {
+        if (item.kind === 'LOAN' && item.loanAccessoryId) initialMap[`loan-${item.loanAccessoryId}`] = item.quantity;
+        else if (item.variantId) initialMap[`drink-${item.variantId}`] = item.quantity;
+      }
     });
     setQuantities(initialMap);
     setTab('ALL');
@@ -43,16 +47,46 @@ export default function CourtAddonsModal({
     setLoadError('');
     setLoading(true);
     let active = true;
-    productApi.list()
-      .then(data => {
+    Promise.all([productApi.list(), api('/public/loan-accessories')])
+      .then(([productsData, loansData]) => {
         if (!active) return;
-        const filtered = data
-          .filter(p => p.active && p.stock > 0 && classifyProduct(p) !== 'EXCLUDE')
-          .sort((a, b) => {
-            const rank = p => (classifyProduct(p) === 'DRINK' ? 0 : 1);
-            return rank(a) - rank(b);
+        const drinks = (productsData || [])
+          .filter(p => p.active && p.stock > 0 && isDrinkProduct(p))
+          .map(p => {
+            const v = (p.variants?.filter(x => x.active) || [])[0]
+              || { id: p.variantId, price: p.price, sku: p.sku, stock: p.stock };
+            return {
+              key: `drink-${v.id}`,
+              group: 'DRINK',
+              kind: 'PURCHASE',
+              variantId: v.id,
+              loanAccessoryId: null,
+              name: p.name,
+              brand: p.brand,
+              category: p.category,
+              sku: v.sku || p.sku,
+              price: Number(v.price ?? p.price),
+              stock: v.stock ?? p.stock,
+              imageUrl: v.imageUrl || p.imageUrl,
+            };
           });
-        setProducts(filtered);
+        const loans = (loansData || [])
+          .filter(a => a.availableQty > 0)
+          .map(a => ({
+            key: `loan-${a.id}`,
+            group: 'GEAR',
+            kind: 'LOAN',
+            variantId: null,
+            loanAccessoryId: a.id,
+            name: a.name,
+            brand: a.brand,
+            category: a.category,
+            sku: a.sku,
+            price: 0,
+            stock: a.availableQty,
+            imageUrl: a.imageUrl,
+          }));
+        setCatalog([...drinks, ...loans]);
       })
       .catch(e => { if (active) setLoadError(e.message || 'Không tải được danh sách dịch vụ tại sân.'); })
       .finally(() => { if (active) setLoading(false); });
@@ -68,38 +102,33 @@ export default function CourtAddonsModal({
 
   const visible = useMemo(() => {
     const q = keyword.trim().toLowerCase();
-    return products.filter(p => {
-      const group = classifyProduct(p);
-      if (tab === 'DRINK' && group !== 'DRINK') return false;
-      if (tab === 'GEAR' && group !== 'GEAR') return false;
-      return !q || `${p.name} ${p.brand} ${p.sku}`.toLowerCase().includes(q);
+    return catalog.filter(item => {
+      if (tab === 'DRINK' && item.group !== 'DRINK') return false;
+      if (tab === 'GEAR' && item.group !== 'GEAR') return false;
+      return !q || `${item.name} ${item.brand} ${item.sku}`.toLowerCase().includes(q);
     });
-  }, [products, tab, keyword]);
+  }, [catalog, tab, keyword]);
 
   const selectedItems = useMemo(() => {
     const items = [];
-    for (const product of products) {
-      const group = classifyProduct(product);
-      const kind = group === 'GEAR' ? 'LOAN' : 'PURCHASE';
-      const variants = product.variants?.filter(v => v.active) || [];
-      const v = variants[0] || { id: product.variantId, price: product.price, sku: product.sku, stock: product.stock };
-      const qty = quantities[v.id] || 0;
+    for (const entry of catalog) {
+      const qty = quantities[entry.key] || 0;
       if (qty > 0) {
-        const unitPrice = kind === 'LOAN' ? 0 : Number(v.price ?? product.price);
         items.push({
-          variantId: v.id,
-          productName: product.name,
-          sku: v.sku,
-          kind,
-          unitPrice,
+          variantId: entry.variantId,
+          loanAccessoryId: entry.loanAccessoryId,
+          productName: entry.name,
+          sku: entry.sku,
+          kind: entry.kind,
+          unitPrice: entry.price,
           quantity: qty,
-          imageUrl: v.imageUrl || product.imageUrl,
-          lineTotal: unitPrice * qty,
+          imageUrl: entry.imageUrl,
+          lineTotal: entry.price * qty,
         });
       }
     }
     return items;
-  }, [products, quantities]);
+  }, [catalog, quantities]);
 
   const purchaseItems = selectedItems.filter(i => i.kind === 'PURCHASE');
   const loanItems = selectedItems.filter(i => i.kind === 'LOAN');
@@ -109,13 +138,13 @@ export default function CourtAddonsModal({
 
   if (!isOpen) return null;
 
-  function adjust(variantId, maxStock, delta) {
+  function adjust(key, maxStock, delta) {
     if (busy) return;
     setQuantities(current => {
-      const nextQty = Math.min(maxStock, Math.max(0, (current[variantId] || 0) + delta));
+      const nextQty = Math.min(maxStock, Math.max(0, (current[key] || 0) + delta));
       const next = { ...current };
-      if (nextQty <= 0) delete next[variantId];
-      else next[variantId] = nextQty;
+      if (nextQty <= 0) delete next[key];
+      else next[key] = nextQty;
       return next;
     });
   }
@@ -149,26 +178,24 @@ export default function CourtAddonsModal({
           {loadError && <p className="inline-message error" role="alert">{loadError}</p>}
           {!loading && !loadError && !visible.length && <p className="addons-state">Không có thức uống hoặc vợt, bóng phù hợp.</p>}
           <div className="addons-grid">
-            {visible.map(product => {
-              const isGear = classifyProduct(product) === 'GEAR';
-              const variant = product.variants?.find(v => v.active) || { id: product.variantId, price: product.price, stock: product.stock, sku: product.sku };
-              const stock = variant.stock ?? product.stock;
-              const qty = quantities[variant.id] || 0;
+            {visible.map(entry => {
+              const isGear = entry.kind === 'LOAN';
+              const qty = quantities[entry.key] || 0;
               return (
-                <article key={product.id} className={`addons-card${qty > 0 ? ' selected' : ''}`}>
-                  <ProductPhoto src={variant.imageUrl || product.imageUrl} alt={product.name} className="addons-photo"/>
+                <article key={entry.key} className={`addons-card${qty > 0 ? ' selected' : ''}`}>
+                  <ProductPhoto src={entry.imageUrl} alt={entry.name} className="addons-photo"/>
                   <div className="addons-info">
-                    <small>{isGear ? 'Vợt & Bóng · Mượn tại sân' : product.category}</small>
-                    <strong>{product.name}</strong>
+                    <small>{isGear ? 'Vợt & Bóng · Mượn tại sân' : entry.category}</small>
+                    <strong>{entry.name}</strong>
                     <div className="addons-meta">
-                      {isGear ? <span className="addons-loan-badge"><Sparkles size={11}/> Mượn miễn phí</span> : <b>{money(variant.price ?? product.price)}</b>}
-                      <span>Còn {stock}</span>
+                      {isGear ? <span className="addons-loan-badge"><Sparkles size={11}/> Mượn miễn phí</span> : <b>{money(entry.price)}</b>}
+                      <span>Còn {entry.stock}</span>
                     </div>
                   </div>
                   <div className="addons-stepper">
-                    <button type="button" disabled={busy || qty <= 0} onClick={() => adjust(variant.id, stock, -1)} aria-label={`Giảm ${product.name}`}><Minus size={14}/></button>
+                    <button type="button" disabled={busy || qty <= 0} onClick={() => adjust(entry.key, entry.stock, -1)} aria-label={`Giảm ${entry.name}`}><Minus size={14}/></button>
                     <span>{qty}</span>
-                    <button type="button" disabled={busy || qty >= stock} onClick={() => adjust(variant.id, stock, 1)} aria-label={`Tăng ${product.name}`}><Plus size={14}/></button>
+                    <button type="button" disabled={busy || qty >= entry.stock} onClick={() => adjust(entry.key, entry.stock, 1)} aria-label={`Tăng ${entry.name}`}><Plus size={14}/></button>
                   </div>
                 </article>
               );

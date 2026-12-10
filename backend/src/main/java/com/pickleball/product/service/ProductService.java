@@ -116,7 +116,7 @@ public class ProductService {
             }
             if (bookingItems.existsByVariantIdIn(variantIds)) {
                 throw new BusinessException(HttpStatus.CONFLICT, "PRODUCT_HAS_BOOKINGS",
-                        "Không thể xóa phụ kiện đã có khách mượn trên phiếu sân.");
+                        "Không thể xóa sản phẩm đã được đặt kèm trên phiếu sân. Hãy chọn Ngừng bán thay thế.");
             }
             cartItems.deleteByVariantIdIn(variantIds);
             inventoryMovements.deleteByVariantIdIn(variantIds);
