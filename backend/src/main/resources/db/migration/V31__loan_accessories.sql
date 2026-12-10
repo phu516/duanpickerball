@@ -25,10 +25,9 @@ where p.active = true and v.active = true
     or lower(c.name) like '%banh%' or lower(c.name) like '%phụ kiện%'
   );
 
-alter table booking_items
-  modify column variant_id bigint null,
-  add column loan_accessory_id bigint null,
-  add constraint fk_booking_item_loan_accessory foreign key (loan_accessory_id) references loan_accessories(id);
+alter table booking_items modify column variant_id bigint null;
+alter table booking_items add column loan_accessory_id bigint null;
+alter table booking_items add constraint fk_booking_item_loan_accessory foreign key (loan_accessory_id) references loan_accessories(id);
 
 update booking_items bi
 join loan_accessories la on la.sku = bi.sku
