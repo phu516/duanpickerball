@@ -348,6 +348,9 @@ class BookingServiceIntegrationTest {
         Booking booking = confirmedBookingAt(now.minusMinutes(10));
         booking.checkIn(now.minusMinutes(5), now);
         bookingRecords.saveAndFlush(booking);
+        var deposit = new com.pickleball.payment.entity.Payment(booking, null, "DEPOSIT", "CASH", "MANUAL", BigDecimal.valueOf(60_000));
+        deposit.succeed("test-return-deposit");
+        paymentRecords.saveAndFlush(deposit);
         var completed = bookings.complete(booking.getId());
         assertEquals("COMPLETED", completed.status());
         assertTrue(completed.completedAt().isBefore(completed.endAt()));
@@ -356,6 +359,13 @@ class BookingServiceIntegrationTest {
         assertEquals(0, booking.getDepositRequired().compareTo(completed.depositRequired()));
         assertFalse(bookingRecords.hasBlockingBooking(court.getId(), booking.getStartAt(), booking.getEndAt(), now));
         assertEquals(completed.completedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS), bookings.complete(booking.getId()).completedAt().truncatedTo(java.time.temporal.ChronoUnit.MILLIS));
+        var received = paymentRecords.findByBookingId(booking.getId()).stream()
+                .filter(payment -> "SUCCEEDED".equals(payment.getStatus())).toList();
+        assertEquals(2, received.size());
+        var checkoutPayment = received.stream().filter(payment -> "BALANCE".equals(payment.getPurpose())).findFirst().orElseThrow();
+        assertEquals("CASH", checkoutPayment.getMethod());
+        assertEquals(0, BigDecimal.valueOf(180_000).compareTo(checkoutPayment.getAmount()));
+        assertEquals(0, operationQueries.balance(booking.getId(), booking.getTotalAmount()).remainingAmount().signum());
         org.mockito.Mockito.verify(audit, org.mockito.Mockito.times(1)).record(
                 org.mockito.ArgumentMatchers.eq("BOOKING_COMPLETED"), org.mockito.ArgumentMatchers.eq("BOOKING"),
                 org.mockito.ArgumentMatchers.eq(booking.getId()), org.mockito.ArgumentMatchers.anyString());

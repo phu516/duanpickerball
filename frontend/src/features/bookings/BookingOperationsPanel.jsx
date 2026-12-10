@@ -246,7 +246,7 @@ export function BookingSettlement({ balance, booking }) {
     <div><span>{hasPurchase ? 'Tổng bill (sân & thức uống)' : 'Tổng tiền sân'}</span><b>{money(balance.totalAmount)}</b></div>
     <div><span>Đã thu (sau hoàn tiền)</span><b>{money(balance.paidAmount)}</b></div>
     <div className="booking-settlement-remaining"><span>Còn phải thu</span><strong>{money(balance.remainingAmount)}</strong></div>
-    <small>Trả sân không xác nhận đã thu tiền.</small>
+    <small>Xác nhận trả sân đồng nghĩa đã nhận đủ khoản còn phải thu tại quầy. Chỉ bấm sau khi đã nhận tiền.</small>
   </div>;
 }
 

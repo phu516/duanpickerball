@@ -48,7 +48,7 @@ export default function AdminAnalytics() {
   const productDisplay = row => salesView === 'quantity' ? `${row.quantity} món` : money(row.revenue);
 
   return <section className="analytics-panel">
-    <div className="analytics-heading"><div><span className="eyebrow">THỐNG KÊ HOẠT ĐỘNG</span><h2>Phân tích sân & sản phẩm</h2><p>Giờ Việt Nam · Chỉ tính lượt khách đã đến sân; doanh thu online từ đơn đã thanh toán.</p></div></div>
+    <div className="analytics-heading"><div><span className="eyebrow">THỐNG KÊ HOẠT ĐỘNG</span><h2>Phân tích sân & sản phẩm</h2><p>Giờ Việt Nam · Đơn giao nhà được ghi nhận khi hoàn tất; đồ trên phiếu sân được ghi nhận khi trả sân.</p></div></div>
     <div className="analytics-filters" aria-label="Khoảng thời gian thống kê">
       <div className="analytics-presets"><button type="button" className={preset === '7' ? 'active' : ''} onClick={() => setDays(7)}>7 ngày</button><button type="button" className={preset === '30' ? 'active' : ''} onClick={() => setDays(30)}>30 ngày</button></div>
       <label>Từ ngày <input type="date" value={range.from} onChange={event => { setPreset('custom'); setRange(current => ({ ...current, from: event.target.value })); }}/></label>
@@ -63,11 +63,11 @@ export default function AdminAnalytics() {
       <article className="analytics-card"><header><div><span className="eyebrow">LƯỢT CHƠI</span><h3>Giờ chơi đông nhất</h3></div></header>
         <BarRows rows={hourRows} value={row => row.bookings} label={row => `${String(row.hour).padStart(2, '0')}:00–${String((row.hour + 1) % 24).padStart(2, '0')}:00`} display={row => `${row.bookings} lượt`} empty="Chưa có lượt khách đến sân trong khoảng này."/>
       </article>
-      <article className="analytics-card"><header><div><span className="eyebrow">ĐƠN ONLINE ĐÃ THANH TOÁN</span><h3>Sản phẩm bán online</h3></div><div className="analytics-switch"><button type="button" className={salesView === 'quantity' ? 'active' : ''} onClick={() => setSalesView('quantity')}>Số lượng</button><button type="button" className={salesView === 'revenue' ? 'active' : ''} onClick={() => setSalesView('revenue')}>Doanh thu</button></div></header>
-        <BarRows rows={[...data.onlineProducts].sort((a, b) => productValue(b) - productValue(a))} value={productValue} label={row => row.productName} display={productDisplay} empty="Chưa có đơn online đã thanh toán trong khoảng này."/>
+      <article className="analytics-card"><header><div><span className="eyebrow">ĐƠN GIAO NHÀ ĐÃ HOÀN TẤT</span><h3>Sản phẩm bán online</h3></div><div className="analytics-switch"><button type="button" className={salesView === 'quantity' ? 'active' : ''} onClick={() => setSalesView('quantity')}>Số lượng</button><button type="button" className={salesView === 'revenue' ? 'active' : ''} onClick={() => setSalesView('revenue')}>Doanh thu</button></div></header>
+        <BarRows rows={[...data.onlineProducts].sort((a, b) => productValue(b) - productValue(a))} value={productValue} label={row => row.productName} display={productDisplay} empty="Chưa có đơn giao nhà hoàn tất trong khoảng này."/>
       </article>
-      <article className="analytics-card"><header><div><span className="eyebrow">ĐƠN TRỰC TIẾP ĐƯỢC GHI NHẬN</span><h3>Sản phẩm mua tại sân</h3></div></header>
-        <BarRows rows={data.onsiteProducts} value={row => row.quantity} label={row => row.productName} display={row => `${row.quantity} món`} empty="Chưa có giao dịch trực tiếp tại sân trong khoảng này."/>
+      <article className="analytics-card"><header><div><span className="eyebrow">PHIẾU ĐÃ TRẢ SÂN & MUA TRỰC TIẾP</span><h3>Sản phẩm mua tại sân</h3></div></header>
+        <BarRows rows={data.onsiteProducts} value={row => row.quantity} label={row => row.productName} display={row => `${row.quantity} món`} empty="Chưa có đồ trên phiếu đã trả sân hoặc đơn mua trực tiếp trong khoảng này."/>
       </article>
     </div>}
   </section>;

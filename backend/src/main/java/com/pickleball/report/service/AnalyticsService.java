@@ -62,25 +62,41 @@ public class AnalyticsService {
         for (int i = 0; i < 7; i++) weekdays.add(new WeekdayPoint(i + 1, weekdayTotals[i], weekdayOccurrences[i],
                 weekdayOccurrences[i] == 0 ? 0 : (double) weekdayTotals[i] / weekdayOccurrences[i]));
         return new Dashboard(from, to, "Asia/Ho_Chi_Minh", days, weekdays, playHours,
-                products("ONLINE", startUtc, endUtc), products("ONSITE", startUtc, endUtc));
+                homeDeliveryProducts(startUtc, endUtc), onsiteProducts(startUtc, endUtc));
     }
 
-    private List<ProductPoint> products(String channel, LocalDateTime startUtc, LocalDateTime endUtc) {
-        String datePredicate = channel.equals("ONLINE")
-                ? "exists (select 1 from payments p where p.order_id = o.id and p.status = 'SUCCEEDED' "
-                    + "and p.paid_at >= ? and p.paid_at < ?) and "
-                    + "(select coalesce(sum(p.amount), 0) from payments p where p.order_id = o.id and p.status = 'SUCCEEDED') "
-                    + "- (select coalesce(sum(r.amount), 0) from refunds r join payments p on p.id = r.payment_id "
-                    + "where p.order_id = o.id and r.status = 'SUCCEEDED') >= o.total_amount"
-                : "o.created_at >= ? and o.created_at < ?";
+    private List<ProductPoint> homeDeliveryProducts(LocalDateTime startUtc, LocalDateTime endUtc) {
         String sql = "select pv.product_id, max(oi.product_name) product_name, sum(oi.quantity) quantity, "
                 + "sum(oi.unit_price * oi.quantity) revenue from orders o "
                 + "join order_items oi on oi.order_id = o.id "
                 + "join product_variants pv on pv.id = oi.variant_id "
-                + "where o.sales_channel = ? and o.status <> 'CANCELLED' and " + datePredicate
+                + "where o.sales_channel = 'ONLINE' and o.fulfillment_method = 'HOME_DELIVERY' "
+                + "and o.status = 'COMPLETED' and o.delivered_at >= ? and o.delivered_at < ? "
                 + " group by pv.product_id order by quantity desc, revenue desc, pv.product_id limit 20";
         return jdbc.query(sql, (rs, row) -> new ProductPoint(rs.getLong("product_id"), rs.getString("product_name"),
-                rs.getLong("quantity"), rs.getBigDecimal("revenue")), channel,
+                rs.getLong("quantity"), rs.getBigDecimal("revenue")),
+                Timestamp.valueOf(startUtc), Timestamp.valueOf(endUtc));
+    }
+
+    private List<ProductPoint> onsiteProducts(LocalDateTime startUtc, LocalDateTime endUtc) {
+        String sql = "select sales.product_id, max(sales.product_name) product_name, sum(sales.quantity) quantity, "
+                + "sum(sales.revenue) revenue from ("
+                + "select pv.product_id, bi.product_name, bi.quantity, bi.unit_price * bi.quantity revenue "
+                + "from bookings b join booking_items bi on bi.booking_id = b.id "
+                + "join product_variants pv on pv.id = bi.variant_id "
+                + "where b.status = 'COMPLETED' and b.completed_at is not null "
+                + "and b.completion_recorded_at >= ? and b.completion_recorded_at < ? "
+                + "and bi.item_kind = 'PURCHASE' and bi.status = 'FULFILLED' "
+                + "union all "
+                + "select pv.product_id, oi.product_name, oi.quantity, oi.unit_price * oi.quantity revenue "
+                + "from orders o join order_items oi on oi.order_id = o.id "
+                + "join product_variants pv on pv.id = oi.variant_id "
+                + "where o.sales_channel = 'ONSITE' and o.status = 'COMPLETED' "
+                + "and o.created_at >= ? and o.created_at < ?"
+                + ") sales group by sales.product_id order by quantity desc, revenue desc, sales.product_id limit 20";
+        return jdbc.query(sql, (rs, row) -> new ProductPoint(rs.getLong("product_id"), rs.getString("product_name"),
+                rs.getLong("quantity"), rs.getBigDecimal("revenue")),
+                Timestamp.valueOf(startUtc), Timestamp.valueOf(endUtc),
                 Timestamp.valueOf(startUtc), Timestamp.valueOf(endUtc));
     }
 

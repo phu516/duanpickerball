@@ -15,6 +15,8 @@ import com.pickleball.inventory.service.InventoryService;
 import com.pickleball.product.entity.ProductVariant;
 import com.pickleball.setting.service.BookingPolicyService;
 import com.pickleball.payment.service.PaymentLinkLifecycleService;
+import com.pickleball.payment.entity.Payment;
+import com.pickleball.payment.repository.PaymentRepository;
 import java.math.BigDecimal;
 import java.time.*;
 import java.util.Comparator;
@@ -44,6 +46,7 @@ public class BookingService {
     private final AuditService audit;
     private final IdempotencyService idempotency;
     private final PaymentLinkLifecycleService paymentLinks;
+    private final PaymentRepository payments;
     private final InventoryService inventory;
     private final org.springframework.context.ApplicationEventPublisher publisher;
     private final BookingOperationsQueries operations;
@@ -53,6 +56,7 @@ public class BookingService {
                           CourtService courts, GuestAccessService guestAccess, ObjectMapper mapper,
                           BookingPolicyService policies, AuditService audit,
                           IdempotencyService idempotency, PaymentLinkLifecycleService paymentLinks,
+                          PaymentRepository payments,
                           InventoryService inventory,
                           org.springframework.context.ApplicationEventPublisher publisher, BookingOperationsQueries operations) {
         this.bookings = bookings;
@@ -66,6 +70,7 @@ public class BookingService {
         this.audit = audit;
         this.idempotency = idempotency;
         this.paymentLinks = paymentLinks;
+        this.payments = payments;
         this.inventory = inventory;
         this.publisher = publisher;
         this.operations = operations;
@@ -369,6 +374,13 @@ public class BookingService {
         LocalDateTime earliest = booking.getCheckedInAt() == null ? booking.getStartAt().minusMinutes(30) : booking.getCheckedInAt();
         if (actual.isBefore(earliest)) throw conflict("INVALID_COMPLETION_TIME", "Giờ trả sân không được trước giờ nhận sân.");
         String reason = lifecycleReason(request, false);
+        BigDecimal remaining = operations.balance(id, booking.getTotalAmount()).remainingAmount();
+        if (remaining.signum() > 0) {
+            Payment payment = payments.save(new Payment(booking, null, "BALANCE", "CASH", "MANUAL", remaining));
+            payment.succeed("booking-checkout-" + payment.getId());
+            audit.record("PAYMENT_MANUAL", "PAYMENT", payment.getId(), "Thu tiền còn lại khi trả sân");
+            paymentLinks.cancelForBooking(id);
+        }
         fulfillItems(booking);
         booking.complete(actual, now);
         lifecycleAudit("BOOKING_COMPLETED", booking, actual, reason);
