@@ -134,6 +134,7 @@ public class OrderService {
         String code = "DH" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
         StoreOrder order = orders.save(new StoreOrder(code, null, customerName, customerPhone, null,
                 "STORE_PICKUP", note, subtotal, BigDecimal.ZERO));
+        order.markOnsiteSale();
         orderItems.save(new OrderItem(order, variant, request.quantity()));
         inventory.deductDirectly(variant, request.quantity(), note);
         order.changeStatus("COMPLETED");

@@ -18,6 +18,7 @@ public class StoreOrder {
     @Column(nullable = false) private String guestPhone;
     private String guestEmail;
     @Column(nullable = false) private String fulfillmentMethod;
+    @Column(nullable = false, length = 16) private String salesChannel = "ONLINE";
     private String deliveryAddress;
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "assigned_staff_id") private UserAccount assignedStaff;
@@ -55,6 +56,7 @@ public class StoreOrder {
     public String getGuestPhone() { return guestPhone; }
     public String getGuestEmail() { return guestEmail; }
     public String getFulfillmentMethod() { return fulfillmentMethod; }
+    public String getSalesChannel() { return salesChannel; }
     public String getDeliveryAddress() { return deliveryAddress; }
     public UserAccount getAssignedStaff() { return assignedStaff; }
     public String getStatus() { return status; }
@@ -64,6 +66,7 @@ public class StoreOrder {
     public LocalDateTime getCreatedAt() { return createdAt; }
 
     public void assign(UserAccount staff) { assignedStaff = staff; updatedAt = LocalDateTime.now(java.time.ZoneOffset.UTC); }
+    public void markOnsiteSale() { salesChannel = "ONSITE"; }
     public void changeStatus(String next) {
         status = next;
         updatedAt = LocalDateTime.now(java.time.ZoneOffset.UTC);

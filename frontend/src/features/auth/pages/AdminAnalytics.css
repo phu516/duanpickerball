@@ -1,0 +1,22 @@
+.analytics-panel { margin-top: 26px; }
+.analytics-heading h2 { margin: 6px 0 4px; color: #173b50; font-size: 30px; }
+.analytics-heading p { margin: 0; color: #60798b; }
+.analytics-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 22px 0; }
+.analytics-filters label { display: grid; gap: 5px; color: #31566b; font-weight: 600; }
+.analytics-filters input { height: 43px; padding: 0 12px; border: 1px solid #cddde8; border-radius: 10px; color: #173b50; background: #fff; }
+.analytics-presets, .analytics-switch { display: inline-flex; gap: 3px; padding: 4px; border: 1px solid #d9e8f1; border-radius: 11px; background: #eef6fb; }
+.analytics-presets button, .analytics-switch button { padding: 8px 12px; border: 0; border-radius: 8px; background: transparent; color: #31566b; font-weight: 700; cursor: pointer; }
+.analytics-presets button.active, .analytics-switch button.active { background: #00689d; color: #fff; }
+.analytics-loading, .analytics-empty { margin: 20px 0; color: #688193; }
+.analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.analytics-card { min-width: 0; padding: 22px; border: 1px solid #dce9ef; border-radius: 18px; background: #fff; box-shadow: 0 10px 25px rgb(0 58 93 / 5%); }
+.analytics-card header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }
+.analytics-card h3 { margin: 5px 0 0; color: #153c52; font-size: 22px; }
+.analytics-bars { display: grid; gap: 11px; max-height: 360px; overflow: auto; padding-right: 5px; }
+.analytics-bar-row { display: grid; grid-template-columns: minmax(95px, 32%) minmax(60px, 1fr) auto; gap: 10px; align-items: center; min-height: 26px; }
+.analytics-bar-label { overflow: hidden; color: #254b60; text-overflow: ellipsis; white-space: nowrap; }
+.analytics-bar-track { height: 15px; overflow: hidden; border-radius: 20px; background: #eaf4fa; }
+.analytics-bar-fill { height: 100%; border-radius: 20px; background: linear-gradient(90deg, #008cc1, #006295); }
+.analytics-bar-row strong { min-width: 70px; color: #075d89; font-size: 13px; text-align: right; white-space: nowrap; }
+@media (max-width: 900px) { .analytics-grid { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .analytics-card { padding: 16px; } .analytics-bar-row { grid-template-columns: minmax(75px, 28%) minmax(40px, 1fr) auto; gap: 6px; } }
