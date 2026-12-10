@@ -27,7 +27,7 @@ export default function ProductsPage({ featured = false }) {
     const loadProducts = (force = false) => {
       if (document.visibilityState === 'hidden') return;
       cachedApi('/products', {
-        ttlMs: 60_000,
+        ttlMs: 30_000,
         force,
         onUpdate: data => { if (active) setProducts(data); },
       })
@@ -35,10 +35,10 @@ export default function ProductsPage({ featured = false }) {
         .catch(error => { if (active) setMessage(error.message); })
         .finally(() => { if (active) setLoading(false); });
     };
-    loadProducts(true);
+    loadProducts();
     const refreshLatest = () => loadProducts(true);
     const unsubscribe = subscribeProductsChanged(refreshLatest);
-    const timer = window.setInterval(refreshLatest, 5000);
+    const timer = window.setInterval(refreshLatest, 30_000);
     window.addEventListener('focus', refreshLatest);
     return () => {
       active = false;
@@ -64,7 +64,7 @@ export default function ProductsPage({ featured = false }) {
     {payingTarget && <OnsitePaymentModal item={payingTarget.item} variant={payingTarget.variant} onClose={() => setPayingTarget(null)} onSuccess={(order, qty) => {
       setPayingTarget(null);
       setToast(`Đã thanh toán ${qty} “${payingTarget.item.name}” (${order.orderCode}) thành công.`);
-      cachedApi('/products', { ttlMs: 60_000, force: true }).then(setProducts).catch(() => {});
+      cachedApi('/products', { ttlMs: 30_000, force: true }).then(setProducts).catch(() => {});
     }}/>}
     {toast && <div className="shop-toast" role="status" aria-live="polite">
       <span className="shop-toast-icon"><CheckCircle2 size={20}/></span>

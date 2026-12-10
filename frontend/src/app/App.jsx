@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import MainLayout from '../layouts/MainLayout';
 import { apiUrl, cachedApi, getCached, prefetchApi } from '../shared/api/apiClient';
 import { defaultBookingSelection } from '../features/bookings/defaultBookingSelection';
@@ -15,12 +15,14 @@ import CustomerBookingsPage from '../features/bookings/pages/CustomerBookingsPag
 import CustomerBookingTicketPage from '../features/bookings/pages/CustomerBookingTicketPage';
 import BookingPaymentPage from '../features/bookings/pages/BookingPaymentPage';
 import BookingLookupPage from '../features/bookings/pages/BookingLookupPage';
-import AdminPage from '../features/auth/pages/AdminPage';
+
 import StaffPage from '../features/orders/pages/StaffPage';
 import EloPage from '../features/elo/EloPage';
 import PlayerAuthPage from '../features/auth/pages/PlayerAuthPage';
 import PlayerProfilePage from '../features/auth/pages/PlayerProfilePage';
 import './hero-banner.css';
+
+const AdminPage = lazy(() => import('../features/auth/pages/AdminPage'));
 
 function HomePage() {
   const [banner, setBanner] = useState(() => getCached('/hero/banner') ?? null);
@@ -137,7 +139,7 @@ export default function App() {
   else if (route.startsWith('/booking-payments/')) page = <BookingPaymentPage code={route.split('/')[2]}/>;
   else if (route.startsWith('/bookings/')) page = <BookingDetailPage code={route.split('/')[2]}/>;
   else if (route.startsWith('/orders/')) page = <OrderDetailPage code={route.split('/')[2]}/>;
-  else if (route === '/admin') page = <AdminPage/>;
+  else if (route === '/admin') page = <Suspense fallback={<p role="status">Đang tải quản lý…</p>}><AdminPage/></Suspense>;
   else if (route === '/elo') page = <EloPage/>;
   else if (route === '/profile') page = <PlayerProfilePage/>;
   else if (route === '/login') page = <PlayerAuthPage key={routeWithQuery} mode="login"/>;

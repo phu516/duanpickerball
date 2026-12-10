@@ -54,7 +54,7 @@ export default function ProductDetailPage({ id }) {
     };
     loadDetail();
     const unsubscribe = subscribeProductsChanged(loadDetail);
-    const timer = window.setInterval(loadDetail, 5000);
+    const timer = window.setInterval(loadDetail, 30_000);
     window.addEventListener('focus', loadDetail);
     return () => {
       active = false;

@@ -53,31 +53,39 @@ export default function AdminPage() {
     return () => { active = false; window.clearInterval(timer); };
   }, [admin, tab]);
   useEffect(() => {
-    if (!admin) return undefined;
+    if (!admin || !['products', 'orders'].includes(tab)) return undefined;
     let active = true;
-    const loadProductsAndOrders = () => {
-      if (document.visibilityState === 'hidden') return;
-      Promise.all([api('/admin/products'), api('/admin/orders')])
-        .then(([p, o]) => { if (active) { setProducts(p); setOrders(o); } })
-        .catch(() => {});
+    let running = false;
+    const load = async () => {
+      if (running || document.hidden) return;
+      running = true;
+      try {
+        const items = await api('/admin/' + tab);
+        if (active) (tab === 'products' ? setProducts : setOrders)(items);
+      } catch (error) {
+        if (active) setMessage(error.message);
+      } finally {
+        running = false;
+      }
     };
-    const unsubscribe = subscribeProductsChanged(loadProductsAndOrders);
-    const timer = window.setInterval(loadProductsAndOrders, 5000);
-    window.addEventListener('focus', loadProductsAndOrders);
+    load();
+    const unsubscribe = subscribeProductsChanged(load);
+    const timer = window.setInterval(load, 30_000);
+    window.addEventListener('focus', load);
     return () => {
       active = false;
       unsubscribe();
       window.clearInterval(timer);
-      window.removeEventListener('focus', loadProductsAndOrders);
+      window.removeEventListener('focus', load);
     };
-  }, [admin]);
+  }, [admin, tab]);
   useEffect(() => {
-    if (!admin) return undefined;
+    if (!admin || tab !== 'bookings') return undefined;
     let active = true;
     let running = false;
     let queued = false;
     async function loadBookings() {
-      if (!active) return;
+      if (!active || document.hidden) return;
       if (running) { queued = true; return; }
       running = true;
       try {
@@ -97,7 +105,7 @@ export default function AdminPage() {
     stream?.addEventListener('ready', loadBookings);
     stream?.addEventListener('bookings-changed', loadBookings);
     // Fallback also covers a missed event or services running on multiple instances.
-    const timer = window.setInterval(loadBookings, 5000);
+    const timer = window.setInterval(loadBookings, 30_000);
     window.addEventListener('focus', loadBookings);
     return () => {
       active = false;
@@ -105,7 +113,7 @@ export default function AdminPage() {
       stream?.close();
       window.removeEventListener('focus', loadBookings);
     };
-  }, [admin]);
+  }, [admin, tab]);
 
   async function refresh() {
     prefetchApi('/admin/courts/price-rules', 30_000);
