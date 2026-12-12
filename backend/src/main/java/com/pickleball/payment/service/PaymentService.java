@@ -14,6 +14,8 @@ import com.pickleball.payment.entity.*;
 import com.pickleball.payment.provider.PaymentProvider;
 import com.pickleball.payment.provider.PaymentCheckout;
 import com.pickleball.payment.provider.PayosPaymentProvider;
+import com.pickleball.payment.provider.ZaloPayPaymentProvider;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.pickleball.payment.repository.*;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -65,6 +67,11 @@ public class PaymentService {
 
     @Transactional
     public BookingCheckoutResponse bookingCheckout(String code, String token) {
+        return bookingCheckout(code, token, false);
+    }
+
+    @Transactional
+    public BookingCheckoutResponse bookingCheckout(String code, String token, boolean mobileBank) {
         long started = System.nanoTime();
         // Lock before any snapshot reads so concurrent requests see the first
         // checkout's committed payment, including on MySQL REPEATABLE READ.
@@ -84,10 +91,11 @@ public class PaymentService {
                 .contains(payment.getStatus())).findFirst().orElse(null);
         if (received != null) return new BookingCheckoutResponse(response, PaymentResponse.from(received));
         Payment ready = existing.stream().filter(payment -> "PENDING".equals(payment.getStatus())
-                && providerCode.equals(payment.getProvider())
+                && (providerCode.equals(payment.getProvider()) || "ZALOPAY".equals(payment.getProvider()))
                 && payment.getAmount().compareTo(amount) == 0
                 && payment.getExpiresAt() != null && payment.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))
-                && (!"PAYOS".equals(providerCode) || payment.getQrCode() != null && !payment.getQrCode().isBlank()))
+                && (!"PAYOS".equals(payment.getProvider()) && !"ZALOPAY".equals(payment.getProvider())
+                    || payment.getQrCode() != null && !payment.getQrCode().isBlank()))
                 .findFirst().orElse(null);
         if (ready != null) {
             log.info("payment_checkout result=reused elapsed_ms={}", (System.nanoTime() - started) / 1_000_000);
@@ -96,7 +104,8 @@ public class PaymentService {
         }
         // Expired/incomplete links still need reconciliation before replacement.
         PaymentResponse payment = pending(existing, "DEPOSIT", amount);
-        if (payment == null) payment = create(new Payment(booking, null, "DEPOSIT", "ONLINE", provider().code(), amount),
+        if (payment == null) payment = create(new Payment(booking, null, "DEPOSIT", "ONLINE",
+                selectedProvider(mobileBank && booking.getHoldExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5))).code(), amount),
                 booking.getHoldExpiresAt(), "booking", code);
         log.info("payment_checkout result=prepared elapsed_ms={}", (System.nanoTime() - started) / 1_000_000);
         return new BookingCheckoutResponse(response, payment);
@@ -104,6 +113,11 @@ public class PaymentService {
 
     @Transactional
     public PaymentResponse createBookingPayment(String code, String token, String purpose) {
+        return createBookingPayment(code, token, purpose, false);
+    }
+
+    @Transactional
+    public PaymentResponse createBookingPayment(String code, String token, String purpose, boolean mobileBank) {
         Booking booking = bookings.byCode(code);
         access.require(token, "BOOKING", booking.getId());
         booking = bookings.lockById(booking.getId());
@@ -115,12 +129,18 @@ public class PaymentService {
         if (amount.signum() <= 0) throw conflict("ALREADY_PAID", "Khoản này đã được thanh toán");
         PaymentResponse existing = pending(payments.findByBookingId(booking.getId()), purpose, amount);
         if (existing != null) return existing;
-        return create(new Payment(booking, null, purpose, "ONLINE", provider().code(), amount),
+        return create(new Payment(booking, null, purpose, "ONLINE",
+                selectedProvider(mobileBank && booking.getHoldExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5))).code(), amount),
                 booking.getHoldExpiresAt(), "booking", code);
     }
 
     @Transactional
     public PaymentResponse createOrderPayment(String code, String token) {
+        return createOrderPayment(code, token, false);
+    }
+
+    @Transactional
+    public PaymentResponse createOrderPayment(String code, String token, boolean mobileBank) {
         StoreOrder order = orders.byCode(code);
         access.require(token, "ORDER", order.getId());
         entityManager.lock(order, LockModeType.PESSIMISTIC_WRITE);
@@ -128,9 +148,12 @@ public class PaymentService {
             throw conflict("ORDER_CLOSED", "Đơn đã đóng");
         BigDecimal amount = order.getTotalAmount().subtract(succeededTotal(payments.findByOrderId(order.getId())));
         if (amount.signum() <= 0) throw conflict("ALREADY_PAID", "Đơn đã được thanh toán");
+        Payment review = payments.findByOrderId(order.getId()).stream()
+                .filter(item -> "REVIEW_REQUIRED".equals(item.getStatus())).findFirst().orElse(null);
+        if (review != null) return PaymentResponse.from(review);
         PaymentResponse existing = pending(payments.findByOrderId(order.getId()), "ORDER", amount);
         if (existing != null) return existing;
-        return create(new Payment(null, order, "ORDER", "ONLINE", provider().code(), amount),
+        return create(new Payment(null, order, "ORDER", "ONLINE", selectedProvider(mobileBank).code(), amount),
                 LocalDateTime.now(ZoneOffset.UTC).plusMinutes(30), "order", code);
     }
 
@@ -142,6 +165,7 @@ public class PaymentService {
         if (payment.getBooking() == null || !payment.getBooking().getId().equals(booking.getId()))
             throw forbidden();
         syncPayos(payment);
+        syncZaloPay(payment);
         return PaymentResponse.from(payment);
     }
 
@@ -162,6 +186,7 @@ public class PaymentService {
         if (payment.getOrder() == null || !payment.getOrder().getId().equals(order.getId()))
             throw forbidden();
         syncPayos(payment);
+        syncZaloPay(payment);
         return PaymentResponse.from(payment);
     }
 
@@ -282,29 +307,32 @@ public class PaymentService {
         Payment saved = payments.saveAndFlush(payment);
         String returnUrl = frontendOrigin.replaceAll("/+$", "")
                 + "/?paymentType=" + type + "&resourceCode=" + code;
-        PaymentCheckout checkout = provider().createCheckout(saved, expiry, returnUrl);
+        PaymentCheckout checkout = provider(saved.getProvider()).createCheckout(saved, expiry, returnUrl);
         saved.setCheckout(checkout.orderCode(), checkout.paymentLinkId(), checkout.paymentUrl(),
                 checkout.qrCode(), checkout.accountName(), checkout.accountNumber(),
-                checkout.description(), expiry);
+                checkout.description(), checkout.orderToken(), expiry);
         return PaymentResponse.from(saved);
     }
 
     private PaymentResponse pending(List<Payment> list, String purpose, BigDecimal amount) {
         for (Payment payment : list) {
             if (!payment.getStatus().equals("PENDING") || !payment.getPurpose().equals(purpose)
-                    || !payment.getProvider().equals(providerCode)) continue;
+                    || !(payment.getProvider().equals(providerCode) || "ZALOPAY".equals(payment.getProvider()))) continue;
             // Reuse a complete, live checkout. Webhooks and polling reconcile its status.
             if (payment.getExpiresAt() != null && payment.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))
                     && payment.getAmount().compareTo(amount) == 0
-                    && (!"PAYOS".equals(providerCode) || payment.getQrCode() != null && !payment.getQrCode().isBlank())) {
+                    && (!List.of("PAYOS", "ZALOPAY").contains(payment.getProvider())
+                        || payment.getQrCode() != null && !payment.getQrCode().isBlank())) {
                 return PaymentResponse.from(payment);
             }
             syncPayos(payment);
+            syncZaloPay(payment);
             if (!payment.getStatus().equals("PENDING")) return PaymentResponse.from(payment);
             if (payment.getExpiresAt() != null
                     && payment.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))
                     && payment.getAmount().compareTo(amount) == 0) return PaymentResponse.from(payment);
-            provider().cancelCheckout(payment);
+            PaymentProvider priorProvider = findProvider(payment.getProvider());
+            if (priorProvider != null) priorProvider.cancelCheckout(payment);
             payment.fail();
         }
         return null;
@@ -345,10 +373,77 @@ public class PaymentService {
         settle(payment, eventId, eventId, true);
     }
 
+    @Transactional(readOnly = true)
+    public List<ZaloPayPaymentProvider.BankLink> bankLinks(String type, String code, String token,
+                                                             Long paymentId, String os) {
+        Payment payment = byId(paymentId);
+        if ("booking".equals(type) && payment.getBooking() != null
+                && code.equals(payment.getBooking().getBookingCode()))
+            access.require(token, "BOOKING", payment.getBooking().getId());
+        else if ("order".equals(type) && payment.getOrder() != null
+                && code.equals(payment.getOrder().getOrderCode()))
+            access.require(token, "ORDER", payment.getOrder().getId());
+        else throw forbidden();
+        if (!"ZALOPAY".equals(payment.getProvider()) || !"PENDING".equals(payment.getStatus())
+                || payment.getExpiresAt() == null || !payment.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC)))
+            return List.of();
+        if (!(findProvider("ZALOPAY") instanceof ZaloPayPaymentProvider zalopay)) return List.of();
+        return zalopay.bankLinks(payment, os);
+    }
+
+    @Transactional
+    public void receiveZaloPayCallback(String data, String mac) {
+        if (!(findProvider("ZALOPAY") instanceof ZaloPayPaymentProvider zalopay))
+            throw new BusinessException(HttpStatus.NOT_IMPLEMENTED, "ZALOPAY_NOT_CONFIGURED", "ZaloPay chưa cấu hình");
+        JsonNode callback = zalopay.verifyCallback(data, mac);
+        String transaction = callback.path("app_trans_id").asText("");
+        if (transaction.isBlank())
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "ZALOPAY_CALLBACK_INVALID", "Thiếu mã giao dịch ZaloPay");
+        Payment payment = payments.findLockedZaloPayTransaction(transaction).orElseThrow(() ->
+                new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "ZALOPAY_PAYMENT_NOT_READY", "Giao dịch chưa sẵn sàng"));
+        String reference = callback.path("zp_trans_id").asText("");
+        if (reference.isBlank() || callback.path("amount").asLong(-1) < 0)
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "ZALOPAY_CALLBACK_INVALID", "Callback ZaloPay không hợp lệ");
+        if (events.existsByProviderAndEventId("ZALOPAY", reference)) return;
+        if (payment.getAmount().compareTo(BigDecimal.valueOf(callback.path("amount").asLong())) != 0) {
+            Payment review = "PENDING".equals(payment.getStatus()) ? payment
+                    : payments.save(new Payment(payment.getBooking(), payment.getOrder(),
+                            payment.getPurpose(), "ONLINE", "ZALOPAY", BigDecimal.valueOf(callback.path("amount").asLong())));
+            review.review(reference);
+            events.save(new PaymentEvent("ZALOPAY", reference, review));
+            audit.record("ZALOPAY_AMOUNT_REVIEW", "PAYMENT", review.getId(), "Số tiền không khớp");
+            return;
+        }
+        settle(payment, reference, reference, true);
+    }
+
+    private void syncZaloPay(Payment payment) {
+        if (!"ZALOPAY".equals(payment.getProvider()) || !"PENDING".equals(payment.getStatus())
+                || payment.getProviderPaymentLinkId() == null) return;
+        if (!(findProvider("ZALOPAY") instanceof ZaloPayPaymentProvider zalopay)) return;
+        try {
+            var result = zalopay.query(payment);
+            if (result.returnCode() == 1) {
+                String reference = result.reference();
+                if (reference == null || reference.isBlank() || "0".equals(reference)) return;
+                if (payment.getAmount().compareTo(BigDecimal.valueOf(result.amount())) != 0) {
+                    payment.review(reference);
+                    audit.record("ZALOPAY_AMOUNT_REVIEW", "PAYMENT", payment.getId(), "Số tiền không khớp");
+                } else settle(payment, reference, reference, true);
+            } else if (payment.getExpiresAt() != null
+                    && !payment.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))) {
+                zalopay.cancelCheckout(payment);
+                payment.fail();
+            }
+        } catch (BusinessException ignored) {
+            // Callback or a later poll can still reconcile the transaction.
+        }
+    }
+
     private void syncPayos(Payment payment) {
         if (!"PAYOS".equals(payment.getProvider()) || !"PENDING".equals(payment.getStatus())
                 || payment.getProviderOrderCode() == null) return;
-        if (!(provider() instanceof PayosPaymentProvider payos)) return;
+        if (!(findProvider("PAYOS") instanceof PayosPaymentProvider payos)) return;
         try {
             PaymentLink link = payos.getPaymentLink(payment);
             if ("PAID".equals(link.getStatus().name())) {
@@ -375,21 +470,21 @@ public class PaymentService {
     private void settle(Payment payment, String eventId, String reference, boolean success) {
         if (events.existsByProviderAndEventId(payment.getProvider(), eventId)) return;
         if (!payment.getStatus().equals("PENDING")) {
-            if (success && "PAYOS".equals(payment.getProvider())
+            if (success && List.of("PAYOS", "ZALOPAY").contains(payment.getProvider())
                     && List.of("SUCCEEDED", "REVIEW_REQUIRED").contains(payment.getStatus())) {
                 Payment extra = payments.save(new Payment(payment.getBooking(), payment.getOrder(),
-                        payment.getPurpose(), "ONLINE", "PAYOS", payment.getAmount()));
+                        payment.getPurpose(), "ONLINE", payment.getProvider(), payment.getAmount()));
                 extra.review(reference);
-                audit.record("PAYOS_ADDITIONAL_TRANSFER", "PAYMENT", extra.getId(), "Cần đối soát/hoàn giao dịch thêm");
-                events.save(new PaymentEvent("PAYOS", eventId, extra));
-            } else if (success && "PAYOS".equals(payment.getProvider())) {
+                audit.record("ADDITIONAL_TRANSFER", "PAYMENT", extra.getId(), "Cần đối soát/hoàn giao dịch thêm");
+                events.save(new PaymentEvent(payment.getProvider(), eventId, extra));
+            } else if (success && List.of("PAYOS", "ZALOPAY").contains(payment.getProvider())) {
                 payment.review(reference);
                 audit.record("PAYOS_LATE_PAYMENT", "PAYMENT", payment.getId(), "Tiền đến sau khi link đóng");
                 events.save(new PaymentEvent(payment.getProvider(), eventId, payment));
             }
             return;
         }
-        if (success && "PAYOS".equals(payment.getProvider()) &&
+        if (success && List.of("PAYOS", "ZALOPAY").contains(payment.getProvider()) &&
                 (payment.getExpiresAt() == null || !payment.getExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC))
                 || payment.getOrder() != null && "CANCELLED".equals(payment.getOrder().getStatus())
                 || payment.getBooking() != null && "BALANCE".equals(payment.getPurpose())
@@ -398,7 +493,7 @@ public class PaymentService {
             audit.record("PAYOS_LATE_PAYMENT", "PAYMENT", payment.getId(), "Giao dịch cần đối soát/hoàn");
         } else if (success && payment.getBooking() != null && payment.getPurpose().equals("DEPOSIT")) {
             Booking booking = payment.getBooking();
-            if ("PAYOS".equals(payment.getProvider())
+            if (List.of("PAYOS", "ZALOPAY").contains(payment.getProvider())
                     && (!"HOLD".equals(booking.getStatus())
                     || !booking.getHoldExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC)))) {
                 payment.review(reference);
@@ -413,9 +508,21 @@ public class PaymentService {
     }
 
     private PaymentProvider provider() {
-        return providers.stream().filter(value -> value.code().equals(providerCode)).findFirst()
-                .orElseThrow(() -> new BusinessException(
-                HttpStatus.NOT_IMPLEMENTED, "PAYMENT_PROVIDER_MISSING", "Chưa cấu hình cổng thanh toán"));
+        return provider(providerCode);
+    }
+    private PaymentProvider selectedProvider(boolean mobileBank) {
+        if (mobileBank && "PAYOS".equals(providerCode) && providers.stream()
+                .anyMatch(value -> "ZALOPAY".equals(value.code()))) return provider("ZALOPAY");
+        return provider();
+    }
+    private PaymentProvider provider(String code) {
+        PaymentProvider found = findProvider(code);
+        if (found == null) throw new BusinessException(
+                HttpStatus.NOT_IMPLEMENTED, "PAYMENT_PROVIDER_MISSING", "Chưa cấu hình cổng thanh toán");
+        return found;
+    }
+    private PaymentProvider findProvider(String code) {
+        return providers.stream().filter(value -> value.code().equals(code)).findFirst().orElse(null);
     }
     private BigDecimal succeededTotal(List<Payment> list) {
         return list.stream().filter(p -> p.getStatus().equals("SUCCEEDED"))

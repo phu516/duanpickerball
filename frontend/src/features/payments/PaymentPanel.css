@@ -11,6 +11,13 @@
 .payment-checkout-details .btn{display:inline-flex;margin-top:18px}
 .payment-success{color:#117447;font-weight:700}
 .payment-checkout small{color:#617888}
+.payment-mobile-banks{display:none}
+.payment-mobile-banks.is-mobile{display:block}
+.payment-desktop-qr.is-mobile{display:none}
+.payment-bank-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:16px 0}
+.payment-bank-link{display:flex;justify-content:center;align-items:center;min-height:48px;padding:10px 14px;border:1px solid #b8d7ea;border-radius:12px;background:#eef8fd;color:#006194;font-weight:700;text-decoration:none}
+.payment-bank-link:hover{background:#dceffc}
+.payment-bank-fallback{display:inline-flex;margin:6px 0 12px}
 .payment-modal-backdrop{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;padding:24px;background:rgba(13,34,48,.58);overflow-y:auto}
 .payment-modal-dialog{position:relative;width:min(760px,100%);max-height:calc(100vh - 48px);overflow:auto;border-radius:22px;background:#fff;box-shadow:0 24px 80px rgba(0,30,50,.28)}
 .payment-modal-dialog .payment-checkout{margin:0;padding:34px 28px 28px;border:0;box-shadow:none}

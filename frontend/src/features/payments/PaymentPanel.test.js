@@ -13,6 +13,8 @@ async function loadPanel() {
     .replace("import './PaymentPanel.css';", '')
     .replace("from 'react'", `from '${import.meta.resolve('react')}'`)
     .replace("from './paymentQr'", `from '${new URL('./paymentQr.js', import.meta.url)}'`)
+    .replace("import { paymentApi } from './api/paymentApi';", 'const paymentApi = { bankLinks: () => Promise.resolve([]) };')
+    .replace("from './mobileBank'", `from '${new URL('./mobileBank.js', import.meta.url)}'`)
     .replace("from '../../shared/utils/format'", `from '${new URL('../../shared/utils/format.js', import.meta.url)}'`);
   const transformed = await transformWithEsbuild(source, 'PaymentPanel.jsx', { loader: 'jsx', jsx: 'automatic' });
   const code = transformed.code.replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')));

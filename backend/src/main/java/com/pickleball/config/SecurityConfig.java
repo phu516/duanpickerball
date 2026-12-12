@@ -112,7 +112,7 @@ public class SecurityConfig {
                 .cors(c -> c.configurationSource(corsSource))
                 .sessionManagement(session -> session.maximumSessions(-1).sessionRegistry(sessions))
                 .csrf(c -> c.csrfTokenRepository(csrfTokens)
-                        .ignoringRequestMatchers("/api/v1/webhooks/payos"))
+                        .ignoringRequestMatchers("/api/v1/webhooks/payos", "/api/v1/webhooks/zalopay"))
                 .authorizeHttpRequests(auth -> auth
                         // Render the original HTTP error instead of replacing it
                         // with a 403 when the servlet container dispatches to /error.

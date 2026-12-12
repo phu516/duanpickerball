@@ -86,7 +86,7 @@ export default function BookingDetailPage({ code }) {
       {booking.status === 'CONFIRMED' && <p className="booking-cancellation-contact">
         Nếu muốn hủy phiếu, vui lòng liên hệ trực tiếp admin để trao đổi.
       </p>}
-      <PaymentPanel payment={payment} modal isOpen={depositModalOpen} onClose={() => setDepositModalOpen(false)}/>
+      <PaymentPanel payment={payment} token={token} modal isOpen={depositModalOpen} onClose={() => setDepositModalOpen(false)}/>
     </div>
   </section>;
 }

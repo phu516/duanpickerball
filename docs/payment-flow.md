@@ -66,3 +66,37 @@ số tiền và tiền tệ, rồi ghi sự kiện duy nhất. Trang quay về (
 payOS không có sandbox riêng. Kiểm thử ứng dụng trước bằng profile `test` với
 khóa giả; lần kiểm tra cuối qua payOS là giao dịch tiền thật giá trị nhỏ. Không
 dùng endpoint `/api/v1/dev/payments/{id}/complete` khi provider là `PAYOS`.
+
+## Chọn ứng dụng ngân hàng trên điện thoại
+
+Tính năng này dùng ZaloPay QR đa năng và **chưa bật mặc định**. payOS vẫn tạo QR
+cho máy tính. Khi khách bắt đầu thanh toán trên iPhone hoặc điện thoại Android,
+backend chỉ chọn ZaloPay nếu merchant đã được cấu hình; giao dịch đang chờ cũ
+được dùng lại để tránh có hai link thu tiền cho cùng một phiếu/đơn. Trên máy
+tính không hiện danh sách ngân hàng.
+
+Sau khi ký hợp đồng merchant ZaloPay, cấu hình trong môi trường backend (không
+đưa khóa vào frontend hoặc Git):
+
+```text
+PICKLE_PAYMENT_PROVIDER=PAYOS
+PICKLE_ZALOPAY_ENABLED=true
+PICKLE_ZALOPAY_APP_ID=<merchant app id>
+PICKLE_ZALOPAY_KEY1=<merchant key 1>
+PICKLE_ZALOPAY_KEY2=<merchant key 2>
+PICKLE_ZALOPAY_CALLBACK_URL=https://api.picklezone.io.vn/api/v1/webhooks/zalopay
+PICKLE_ZALOPAY_API_BASE=https://sb-openapi.zalopay.vn
+PICKLE_ZALOPAY_BANK_CODES=MSB,BIDV
+```
+
+Trước khi thu tiền thật, kiểm thử giao dịch trên sandbox, sau đó chuyển
+`PICKLE_ZALOPAY_API_BASE` sang `https://openapi.zalopay.vn` với khóa production
+và kiểm tra callback công khai. Backend chỉ trả nút cho ngân hàng mà ZaloPay
+đánh dấu `is_auto_fill=true`. Danh sách thực tế tùy quyền merchant và hệ điều
+hành; tên ngân hàng trong cấu hình chỉ là danh sách yêu cầu, không bảo đảm được
+hỗ trợ. Trang thanh toán ZaloPay là phương án dự phòng khi không có deeplink.
+
+Callback được kiểm tra bằng key2; backend đối chiếu mã giao dịch và số tiền,
+đồng thời truy vấn lại giao dịch nếu callback đến chậm. URL quay về và việc mở
+ứng dụng ngân hàng không xác nhận đã thu tiền. Không tắt cấu hình ZaloPay khi
+còn giao dịch ZaloPay đang chờ hoặc cần đối soát.

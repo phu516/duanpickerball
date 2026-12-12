@@ -19,9 +19,10 @@ public class GuestPaymentController {
 
     @PostMapping("/bookings/{code}/checkout")
     public BookingCheckoutResponse checkout(@PathVariable String code,
-            @RequestHeader("X-Guest-Access-Token") String token, HttpServletResponse response) {
+            @RequestHeader("X-Guest-Access-Token") String token,
+            @RequestParam(defaultValue = "false") boolean mobileBank, HttpServletResponse response) {
         long started = System.nanoTime();
-        BookingCheckoutResponse checkout = payments.bookingCheckout(code, token);
+        BookingCheckoutResponse checkout = payments.bookingCheckout(code, token, mobileBank);
         response.setHeader("Server-Timing", "checkout;dur=" + (System.nanoTime() - started) / 1_000_000);
         return checkout;
     }
@@ -30,8 +31,9 @@ public class GuestPaymentController {
     @ResponseStatus(HttpStatus.CREATED)
     public PaymentResponse forBooking(@PathVariable String code,
             @RequestHeader("X-Guest-Access-Token") String token,
-            @Valid @RequestBody BookingPaymentRequest request) {
-        return payments.createBookingPayment(code, token, request.purpose());
+            @Valid @RequestBody BookingPaymentRequest request,
+            @RequestParam(defaultValue = "false") boolean mobileBank) {
+        return payments.createBookingPayment(code, token, request.purpose(), mobileBank);
     }
     @GetMapping("/bookings/{code}/payments/{id}")
     public PaymentResponse bookingPayment(@PathVariable String code, @PathVariable Long id,
@@ -46,8 +48,9 @@ public class GuestPaymentController {
     @PostMapping("/orders/{code}/payments")
     @ResponseStatus(HttpStatus.CREATED)
     public PaymentResponse forOrder(@PathVariable String code,
-            @RequestHeader("X-Guest-Access-Token") String token) {
-        return payments.createOrderPayment(code, token);
+            @RequestHeader("X-Guest-Access-Token") String token,
+            @RequestParam(defaultValue = "false") boolean mobileBank) {
+        return payments.createOrderPayment(code, token, mobileBank);
     }
     @GetMapping("/orders/{code}/payments/{id}")
     public PaymentResponse orderPayment(@PathVariable String code, @PathVariable Long id,
@@ -58,6 +61,13 @@ public class GuestPaymentController {
     public List<PaymentResponse> orderPayments(@PathVariable String code,
             @RequestHeader("X-Guest-Access-Token") String token) {
         return payments.orderPayments(code, token);
+    }
+    @GetMapping("/{type:booking|order}/{code}/payments/{id}/bank-links")
+    public java.util.List<com.pickleball.payment.provider.ZaloPayPaymentProvider.BankLink> bankLinks(
+            @PathVariable String type, @PathVariable String code, @PathVariable Long id,
+            @RequestHeader("X-Guest-Access-Token") String token,
+            @RequestParam String os) {
+        return payments.bankLinks(type, code, token, id, os);
     }
     @GetMapping("/bookings/{code}/refunds")
     public java.util.List<RefundResponse> bookingRefunds(@PathVariable String code,

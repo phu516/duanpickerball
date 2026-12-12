@@ -31,8 +31,8 @@ public class PaymentLinkLifecycleService {
 
     private void close(List<Payment> list) {
         for (Payment payment : list) {
-            if (!"PENDING".equals(payment.getStatus()) || !"PAYOS".equals(payment.getProvider())) continue;
-            providers.stream().filter(provider -> "PAYOS".equals(provider.code())).findFirst()
+            if (!"PENDING".equals(payment.getStatus()) || !List.of("PAYOS", "ZALOPAY").contains(payment.getProvider())) continue;
+            providers.stream().filter(provider -> payment.getProvider().equals(provider.code())).findFirst()
                     .ifPresent(provider -> provider.cancelCheckout(payment));
             payment.fail();
         }

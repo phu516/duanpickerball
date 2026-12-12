@@ -66,7 +66,8 @@ export default function OrderDetailPage({ code }) {
       const created = payment?.status === 'PENDING' ? payment : await paymentApi.order(code, token);
       setPayment(created);
       setPaymentOpen(true);
-      setMessage(created.provider === 'PAYOS' ? 'Quét QR để thanh toán đơn hàng.' : 'Đã tạo khoản thanh toán thử.');
+      setMessage(created.provider === 'ZALOPAY' ? 'Chọn ngân hàng để thanh toán trên điện thoại.'
+        : created.provider === 'PAYOS' ? 'Quét QR để thanh toán đơn hàng.' : 'Đã tạo khoản thanh toán thử.');
     } catch (error) { setMessage(error.message); }
     finally { startingPayment.current = false; setPaymentBusy(false); }
   }
@@ -100,7 +101,7 @@ export default function OrderDetailPage({ code }) {
       {order.items.map((item, index) => <div key={index} className="detail-row"><span>{item.productName} × {item.quantity}</span><b>{money(item.unitPrice * item.quantity)}</b></div>)}
       <div className="detail-row total"><span>Tổng cộng</span><b>{money(order.totalAmount)}</b></div>
       {order.status === 'NEW' && <div className="button-row">{payment?.status !== 'SUCCEEDED' && <button className="btn primary" disabled={paymentBusy} onClick={startPayment}>{paymentBusy ? 'Đang tải QR…' : payment?.status === 'PENDING' ? 'Tiếp tục thanh toán' : 'Thanh toán QR'}</button>}<button className="btn outline" disabled={paymentBusy} onClick={cancel}>Hủy đơn</button></div>}
-      <PaymentPanel payment={payment} onSandboxComplete={completeSandbox} modal isOpen={paymentOpen} onClose={() => setPaymentOpen(false)}/>
+      <PaymentPanel payment={payment} token={token} onSandboxComplete={completeSandbox} modal isOpen={paymentOpen} onClose={() => setPaymentOpen(false)}/>
     </div>}
   </section>;
 }

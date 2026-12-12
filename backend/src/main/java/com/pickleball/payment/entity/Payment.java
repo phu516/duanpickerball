@@ -19,6 +19,7 @@ public class Payment {
     private String providerReference;
     @Column(unique = true) private Long providerOrderCode;
     @Column(unique = true, length = 120) private String providerPaymentLinkId;
+    @Column(length = 500) private String providerOrderToken;
     @Column(length = 1000) private String paymentUrl;
     @Column(length = 2500) private String qrCode;
     @Column(length = 255) private String accountName;
@@ -52,6 +53,7 @@ public class Payment {
     public String getProviderReference() { return providerReference; }
     public Long getProviderOrderCode() { return providerOrderCode; }
     public String getProviderPaymentLinkId() { return providerPaymentLinkId; }
+    public String getProviderOrderToken() { return providerOrderToken; }
     public String getPaymentUrl() { return paymentUrl; }
     public String getQrCode() { return qrCode; }
     public String getAccountName() { return accountName; }
@@ -64,8 +66,14 @@ public class Payment {
     public void setCheckout(Long orderCode, String linkId, String url, String qr,
                             String accountName, String accountNumber, String description,
                             LocalDateTime expiresAt) {
+        setCheckout(orderCode, linkId, url, qr, accountName, accountNumber, description, null, expiresAt);
+    }
+    public void setCheckout(Long orderCode, String linkId, String url, String qr,
+                            String accountName, String accountNumber, String description,
+                            String orderToken, LocalDateTime expiresAt) {
         this.providerOrderCode = orderCode;
         this.providerPaymentLinkId = linkId;
+        this.providerOrderToken = orderToken;
         this.paymentUrl = url;
         this.qrCode = qr;
         this.accountName = accountName;

@@ -169,11 +169,11 @@ export default function BookingPaymentPage({ code }) {
       <div className="detail-row"><span>Sân</span><b>{booking.courtName}</b></div>
       <div className="detail-row"><span>Tổng tiền sân</span><b>{money(booking.totalAmount)}</b></div>
       <div className="detail-row"><span>Tiền cọc cần thanh toán</span><b>{money(booking.depositRequired)}</b></div>
-      {payment?.status === 'PENDING' && !modalOpen && <button type="button" className="btn primary" onClick={() => setModalOpen(true)}>Mở lại mã QR cọc</button>}
+      {payment?.status === 'PENDING' && !modalOpen && <button type="button" className="btn primary" onClick={() => setModalOpen(true)}>Mở lại thanh toán cọc</button>}
       {payment?.status === 'FAILED' && <button type="button" className="btn primary" disabled={busy} onClick={retryPayment}>{busy ? 'Đang tạo mã QR…' : 'Tạo mã QR mới'}</button>}
       {!payment && !loading && new Date(booking.holdExpiresAt).getTime() > Date.now() && <button type="button" className="btn primary" disabled={busy} onClick={retryPayment}>{busy ? 'Đang tạo mã QR…' : 'Thử tạo mã QR'}</button>}
     </div>}
     {booking?.status === 'HOLD' && <button type="button" className="btn outline" disabled={busy || loading || finishing || ['REVIEW_REQUIRED', 'SUCCEEDED'].includes(payment?.status)} onClick={cancelUnpaid}>{busy ? 'Đang hủy giữ sân…' : 'Hủy thanh toán và về lịch sân'}</button>}
-    <PaymentPanel payment={payment} onSandboxComplete={completeSandbox} modal isOpen={modalOpen} showSuccess={false} onClose={payment?.status === 'PENDING' || payment?.status === 'FAILED' ? cancelUnpaid : () => setModalOpen(false)}/>
+    <PaymentPanel payment={payment} token={token} onSandboxComplete={completeSandbox} modal isOpen={modalOpen} showSuccess={false} onClose={payment?.status === 'PENDING' || payment?.status === 'FAILED' ? cancelUnpaid : () => setModalOpen(false)}/>
   </section>;
 }

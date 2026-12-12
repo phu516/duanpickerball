@@ -1,10 +1,11 @@
 import { api } from '../../../shared/api/apiClient';
 import { notifyProductsChanged } from '../../products/api/productApi';
+import { mobileBankQuery } from '../../payments/mobileBank';
 
 export const orderApi = {
   context: bookings => api('/guest/order-checkout-context', { method: 'POST', body: { bookings } }),
   checkout: async (request, requestKey) => {
-    const result = await api('/guest/order-checkout', { method: 'POST', body: request, requestKey });
+    const result = await api(`/guest/order-checkout${mobileBankQuery()}`, { method: 'POST', body: request, requestKey });
     notifyProductsChanged();
     return result;
   },

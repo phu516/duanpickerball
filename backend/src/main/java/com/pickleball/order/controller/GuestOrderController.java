@@ -28,8 +28,9 @@ public class GuestOrderController {
     public OrderCheckoutService.Checkout checkout(
             @CookieValue(GuestCartController.COOKIE_NAME) String cookie,
             @Valid @RequestBody OrderService.CreateOrder request,
-            @RequestHeader("Idempotency-Key") String requestKey) {
-        return checkout.checkout(cookie, request, requestKey);
+            @RequestHeader("Idempotency-Key") String requestKey,
+            @RequestParam(defaultValue = "false") boolean mobileBank) {
+        return checkout.checkout(cookie, request, requestKey, mobileBank);
     }
 
     public record ContextRequest(@jakarta.validation.constraints.Size(max = 50)

@@ -1,6 +1,6 @@
 import QRCode from 'qrcode';
 
-export const paymentQrKey = payment => payment?.provider === 'PAYOS' && payment.status === 'PENDING' && payment.qrCode
+export const paymentQrKey = payment => ['PAYOS', 'ZALOPAY'].includes(payment?.provider) && payment.status === 'PENDING' && payment.qrCode
   ? JSON.stringify([payment.paymentId, payment.qrCode]) : '';
 
 export function createPaymentQrCache(render, limit = 16) {

@@ -58,12 +58,16 @@ public class OrderCheckoutService {
     // Deliberately no encompassing transaction: retain the committed order and stock reservation
     // when the payment provider is unavailable, so retries reuse the same order.
     public Checkout checkout(String cookie, OrderService.CreateOrder request, String key) {
+        return checkout(cookie, request, key, false);
+    }
+
+    public Checkout checkout(String cookie, OrderService.CreateOrder request, String key, boolean mobileBank) {
         OrderResponse order = orders.create(cookie, request, key);
         try {
-            return new Checkout(order, payments.createOrderPayment(order.orderCode(), order.guestAccessToken()), null);
+            return new Checkout(order, payments.createOrderPayment(order.orderCode(), order.guestAccessToken(), mobileBank), null);
         } catch (RuntimeException failure) {
             log.warn("order_checkout payment_unavailable order_id={} failure_type={}", order.id(), failure.getClass().getSimpleName());
-            return new Checkout(order, null, "Đơn đã được tạo. Chưa tải được mã QR, vui lòng thử lại thanh toán trên đơn này.");
+            return new Checkout(order, null, "Đơn đã được tạo. Chưa tải được phương thức thanh toán, vui lòng thử lại trên đơn này.");
         }
     }
 

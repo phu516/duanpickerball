@@ -50,6 +50,14 @@ app:
   frontend-origin: ${PICKLE_FRONTEND_ORIGIN:http://localhost:5173}
   payment:
     provider: ${PICKLE_PAYMENT_PROVIDER:SANDBOX}
+    zalopay:
+      enabled: ${PICKLE_ZALOPAY_ENABLED:false}
+      app-id: ${PICKLE_ZALOPAY_APP_ID:}
+      key1: ${PICKLE_ZALOPAY_KEY1:}
+      key2: ${PICKLE_ZALOPAY_KEY2:}
+      callback-url: ${PICKLE_ZALOPAY_CALLBACK_URL:}
+      api-base: ${PICKLE_ZALOPAY_API_BASE:https://sb-openapi.zalopay.vn}
+      bank-codes: ${PICKLE_ZALOPAY_BANK_CODES:MSB,BIDV}
   booking:
     hold-minutes: 30
     arrival-grace-minutes: 30
