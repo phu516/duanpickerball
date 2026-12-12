@@ -134,6 +134,22 @@
     align-items: stretch;
     flex-direction: column;
   }
+
+  .court-availability-fields .date-time-picker,
+  .court-availability-fields label {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .court-availability-fields input,
+  .court-availability-fields select,
+  .court-availability-fields .date-time-trigger {
+    font-size: 16px;
+  }
+
+  .court-availability-fields .date-time-popover {
+    width: min(340px, 100%);
+  }
 }
 
 .booking-overlay {

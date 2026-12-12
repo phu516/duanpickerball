@@ -225,5 +225,30 @@
   }
 }
 
+@media (max-width: 600px) {
+  .booking-form .schedule-fields {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .booking-form .booking-date-field,
+  .booking-form .schedule-fields > label {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .booking-form input,
+  .booking-form select,
+  .booking-form textarea,
+  .booking-form .booking-date-field .date-time-trigger {
+    font-size: 16px;
+  }
+
+  .booking-form .date-time-popover {
+    width: min(340px, 100%);
+  }
+}
+
 
 
