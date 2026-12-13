@@ -48,8 +48,8 @@
 .elo-player-filters { display: flex; flex-wrap: wrap; gap: 14px; margin: 18px 0; }
 .elo-player-filters label { display: grid; gap: 6px; min-width: min(260px, 100%); font-weight: 700; }
 .elo-player-filters input, .elo-player-filters select { width: 100%; }
-.elo-player-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.elo-player-actions .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; font-size: 14px; font-weight: 700; }
+.elo-player-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.elo-player-actions .btn { min-height: 36px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 700; }
 .elo-player-actions .elo-rescan-button:hover { background: #86b9d3; color: #fff; }
 .elo-player-actions .elo-erase-button { background: #b4232d; color: #fff; }
 .elo-player-actions .elo-erase-button:hover { background: #921c25; color: #fff; }
