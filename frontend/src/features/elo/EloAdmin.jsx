@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Trash2 } from 'lucide-react';
 import FaceScan from './FaceScan';
 import { api } from '../../shared/api/apiClient';
 import EloRankBadge from './EloRankBadge';
@@ -163,14 +163,12 @@ export default function EloAdmin() {
     {section === 'players' && faceDuplicates.length > 0 && <div className="inline-message error" role="status"><strong>Phát hiện {faceDuplicates.length} cặp hồ sơ có khuôn mặt trùng:</strong> {faceDuplicates.map(pair => `#${pair.firstId} ${pair.firstName} / #${pair.secondId} ${pair.secondName}`).join('; ')}. Vui lòng kiểm tra trước khi xử lý dữ liệu Elo.</div>}
     {section === 'players' && <div className="table-card">
       <h2>Hồ sơ Elo</h2>
-      <p>Xếp theo Elo từ cao xuống thấp. Rank: Đồng &lt;900, Bạc 900–999, Vàng 1000–1099, Bạch kim 1100–1199, Kim cương 1200–1299, Cao thủ 1300–1399, Thách đấu ≥1400.</p>
       <div className="elo-player-filters">
         <label>Tìm người chơi<input type="search" placeholder="Tên hoặc số điện thoại" value={playerSearch} onChange={event => setPlayerSearch(event.target.value)}/></label>
         <label>Thời gian không chơi<select value={inactiveDays} onChange={event => setInactiveDays(event.target.value)}><option value="all">Tất cả</option><option value="180">Từ 180 ngày</option><option value="365">Từ 365 ngày</option></select></label>
       </div>
-      <p role="status">Hiển thị {visiblePlayers.length}/{players.length} người chơi. Bộ lọc chỉ gợi ý; hệ thống không tự xóa hồ sơ.</p>
       <div className="table-scroll"><table><thead><tr><th>Tên</th><th>SĐT</th><th>Kinh nghiệm</th><th>Elo</th><th>Rank</th><th>Số trận</th><th>Lần chơi gần nhất</th><th>Thao tác</th></tr></thead><tbody>
-        {visiblePlayers.map(player => <tr key={player.id}><td>{player.fullName}</td><td>{player.phone}</td><td>{player.experience === 'PICKLEBALL' ? `Pickleball ${player.pickleballMonths} tháng` : player.otherSport || player.experience}</td><td>{player.rating}</td><td><EloRankBadge rank={player.rank}/></td><td>{player.gamesPlayed}</td><td>{player.lastPlayedAt ? displayDate(player.lastPlayedAt) : <>Chưa có trận<br/><small>Tạo hồ sơ {displayDate(player.createdAt)}</small></>}</td><td><div className="elo-player-actions"><button type="button" onClick={() => { changeSection('registration'); setFacePlayerId(player.id); setMessage('Mở camera để quét lại khuôn mặt.'); }}>Quét lại</button><button type="button" className="elo-erase-button" onClick={() => { setEraseTarget(player); setEraseReason(''); setEraseError(''); }}>Xóa dữ liệu</button></div></td></tr>)}
+        {visiblePlayers.map(player => <tr key={player.id}><td>{player.fullName}</td><td>{player.phone}</td><td>{player.experience === 'PICKLEBALL' ? `Pickleball ${player.pickleballMonths} tháng` : player.otherSport || player.experience}</td><td>{player.rating}</td><td><EloRankBadge rank={player.rank}/></td><td>{player.gamesPlayed}</td><td>{player.lastPlayedAt ? displayDate(player.lastPlayedAt) : <>Chưa có trận<br/><small>Tạo hồ sơ {displayDate(player.createdAt)}</small></>}</td><td><div className="elo-player-actions"><button type="button" className="btn primary elo-rescan-button" onClick={() => { changeSection('registration'); setFacePlayerId(player.id); setMessage('Mở camera để quét lại khuôn mặt.'); }}>Quét lại</button><button type="button" className="btn elo-erase-button" onClick={() => { setEraseTarget(player); setEraseReason(''); setEraseError(''); }}><Trash2 size={16} aria-hidden="true"/> Xóa dữ liệu</button></div></td></tr>)}
       </tbody></table></div>
     </div>}
     {eraseTarget && <div className="elo-erase-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setEraseTarget(null); }}>

@@ -48,8 +48,12 @@
 .elo-player-filters { display: flex; flex-wrap: wrap; gap: 14px; margin: 18px 0; }
 .elo-player-filters label { display: grid; gap: 6px; min-width: min(260px, 100%); font-weight: 700; }
 .elo-player-filters input, .elo-player-filters select { width: 100%; }
-.elo-player-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.elo-erase-button { color: #a52b31; }
+.elo-player-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.elo-player-actions .btn { min-height: 44px; padding: 0 16px; border-radius: 10px; font-size: 14px; font-weight: 700; }
+.elo-player-actions .elo-rescan-button:hover { background: #86b9d3; color: #fff; }
+.elo-player-actions .elo-erase-button { background: #b4232d; color: #fff; }
+.elo-player-actions .elo-erase-button:hover { background: #921c25; color: #fff; }
+.elo-player-actions .btn:focus-visible { outline: 3px solid #8fc8e8; outline-offset: 2px; }
 .elo-erase-backdrop { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 16px; background: rgb(12 34 48 / 65%); }
 .elo-erase-dialog { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 26px; border-radius: 18px; background: #fff; box-shadow: 0 25px 70px rgb(0 25 44 / 35%); }
 .elo-erase-dialog h2 { margin: 0 0 16px; }
