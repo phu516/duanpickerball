@@ -101,9 +101,14 @@
 }
 
 .loan-admin .order-action-primary:hover:not(:disabled) {
-  border-color: #b8dbf5;
-  background: #e1f1ff;
-  color: #005b8d;
+  border-color: #86b9d3;
+  background: #86b9d3;
+  color: #fff;
+}
+
+.loan-admin .order-action-primary:focus-visible {
+  outline: 3px solid #8fc8e8;
+  outline-offset: 2px;
 }
 
 .loan-admin .order-action-cancel {

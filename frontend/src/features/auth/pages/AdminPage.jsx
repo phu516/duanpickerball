@@ -26,6 +26,10 @@ export default function AdminPage() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [payments, setPayments] = useState([]);
+  const newestPayments = [...payments].sort((first, second) => {
+    const timeDifference = new Date(second.createdAt).getTime() - new Date(first.createdAt).getTime();
+    return (Number.isNaN(timeDifference) ? 0 : timeDifference) || Number(second.paymentId) - Number(first.paymentId);
+  });
   const [busyOrderId, setBusyOrderId] = useState(null);
 
   const [message, setMessage] = useState('');
@@ -193,6 +197,6 @@ export default function AdminPage() {
       </div></td></tr>;
     })}</tbody></table></div></div>}
     {tab === 'products' && <ProductManager products={products} categories={categories} onChanged={async () => setProducts(await api('/admin/products'))}/>}
-    {tab === 'payments' && <div className="table-card"><h2>Giao dịch</h2><div className="table-scroll"><table><thead><tr><th>ID</th><th>Phiếu / đơn</th><th>Mục đích</th><th>Kênh</th><th>Số tiền</th><th>Trạng thái</th><th>Nhận tiền</th><th>Tham chiếu</th></tr></thead><tbody>{payments.map(item => <tr key={item.paymentId}><td>#{item.paymentId}</td><td>{item.bookingCode || item.orderCode || '—'}</td><td>{paymentPurposeLabel(item.purpose)}</td><td>{paymentProviderLabel(item.provider)}</td><td>{money(item.amount)}</td><td><span className="badge">{paymentStatusLabel(item.status)}</span></td><td>{item.paidAt ? localTime(item.paidAt) : '—'}</td><td>{item.providerReference || '—'}</td></tr>)}</tbody></table></div></div>}
+    {tab === 'payments' && <div className="table-card"><h2>Giao dịch</h2><div className="table-scroll"><table><thead><tr><th>ID</th><th>Tạo lúc</th><th>Phiếu / đơn</th><th>Mục đích</th><th>Kênh</th><th>Số tiền</th><th>Trạng thái</th><th>Nhận tiền</th><th>Tham chiếu</th></tr></thead><tbody>{newestPayments.map(item => <tr key={item.paymentId}><td>#{item.paymentId}</td><td>{localTime(item.createdAt)}</td><td>{item.bookingCode || item.orderCode || '—'}</td><td>{paymentPurposeLabel(item.purpose)}</td><td>{paymentProviderLabel(item.provider)}</td><td>{money(item.amount)}</td><td><span className="badge">{paymentStatusLabel(item.status)}</span></td><td>{item.paidAt ? localTime(item.paidAt) : '—'}</td><td>{item.providerReference || '—'}</td></tr>)}</tbody></table></div></div>}
   </section>;
 }

@@ -134,15 +134,24 @@ export default function EloAdmin() {
       <button type="button" className="btn primary" onClick={() => changeSection('registration')}>Tạo hồ sơ mới</button>
     </div>}
     {section === 'registration' && !createdPlayer && <form className="table-card elo-admin-form" onSubmit={savePlayer} noValidate>
-      <h2>{facePlayerId ? 'Quét lại khuôn mặt' : 'Đăng ký Elo cho người chơi mới'}</h2>
-      {facePlayerId ? <p>Người chơi: {players.find(player => player.id === facePlayerId)?.fullName}</p> : <>
+      <div className="elo-form-intro">
+        <span className="eyebrow">HỒ SƠ NGƯỜI CHƠI</span>
+        <h2>{facePlayerId ? 'Quét lại khuôn mặt' : 'Đăng ký Elo'}</h2>
+        <p>{facePlayerId ? 'Cập nhật khuôn mặt để người chơi tiếp tục tìm trận.' : 'Nhập thông tin, quét khuôn mặt rồi lưu hồ sơ để bắt đầu tìm trận.'}</p>
+      </div>
+      <div className="elo-form-steps" aria-label="Các bước đăng ký">
+        <span><b>01</b> Thông tin</span><span><b>02</b> Quét khuôn mặt</span><span><b>03</b> Lưu hồ sơ</span>
+      </div>
+      {facePlayerId ? <p className="elo-rescan-note">Người chơi: <strong>{players.find(player => player.id === facePlayerId)?.fullName}</strong></p> : <div className="elo-form-fields">
         <label>Họ tên<input maxLength="120" value={form.fullName} aria-invalid={Boolean(touched.fullName && fieldErrors.fullName)} aria-describedby={touched.fullName && fieldErrors.fullName ? 'elo-name-error' : undefined} onChange={event => changeField('fullName', event.target.value)}/>{touched.fullName && fieldErrors.fullName && <span id="elo-name-error" className="elo-field-error">{fieldErrors.fullName}</span>}</label>
         <label>Số điện thoại<input type="tel" maxLength="16" value={form.phone} aria-invalid={Boolean(touched.phone && (fieldErrors.phone || phoneServerError))} aria-describedby={touched.phone && (fieldErrors.phone || phoneServerError) ? 'elo-phone-error' : undefined} onChange={event => changeField('phone', event.target.value)}/>{touched.phone && (fieldErrors.phone || phoneServerError) && <span id="elo-phone-error" className="elo-field-error">{phoneServerError || fieldErrors.phone}</span>}</label>
         <label>Kinh nghiệm<select value={form.experience} aria-invalid={Boolean(touched.experience && fieldErrors.experience)} onChange={event => changeField('experience', event.target.value)}><option value="">Chọn kinh nghiệm</option><option value="PICKLEBALL">Đã chơi pickleball</option><option value="RACKET">Đã chơi môn dùng vợt (cầu lông, tennis...)</option><option value="SPORT">Đã chơi môn thể thao khác</option><option value="NEW">Chưa chơi thể thao</option></select>{touched.experience && fieldErrors.experience && <span className="elo-field-error">{fieldErrors.experience}</span>}</label>
         {form.experience === 'PICKLEBALL' && <label>Số tháng chơi pickleball<input type="number" min="0" max="600" value={form.pickleballMonths} aria-invalid={Boolean(touched.pickleballMonths && fieldErrors.pickleballMonths)} onChange={event => changeField('pickleballMonths', event.target.value)}/>{touched.pickleballMonths && fieldErrors.pickleballMonths && <span className="elo-field-error">{fieldErrors.pickleballMonths}</span>}</label>}
         {['RACKET', 'SPORT'].includes(form.experience) && <label>Môn đã chơi<input maxLength="120" placeholder="Ví dụ: cầu lông" value={form.otherSport} aria-invalid={Boolean(touched.otherSport && fieldErrors.otherSport)} onChange={event => changeField('otherSport', event.target.value)}/>{touched.otherSport && fieldErrors.otherSport && <span className="elo-field-error">{fieldErrors.otherSport}</span>}</label>}
-      </>}
-      <div className="button-row"><FaceScan purpose="enroll" disabled={busy} onStart={() => { setProof(null); setDuplicateMessage(''); setMessage(''); }} onVerified={async proofValue => {
+      </div>}
+      <div className="elo-form-scan">
+        <div><span className="eyebrow">XÁC MINH KHUÔN MẶT</span><h3>{proof ? 'Đã sẵn sàng lưu hồ sơ' : 'Quét khuôn mặt người chơi'}</h3><p>Vui lòng để khuôn mặt ở giữa khung hình, nơi đủ ánh sáng.</p></div>
+        <div className="button-row"><FaceScan purpose="enroll" disabled={busy} onStart={() => { setProof(null); setDuplicateMessage(''); setMessage(''); }} onVerified={async proofValue => {
         const result = await api('/admin/elo/face-check', { method: 'POST', body: { proof: proofValue, excludePlayerId: facePlayerId } });
         if (result.duplicate) {
           setProof(null);
@@ -155,10 +164,11 @@ export default function EloAdmin() {
         }
       }}/>
         {facePlayerId && <button type="button" className="btn outline" onClick={() => changeSection('players')}>Hủy</button>}
+        </div>
       </div>
       {duplicateMessage && <p className="inline-message error" role="alert">{duplicateMessage}</p>}
       {proof && <p className="elo-scan-success" role="status">✓ Đã quét thành công</p>}
-      <button className="btn primary" disabled={busy || !proof}>{facePlayerId ? 'Lưu khuôn mặt' : 'Tạo hồ sơ Elo'}</button>
+      <div className="elo-form-footer"><span>{proof ? 'Khuôn mặt đã xác minh' : 'Hoàn tất quét để lưu hồ sơ'}</span><button className="btn primary" disabled={busy || !proof}>{facePlayerId ? 'Lưu khuôn mặt' : 'Tạo hồ sơ Elo'}</button></div>
     </form>}
     {section === 'players' && faceDuplicates.length > 0 && <div className="inline-message error" role="status"><strong>Phát hiện {faceDuplicates.length} cặp hồ sơ có khuôn mặt trùng:</strong> {faceDuplicates.map(pair => `#${pair.firstId} ${pair.firstName} / #${pair.secondId} ${pair.secondName}`).join('; ')}. Vui lòng kiểm tra trước khi xử lý dữ liệu Elo.</div>}
     {section === 'players' && <div className="table-card">

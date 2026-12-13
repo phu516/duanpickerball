@@ -6,9 +6,21 @@
 .elo-self-form h2, .elo-self-form p { margin: 0; }
 .elo-self-form label { display: grid; gap: 6px; font-weight: 700; }
 .elo-self-form input, .elo-self-form select { width: 100%; max-width: 480px; }
-.elo-admin-form { display: grid; gap: 12px; }
-.elo-admin-form label { display: grid; gap: 5px; }
-.elo-admin-form input, .elo-admin-form select { width: 100%; max-width: 480px; }
+.elo-admin-form { display: grid; gap: 22px; padding: 30px; border-color: #dce9f1; border-radius: 20px; }
+.elo-form-intro { padding: 4px 0 2px; }
+.elo-form-intro h2 { margin: 7px 0 6px; color: #153c52; font-size: clamp(25px, 3vw, 34px); }
+.elo-form-intro p, .elo-form-scan p { margin: 0; color: #60798b; line-height: 1.6; }
+.elo-form-steps { display: flex; flex-wrap: wrap; gap: 12px; padding-bottom: 20px; border-bottom: 1px solid #e1ebf1; }
+.elo-form-steps span { display: inline-flex; align-items: center; gap: 9px; padding: 8px 12px; border-radius: 999px; background: #f0f7fb; color: #31566b; font-size: 13px; font-weight: 700; }
+.elo-form-steps b { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 50%; background: #006194; color: #fff; font-size: 11px; }
+.elo-form-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; max-width: 900px; }
+.elo-admin-form label { display: grid; gap: 7px; font-weight: 700; color: #31566b; }
+.elo-admin-form input, .elo-admin-form select { width: 100%; min-height: 46px; }
+.elo-rescan-note { margin: 0; padding: 16px 18px; border-radius: 12px; background: #f0f7fb; color: #31566b; }
+.elo-form-scan { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; padding: 20px; border: 1px solid #cfe4f0; border-radius: 15px; background: #f4faff; }
+.elo-form-scan h3 { margin: 6px 0; color: #153c52; font-size: 20px; }
+.elo-form-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; padding-top: 18px; border-top: 1px solid #e1ebf1; color: #60798b; font-size: 13px; }
+.elo-form-footer .btn { min-width: 170px; }
 .elo-created-card { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 24px; text-align: center; border: 2px solid #a7dfbd; background: linear-gradient(180deg, #eaf9f0, #fff); }
 .elo-created-icon { color: #16834d; }
 .elo-created-card h2 { margin: 0; color: #176b3a; font-size: clamp(24px, 4vw, 32px); }
@@ -50,9 +62,9 @@
 .elo-player-filters input, .elo-player-filters select { width: 100%; }
 .elo-player-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .elo-player-actions .btn { min-height: 36px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 700; }
-.elo-player-actions .elo-rescan-button:hover { background: #86b9d3; color: #fff; }
+.elo-player-actions .elo-rescan-button:hover:not(:disabled) { background: #86b9d3; color: #fff; }
 .elo-player-actions .elo-erase-button { background: #b4232d; color: #fff; }
-.elo-player-actions .elo-erase-button:hover { background: #921c25; color: #fff; }
+.elo-player-actions .elo-erase-button:hover:not(:disabled) { background: #921c25; color: #fff; }
 .elo-player-actions .btn:focus-visible { outline: 3px solid #8fc8e8; outline-offset: 2px; }
 .elo-erase-backdrop { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 16px; background: rgb(12 34 48 / 65%); }
 .elo-erase-dialog { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 26px; border-radius: 18px; background: #fff; box-shadow: 0 25px 70px rgb(0 25 44 / 35%); }
@@ -60,3 +72,4 @@
 .elo-erase-dialog label { display: grid; gap: 8px; font-weight: 700; }
 .elo-erase-dialog textarea { width: 100%; min-height: 90px; resize: vertical; }
 .elo-erase-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+@media (max-width: 640px) { .elo-admin-form { padding: 20px; } .elo-form-fields { grid-template-columns: 1fr; } .elo-form-scan { align-items: stretch; } .elo-form-footer .btn { width: 100%; } }
