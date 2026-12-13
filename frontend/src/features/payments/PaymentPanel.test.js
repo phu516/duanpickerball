@@ -40,3 +40,36 @@ test('checkout suppresses its success dialog; only the receipt renders one Hoàn
     else globalThis.document = originalDocument;
   }
 });
+
+test('phone checkout shows bank selection without rendering QR or hosted QR fallback', async () => {
+  const PaymentPanel = await loadPanel();
+  const originalWindow = globalThis.window;
+  globalThis.window = { navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' } };
+  try {
+    const payment = { paymentId: 21, status: 'PENDING', provider: 'ZALOPAY', amount: 36000,
+      qrCode: 'qr-data', paymentUrl: 'https://example.com/checkout', expiresAt: '2099-01-01T00:00:00Z' };
+    const html = renderToStaticMarkup(React.createElement(PaymentPanel, { payment, token: 'guest-token' }));
+    assert.match(html, /Chọn ngân hàng/);
+    assert.doesNotMatch(html, /Mã QR|Đang chuẩn bị mã QR|payment-qr|example.com\/checkout/);
+    const oldPayos = renderToStaticMarkup(React.createElement(PaymentPanel, { payment: { ...payment, provider: 'PAYOS' } }));
+    assert.match(oldPayos, /Giao dịch này đã được tạo bằng QR trước đó/);
+    assert.doesNotMatch(oldPayos, /payment-qr|Quét mã QR/);
+  } finally {
+    if (originalWindow === undefined) delete globalThis.window;
+    else globalThis.window = originalWindow;
+  }
+});
+
+test('desktop checkout retains the QR payment view', async () => {
+  const PaymentPanel = await loadPanel();
+  const originalWindow = globalThis.window;
+  delete globalThis.window;
+  try {
+    const payment = { paymentId: 22, status: 'PENDING', provider: 'PAYOS', amount: 36000,
+      qrCode: 'qr-data', expiresAt: '2099-01-01T00:00:00Z' };
+    const html = renderToStaticMarkup(React.createElement(PaymentPanel, { payment }));
+    assert.match(html, /Quét mã QR/);
+  } finally {
+    if (originalWindow !== undefined) globalThis.window = originalWindow;
+  }
+});

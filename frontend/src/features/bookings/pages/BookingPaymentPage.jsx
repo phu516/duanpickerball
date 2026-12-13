@@ -6,8 +6,10 @@ import PaymentPanel from '../../payments/PaymentPanel';
 import { guestBookingApi } from '../api/guestBookingApi';
 import { bookingCheckout } from '../../payments/bookingCheckout';
 import { isConfirmedBooking, queuePaymentSuccess } from '../../payments/bookingPaymentFlow';
+import { mobileBankOs } from '../../payments/mobileBank';
 
 export default function BookingPaymentPage({ code }) {
+  const phoneCheckout = Boolean(mobileBankOs());
   const token = sessionStorage.getItem(bookingTokenKey(code));
   const [booking, setBooking] = useState(null);
   const [payment, setPayment] = useState(null);
@@ -107,11 +109,11 @@ export default function BookingPaymentPage({ code }) {
         if (!active) return;
         setPayment(updated);
         if (updated.status === 'SUCCEEDED') await finishPayment(updated);
-        else if (updated.status === 'FAILED') setMessage('Khoản thanh toán đã đóng. Bạn có thể tạo mã QR mới nếu thời gian giữ sân còn hiệu lực.');
+        else if (updated.status === 'FAILED') setMessage('Khoản thanh toán đã đóng. Bạn có thể thử thanh toán lại nếu thời gian giữ sân còn hiệu lực.');
       } catch { /* Retry on the next status check. */ }
       finally { checking = false; }
     }
-    const timer = window.setInterval(refreshStatus, 3000);
+    const timer = window.setInterval(refreshStatus, payment.provider === 'ZALOPAY' ? 10000 : 3000);
     window.addEventListener('focus', refreshStatus);
     document.addEventListener('visibilitychange', refreshStatus);
     return () => {
@@ -120,7 +122,7 @@ export default function BookingPaymentPage({ code }) {
       window.removeEventListener('focus', refreshStatus);
       document.removeEventListener('visibilitychange', refreshStatus);
     };
-  }, [code, token, payment?.paymentId, payment?.status, finishPayment]);
+  }, [code, token, payment?.paymentId, payment?.provider, payment?.status, finishPayment]);
 
   async function retryPayment() {
     if (busy) return;
@@ -162,7 +164,7 @@ export default function BookingPaymentPage({ code }) {
     <h1>Hoàn tất thanh toán để đặt sân</h1>
     <p>Phiếu đặt sân sẽ được xác nhận sau khi hệ thống nhận tiền cọc.</p>
     {message && <p className="inline-message error" role="alert">{message}</p>}
-    {loading && <div className="payment-qr payment-qr-placeholder" role="status">Đang chuẩn bị mã QR thanh toán…</div>}
+    {loading && <div className="payment-qr-placeholder" role="status">Đang chuẩn bị thanh toán…</div>}
     {finishing && <p className="inline-message" role="status">Đang xác nhận phiếu đặt sân…</p>}
     {payment?.status === 'SUCCEEDED' && !finishing && <button type="button" className="btn primary" onClick={() => finishPayment(payment).catch(() => {})}>Xác nhận lại phiếu</button>}
     {booking?.status === 'HOLD' && <div className="detail-card">
@@ -170,8 +172,8 @@ export default function BookingPaymentPage({ code }) {
       <div className="detail-row"><span>Tổng tiền sân</span><b>{money(booking.totalAmount)}</b></div>
       <div className="detail-row"><span>Tiền cọc cần thanh toán</span><b>{money(booking.depositRequired)}</b></div>
       {payment?.status === 'PENDING' && !modalOpen && <button type="button" className="btn primary" onClick={() => setModalOpen(true)}>Mở lại thanh toán cọc</button>}
-      {payment?.status === 'FAILED' && <button type="button" className="btn primary" disabled={busy} onClick={retryPayment}>{busy ? 'Đang tạo mã QR…' : 'Tạo mã QR mới'}</button>}
-      {!payment && !loading && new Date(booking.holdExpiresAt).getTime() > Date.now() && <button type="button" className="btn primary" disabled={busy} onClick={retryPayment}>{busy ? 'Đang tạo mã QR…' : 'Thử tạo mã QR'}</button>}
+      {payment?.status === 'FAILED' && <button type="button" className="btn primary" disabled={busy} onClick={retryPayment}>{busy ? 'Đang chuẩn bị…' : phoneCheckout ? 'Chọn lại ngân hàng' : 'Tạo mã QR mới'}</button>}
+      {!payment && !loading && new Date(booking.holdExpiresAt).getTime() > Date.now() && <button type="button" className="btn primary" disabled={busy} onClick={retryPayment}>{busy ? 'Đang chuẩn bị…' : phoneCheckout ? 'Thử chọn ngân hàng' : 'Thử tạo mã QR'}</button>}
     </div>}
     {booking?.status === 'HOLD' && <button type="button" className="btn outline" disabled={busy || loading || finishing || ['REVIEW_REQUIRED', 'SUCCEEDED'].includes(payment?.status)} onClick={cancelUnpaid}>{busy ? 'Đang hủy giữ sân…' : 'Hủy thanh toán và về lịch sân'}</button>}
     <PaymentPanel payment={payment} token={token} onSandboxComplete={completeSandbox} modal isOpen={modalOpen} showSuccess={false} onClose={payment?.status === 'PENDING' || payment?.status === 'FAILED' ? cancelUnpaid : () => setModalOpen(false)}/>

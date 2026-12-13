@@ -71,9 +71,12 @@ dùng endpoint `/api/v1/dev/payments/{id}/complete` khi provider là `PAYOS`.
 
 Tính năng này dùng ZaloPay QR đa năng và **chưa bật mặc định**. payOS vẫn tạo QR
 cho máy tính. Khi khách bắt đầu thanh toán trên iPhone hoặc điện thoại Android,
-backend chỉ chọn ZaloPay nếu merchant đã được cấu hình; giao dịch đang chờ cũ
-được dùng lại để tránh có hai link thu tiền cho cùng một phiếu/đơn. Trên máy
-tính không hiện danh sách ngân hàng.
+backend chỉ chọn ZaloPay nếu merchant đã được cấu hình. Nếu chưa cấu hình,
+thao tác thanh toán trên điện thoại báo rõ lỗi và không tạo một giao dịch payOS
+không thể dùng trong giao diện điện thoại. Giao dịch payOS đang chờ từ trước
+được giữ lại để tránh có hai link thu tiền cho cùng một phiếu/đơn; điện thoại
+giải thích cần đợi giao dịch đó hết hạn hoặc thanh toán từ máy tính. Trên máy
+tính không hiện danh sách ngân hàng và QR payOS vẫn hoạt động.
 
 Sau khi ký hợp đồng merchant ZaloPay, cấu hình trong môi trường backend (không
 đưa khóa vào frontend hoặc Git):
@@ -94,7 +97,11 @@ Trước khi thu tiền thật, kiểm thử giao dịch trên sandbox, sau đó
 và kiểm tra callback công khai. Backend chỉ trả nút cho ngân hàng mà ZaloPay
 đánh dấu `is_auto_fill=true`. Danh sách thực tế tùy quyền merchant và hệ điều
 hành; tên ngân hàng trong cấu hình chỉ là danh sách yêu cầu, không bảo đảm được
-hỗ trợ. Trang thanh toán ZaloPay là phương án dự phòng khi không có deeplink.
+hỗ trợ. Trên điện thoại không hiển thị QR hoặc trang thanh toán dạng QR; nếu
+không có deeplink tự điền, khách thấy thông báo và nút tải lại danh sách.
+Không triển khai bản frontend mới lên môi trường thật trước khi cấu hình
+merchant ZaloPay trên backend, vì thanh toán trực tuyến trên điện thoại sẽ
+tạm không khả dụng trong khoảng thời gian chưa cấu hình.
 
 Callback được kiểm tra bằng key2; backend đối chiếu mã giao dịch và số tiền,
 đồng thời truy vấn lại giao dịch nếu callback đến chậm. URL quay về và việc mở

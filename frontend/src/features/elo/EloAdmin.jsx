@@ -8,6 +8,8 @@ import './EloPage.css';
 const emptyForm = { fullName: '', phone: '', experience: '', pickleballMonths: '', otherSport: '' };
 const validName = /^[\p{L}\p{M}](?:[\p{L}\p{M} .'-]*[\p{L}\p{M}])?$/u;
 const validPhone = /^(?:0[0-9]{9}|\+84[0-9]{9})$/;
+const utcDate = value => value ? new Date(`${value}Z`) : null;
+const displayDate = value => value ? utcDate(value).toLocaleDateString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : 'Chưa có trận';
 
 function validatePlayer(form, players) {
   const errors = {};
@@ -37,7 +39,32 @@ export default function EloAdmin() {
   const [busy, setBusy] = useState(false);
   const [touched, setTouched] = useState({});
   const [phoneServerError, setPhoneServerError] = useState('');
+  const [playerSearch, setPlayerSearch] = useState('');
+  const [inactiveDays, setInactiveDays] = useState('all');
+  const [eraseTarget, setEraseTarget] = useState(null);
+  const [eraseReason, setEraseReason] = useState('');
+  const [eraseError, setEraseError] = useState('');
   const fieldErrors = validatePlayer(form, players);
+  const visiblePlayers = players.filter(player => {
+    const query = playerSearch.trim().toLocaleLowerCase('vi-VN');
+    if (query && !`${player.fullName} ${player.phone || ''}`.toLocaleLowerCase('vi-VN').includes(query)) return false;
+    if (inactiveDays === 'all') return true;
+    const lastActivity = utcDate(player.lastPlayedAt || player.createdAt);
+    return lastActivity && lastActivity.getTime() <= Date.now() - Number(inactiveDays) * 86400000;
+  });
+
+  async function erasePlayer(event) {
+    event.preventDefault();
+    if (!eraseTarget || eraseReason.trim().length < 5 || busy) return;
+    setBusy(true); setEraseError('');
+    try {
+      await api(`/admin/elo/players/${eraseTarget.id}`, { method: 'DELETE', body: { reason: eraseReason.trim() } });
+      setEraseTarget(null); setEraseReason('');
+      await load();
+      setMessage('Đã xóa dữ liệu Elo và khuôn mặt của người chơi. Lịch sử trận được giữ dưới tên ẩn danh.');
+    } catch (err) { setEraseError(err.message); }
+    finally { setBusy(false); }
+  }
 
   function changeField(field, value) {
     setForm(current => ({ ...current, [field]: value }));
@@ -137,9 +164,24 @@ export default function EloAdmin() {
     {section === 'players' && <div className="table-card">
       <h2>Hồ sơ Elo</h2>
       <p>Xếp theo Elo từ cao xuống thấp. Rank: Đồng &lt;900, Bạc 900–999, Vàng 1000–1099, Bạch kim 1100–1199, Kim cương 1200–1299, Cao thủ 1300–1399, Thách đấu ≥1400.</p>
-      <div className="table-scroll"><table><thead><tr><th>Tên</th><th>SĐT</th><th>Kinh nghiệm</th><th>Elo</th><th>Rank</th><th>Số trận</th><th>Khuôn mặt</th></tr></thead><tbody>
-        {players.map(player => <tr key={player.id}><td>{player.fullName}</td><td>{player.phone}</td><td>{player.experience === 'PICKLEBALL' ? `Pickleball ${player.pickleballMonths} tháng` : player.otherSport || player.experience}</td><td>{player.rating}</td><td><EloRankBadge rank={player.rank}/></td><td>{player.gamesPlayed}</td><td><button type="button" onClick={() => { changeSection('registration'); setFacePlayerId(player.id); setMessage('Mở camera để quét lại khuôn mặt.'); }}>Quét lại</button></td></tr>)}
+      <div className="elo-player-filters">
+        <label>Tìm người chơi<input type="search" placeholder="Tên hoặc số điện thoại" value={playerSearch} onChange={event => setPlayerSearch(event.target.value)}/></label>
+        <label>Thời gian không chơi<select value={inactiveDays} onChange={event => setInactiveDays(event.target.value)}><option value="all">Tất cả</option><option value="180">Từ 180 ngày</option><option value="365">Từ 365 ngày</option></select></label>
+      </div>
+      <p role="status">Hiển thị {visiblePlayers.length}/{players.length} người chơi. Bộ lọc chỉ gợi ý; hệ thống không tự xóa hồ sơ.</p>
+      <div className="table-scroll"><table><thead><tr><th>Tên</th><th>SĐT</th><th>Kinh nghiệm</th><th>Elo</th><th>Rank</th><th>Số trận</th><th>Lần chơi gần nhất</th><th>Thao tác</th></tr></thead><tbody>
+        {visiblePlayers.map(player => <tr key={player.id}><td>{player.fullName}</td><td>{player.phone}</td><td>{player.experience === 'PICKLEBALL' ? `Pickleball ${player.pickleballMonths} tháng` : player.otherSport || player.experience}</td><td>{player.rating}</td><td><EloRankBadge rank={player.rank}/></td><td>{player.gamesPlayed}</td><td>{player.lastPlayedAt ? displayDate(player.lastPlayedAt) : <>Chưa có trận<br/><small>Tạo hồ sơ {displayDate(player.createdAt)}</small></>}</td><td><div className="elo-player-actions"><button type="button" onClick={() => { changeSection('registration'); setFacePlayerId(player.id); setMessage('Mở camera để quét lại khuôn mặt.'); }}>Quét lại</button><button type="button" className="elo-erase-button" onClick={() => { setEraseTarget(player); setEraseReason(''); setEraseError(''); }}>Xóa dữ liệu</button></div></td></tr>)}
       </tbody></table></div>
+    </div>}
+    {eraseTarget && <div className="elo-erase-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !busy) setEraseTarget(null); }}>
+      <form className="elo-erase-dialog" role="dialog" aria-modal="true" aria-labelledby="elo-erase-title" onSubmit={erasePlayer} onKeyDown={event => { if (event.key === 'Escape' && !busy) setEraseTarget(null); }}>
+        <h2 id="elo-erase-title">Xóa dữ liệu Elo</h2>
+        <p><strong>{eraseTarget.fullName}</strong> · {eraseTarget.gamesPlayed} trận đã chơi</p>
+        <p>Hệ thống sẽ xóa dữ liệu khuôn mặt, gỡ liên kết tài khoản và ẩn hồ sơ. Lịch sử trận được giữ dưới tên ẩn danh. Người chơi có thể đăng ký Elo mới sau này.</p>
+        <label>Lý do xóa<textarea autoFocus value={eraseReason} maxLength={500} minLength={5} required placeholder="Ví dụ: Người chơi không còn tham gia" onChange={event => setEraseReason(event.target.value)}/></label>
+        {eraseError && <p className="inline-message error" role="alert">{eraseError}</p>}
+        <div className="elo-erase-actions"><button type="button" className="btn outline" disabled={busy} onClick={() => setEraseTarget(null)}>Hủy</button><button type="submit" className="btn primary" disabled={busy || eraseReason.trim().length < 5}>{busy ? 'Đang xóa…' : 'Xác nhận xóa'}</button></div>
+      </form>
     </div>}
   </div>;
 }

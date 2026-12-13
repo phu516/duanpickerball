@@ -1,5 +1,6 @@
 package com.pickleball.elo;
 
+import com.pickleball.audit.service.AuditService;
 import com.pickleball.common.exception.BusinessException;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -30,16 +31,53 @@ public class EloController {
     private record Pass(long playerId, long accountId, long expires) {}
     private record PendingFace(double[] embedding, long expires) {}
     private final LiveFaceVerifier verifier;
+    private final AuditService audit;
 
-    public EloController(JdbcTemplate jdbc, LiveFaceVerifier verifier) { this.jdbc = jdbc; this.verifier = verifier; }
+    public EloController(JdbcTemplate jdbc, LiveFaceVerifier verifier, AuditService audit) {
+        this.jdbc = jdbc; this.verifier = verifier; this.audit = audit;
+    }
 
     @GetMapping("/admin/elo/players")
-    public List<Player> players() { return jdbc.query("select id,full_name,phone,experience,pickleball_months,other_sport,rating,games_played from elo_players order by rating desc, id asc", (rs, n) -> playerRow(rs)); }
+    public List<Player> players() { return jdbc.query("""
+            select p.id,p.full_name,p.phone,p.experience,p.pickleball_months,p.other_sport,p.rating,p.games_played,
+                   p.created_at,(select max(m.confirmed_at) from elo_matches m
+                    where m.status='COMPLETED' and (m.player_a_id=p.id or m.player_b_id=p.id))
+              from elo_players p where p.deleted_at is null order by p.rating desc,p.id asc
+            """, (rs, n) -> playerRow(rs, true)); }
+
+    @DeleteMapping("/admin/elo/players/{id}")
+    @Transactional
+    public synchronized void erasePlayer(@PathVariable long id, @RequestBody ErasePlayer request) {
+        String reason = request == null || request.reason() == null ? "" : request.reason().trim();
+        if (reason.length() < 5 || reason.length() > 500)
+            throw new IllegalArgumentException("Lý do xóa phải có từ 5 đến 500 ký tự.");
+        var rows = jdbc.queryForList("select id from elo_players where id=? and deleted_at is null for update", id);
+        if (rows.isEmpty()) throw new BusinessException(HttpStatus.NOT_FOUND, "ELO_PLAYER_NOT_FOUND", "Không tìm thấy hồ sơ Elo đang hoạt động.");
+        jdbc.update("update users set elo_player_id=null where elo_player_id=?", id);
+        jdbc.update("update elo_matches set status='CANCELLED' where status='READY' and (player_a_id=? or player_b_id=?)", id, id);
+        jdbc.update("update elo_players set full_name=?,phone=null,face_embedding=null,other_sport=null,deleted_at=? where id=?",
+                "Người chơi đã xóa #" + id, LocalDateTime.now(ZoneOffset.UTC), id);
+        audit.record("ELO_PLAYER_ERASED", "ELO_PLAYER", id, reason);
+        removeActivePlayer(id);
+        verified.values().removeIf(pass -> pass.playerId() == id);
+    }
+
+    private void removeActivePlayer(long playerId) {
+        for (Ticket ticket : new ArrayList<>(tickets.values())) {
+            if (ticket.playerId != playerId) continue;
+            tickets.remove(ticket.id);
+            active.remove(playerId);
+            if (ticket.opponent != null) {
+                Ticket other = tickets.get(ticket.opponent);
+                if (other != null) { other.opponent = null; other.accepted = false; other.deadline = 0; other.matchId = null; }
+            }
+        }
+    }
 
     @GetMapping("/admin/elo/face-duplicates")
     public List<FaceDuplicate> faceDuplicates() {
         record Sample(long id, String name, double[] vector) {}
-        var samples = jdbc.query("select id,full_name,face_embedding from elo_players where face_embedding is not null",
+        var samples = jdbc.query("select id,full_name,face_embedding from elo_players where deleted_at is null and face_embedding is not null",
                 (rs, n) -> new Sample(rs.getLong(1), rs.getString(2), parse(rs.getString(3))));
         List<FaceDuplicate> duplicates = new ArrayList<>();
         for (int i = 0; i < samples.size(); i++)
@@ -76,7 +114,7 @@ public class EloController {
 
     @GetMapping("/admin/elo/registrations")
     public List<Registrant> registrants() {
-        return jdbc.query("select r.id,r.full_name,r.phone,p.id from tournament_registrations r left join elo_players p on p.phone=r.phone order by r.id desc",
+        return jdbc.query("select r.id,r.full_name,r.phone,p.id from tournament_registrations r left join elo_players p on p.phone=r.phone and p.deleted_at is null order by r.id desc",
                 (rs,n) -> new Registrant(rs.getLong(1),rs.getString(2),rs.getString(3),(Long)rs.getObject(4)));
     }
 
@@ -187,12 +225,12 @@ public class EloController {
     public Player enroll(@PathVariable long id, @RequestBody Face face) {
         double[] embedding = takeScannedFace(face.scanToken(), face.proof());
         checkEmbedding(embedding);
-        if (player(id) == null) throw new BusinessException(HttpStatus.NOT_FOUND,"PLAYER_NOT_FOUND","Không tìm thấy hồ sơ Elo.");
+        if (activePlayer(id) == null) throw new BusinessException(HttpStatus.NOT_FOUND,"PLAYER_NOT_FOUND","Không tìm thấy hồ sơ Elo đang hoạt động.");
         lockFaceRegistration();
         List<Long> duplicates = matchingPlayers(embedding, 0.36).stream().filter(candidate -> candidate != id).toList();
         if (!duplicates.isEmpty()) throw duplicateFace(duplicates);
-        jdbc.update("update elo_players set face_embedding=? where id=?", serialize(embedding), id);
-        return player(id);
+        jdbc.update("update elo_players set face_embedding=? where id=? and deleted_at is null", serialize(embedding), id);
+        return activePlayer(id);
     }
 
     private double[] takeScannedFace(String scanToken, String proof) {
@@ -213,7 +251,7 @@ public class EloController {
 
     @PostMapping("/admin/elo/matches")
     public Match createMatch(@RequestBody Pair pair) {
-        if (pair.a() == pair.b() || player(pair.a()) == null || player(pair.b()) == null) throw new IllegalArgumentException("Chọn hai người chơi có hồ sơ Elo khác nhau.");
+        if (pair.a() == pair.b() || activePlayer(pair.a()) == null || activePlayer(pair.b()) == null) throw new IllegalArgumentException("Chọn hai người chơi có hồ sơ Elo khác nhau.");
         jdbc.update("insert into elo_matches(player_a_id,player_b_id,status,created_at) values(?,?,'READY',?)",pair.a(),pair.b(),LocalDateTime.now(ZoneOffset.UTC));
         Long id=jdbc.queryForObject("select max(id) from elo_matches",Long.class);
         return match(id);
@@ -225,6 +263,7 @@ public class EloController {
         Match match=match(id);
         if (match==null) throw new BusinessException(HttpStatus.NOT_FOUND,"MATCH_NOT_FOUND","Không tìm thấy trận đấu.");
         if ("COMPLETED".equals(match.status())) throw new BusinessException(HttpStatus.CONFLICT,"MATCH_ALREADY_SCORED","Trận đấu đã được ghi kết quả.");
+        if (!"READY".equals(match.status())) throw new BusinessException(HttpStatus.CONFLICT,"MATCH_NOT_READY","Trận đấu đã bị hủy hoặc không còn chờ kết quả.");
         if (score.a()==null || score.b()==null || score.a()<0 || score.b()<0 || score.a().equals(score.b())) throw new IllegalArgumentException("Tỷ số phải có người thắng và không âm.");
         jdbc.update("update elo_matches set score_a=?,score_b=?,status='COMPLETED',confirmed_at=? where id=?",score.a(),score.b(),LocalDateTime.now(ZoneOffset.UTC),id);
         recalculate();
@@ -249,11 +288,12 @@ public class EloController {
         Long playerId = pass == null || pass.expires() <= System.currentTimeMillis() || pass.accountId() != accountId ? null : pass.playerId();
         if (playerId==null) throw new BusinessException(HttpStatus.UNAUTHORIZED,"FACE_REQUIRED","Vui lòng quét khuôn mặt để xác minh.");
         cleanup();
+        Player entrant=activePlayer(playerId);
+        if (entrant == null) throw new BusinessException(HttpStatus.NOT_FOUND, "ELO_PLAYER_NOT_FOUND", "Hồ sơ Elo không còn hoạt động.");
         String old=active.get(playerId);
         if(old!=null){Ticket previous=tickets.get(old);if(previous!=null && previous.matchId==null)return state(previous);tickets.remove(old);active.remove(playerId);}
         Ticket ticket=new Ticket(UUID.randomUUID().toString(),playerId,accountId,System.currentTimeMillis());
         tickets.put(ticket.id,ticket); active.put(ticket.playerId,ticket.id);
-        Player entrant=player(ticket.playerId);
         Ticket opponent=tickets.values().stream().filter(t->t!=ticket && t.opponent==null && Math.abs(player(t.playerId).rating()-entrant.rating())<=100).min(Comparator.comparingInt((Ticket t)->Math.abs(player(t.playerId).rating()-entrant.rating())<=25?0:1).thenComparingInt(t->experienceDistance(entrant,player(t.playerId))).thenComparingInt(t->Math.abs(player(t.playerId).rating()-entrant.rating())).thenComparingLong(t->t.created)).orElse(null);
         if(opponent!=null){ ticket.opponent=opponent.id;opponent.opponent=ticket.id;ticket.deadline=System.currentTimeMillis()+30000;opponent.deadline=ticket.deadline; }
         return state(ticket);
@@ -266,7 +306,10 @@ public class EloController {
     public synchronized QueueState accept(@PathVariable String id, Authentication authentication) {
         Ticket t=required(id, accountId(authentication));
         if(t.opponent==null) throw new BusinessException(HttpStatus.CONFLICT,"NOT_PAIRED","Chưa tìm được đối thủ.");
-        t.accepted=true;Ticket other=tickets.get(t.opponent);
+        Ticket other=tickets.get(t.opponent);
+        if (other == null || activePlayer(t.playerId) == null || activePlayer(other.playerId) == null)
+            throw new BusinessException(HttpStatus.CONFLICT, "ELO_PLAYER_NOT_FOUND", "Hồ sơ người chơi không còn hoạt động.");
+        t.accepted=true;
         if(other.accepted && t.matchId==null){
             jdbc.update("insert into elo_matches(player_a_id,player_b_id,status,created_at) values(?,?,'READY',?)",t.playerId,other.playerId,LocalDateTime.now(ZoneOffset.UTC));
             Long matchId=jdbc.queryForObject("select max(id) from elo_matches",Long.class);
@@ -291,7 +334,14 @@ public class EloController {
     }
     private QueueState state(Ticket t){if(t==null)throw new BusinessException(HttpStatus.NOT_FOUND,"QUEUE_EXPIRED","Lượt tìm trận đã hết hạn.");Ticket other=t.opponent==null?null:tickets.get(t.opponent);return new QueueState(t.id,t.playerId,other==null?null:player(other.playerId),t.accepted,other!=null&&other.accepted,t.deadline,t.matchId);}
     private Player player(long id){return jdbc.query("select id,full_name,phone,experience,pickleball_months,other_sport,rating,games_played from elo_players where id=?",rs->rs.next()?playerRow(rs):null,id);}
-    private Player playerRow(java.sql.ResultSet rs) throws java.sql.SQLException { int rating=rs.getInt(7); return new Player(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getString(4),(Integer)rs.getObject(5),rs.getString(6),rating,rs.getInt(8),rankFor(rating)); }
+    private Player activePlayer(long id){return jdbc.query("select id,full_name,phone,experience,pickleball_months,other_sport,rating,games_played from elo_players where id=? and deleted_at is null",rs->rs.next()?playerRow(rs):null,id);}
+    private Player playerRow(java.sql.ResultSet rs) throws java.sql.SQLException { return playerRow(rs, false); }
+    private Player playerRow(java.sql.ResultSet rs, boolean withActivity) throws java.sql.SQLException {
+        int rating=rs.getInt(7);
+        LocalDateTime createdAt = withActivity ? rs.getTimestamp(9).toLocalDateTime() : null;
+        java.sql.Timestamp lastPlayed = withActivity ? rs.getTimestamp(10) : null;
+        return new Player(rs.getLong(1),rs.getString(2),rs.getString(3),rs.getString(4),(Integer)rs.getObject(5),rs.getString(6),rating,rs.getInt(8),rankFor(rating),createdAt,lastPlayed == null ? null : lastPlayed.toLocalDateTime());
+    }
     private Match match(long id){return jdbc.query("select id,player_a_id,player_b_id,status,score_a,score_b from elo_matches where id=?",rs->rs.next()?new Match(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getString(4),(Integer)rs.getObject(5),(Integer)rs.getObject(6)):null,id);}
     private void checkEmbedding(double[] vector){if(vector==null||vector.length<64||vector.length>1024)throw new IllegalArgumentException("Dữ liệu khuôn mặt không hợp lệ.");for(double x:vector)if(!Double.isFinite(x))throw new IllegalArgumentException("Dữ liệu khuôn mặt không hợp lệ.");}
     private String serialize(double[] values){StringBuilder s=new StringBuilder();for(double x:values){if(!s.isEmpty())s.append(',');s.append(x);}return s.toString();}
@@ -299,7 +349,7 @@ public class EloController {
     private double similarity(double[] a,double[] b){if(a.length!=b.length)return 0;double dot=0,aa=0,bb=0;for(int i=0;i<a.length;i++){dot+=a[i]*b[i];aa+=a[i]*a[i];bb+=b[i]*b[i];}return dot/(Math.sqrt(aa)*Math.sqrt(bb));}
     private List<Long> matchingPlayers(double[] embedding) { return matchingPlayers(embedding, 0.45); }
     private List<Long> matchingPlayers(double[] embedding, double threshold) {
-        return jdbc.query("select id,face_embedding from elo_players where face_embedding is not null", (rs,n) -> {
+        return jdbc.query("select id,face_embedding from elo_players where deleted_at is null and face_embedding is not null", (rs,n) -> {
             double[] stored = parse(rs.getString(2));
             return similarity(stored,embedding) >= threshold ? rs.getLong(1) : null;
         }).stream().filter(id -> id != null).toList();
@@ -332,7 +382,8 @@ public class EloController {
         return "CHALLENGER";
     }
     private static class Ticket {final String id;final long playerId;final long accountId;final long created;String opponent;boolean accepted;long deadline;Long matchId;Ticket(String id,long playerId,long accountId,long created){this.id=id;this.playerId=playerId;this.accountId=accountId;this.created=created;}}
-    public record Player(long id,String fullName,String phone,String experience,Integer pickleballMonths,String otherSport,int rating,int gamesPlayed,String rank){}
+    public record Player(long id,String fullName,String phone,String experience,Integer pickleballMonths,String otherSport,int rating,int gamesPlayed,String rank,LocalDateTime createdAt,LocalDateTime lastPlayedAt){}
+    public record ErasePlayer(String reason){}
     public record Registrant(long registrationId,String fullName,String phone,Long playerId){}
     public record Match(long id,long playerAId,long playerBId,String status,Integer scoreA,Integer scoreB){}
     public record Registration(String fullName,String phone,String experience,Integer pickleballMonths,String otherSport,String proof,String scanToken) {

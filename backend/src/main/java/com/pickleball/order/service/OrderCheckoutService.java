@@ -62,6 +62,7 @@ public class OrderCheckoutService {
     }
 
     public Checkout checkout(String cookie, OrderService.CreateOrder request, String key, boolean mobileBank) {
+        payments.requireMobileBankReady(mobileBank);
         OrderResponse order = orders.create(cookie, request, key);
         try {
             return new Checkout(order, payments.createOrderPayment(order.orderCode(), order.guestAccessToken(), mobileBank), null);

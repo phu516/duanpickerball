@@ -95,6 +95,15 @@ class BookingCheckoutIntegrationTest {
     }
 
     @Test
+    void phoneCheckoutDoesNotCreateAnUnusableQrChargeBeforeMerchantIsConfigured() {
+        BusinessException failure = assertThrows(BusinessException.class,
+                () -> service.bookingCheckout(booking.getBookingCode(), token, true));
+        assertEquals("MOBILE_BANK_NOT_CONFIGURED", failure.code());
+        assertTrue(payments.findByBookingId(booking.getId()).isEmpty());
+        verify(provider, never()).createCheckout(any(), any(), any());
+    }
+
+    @Test
     void closedBookingDoesNotCreatePayment() {
         booking.expire();
         bookings.saveAndFlush(booking);

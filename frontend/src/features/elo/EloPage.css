@@ -45,3 +45,14 @@
 .elo-scan-progress { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .elo-scan-progress span { height: 12px; border-radius: 999px; background: #dce7e0; transition: background-color 180ms ease; }
 .elo-scan-progress span.complete { background: #219653; }
+.elo-player-filters { display: flex; flex-wrap: wrap; gap: 14px; margin: 18px 0; }
+.elo-player-filters label { display: grid; gap: 6px; min-width: min(260px, 100%); font-weight: 700; }
+.elo-player-filters input, .elo-player-filters select { width: 100%; }
+.elo-player-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.elo-erase-button { color: #a52b31; }
+.elo-erase-backdrop { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; padding: 16px; background: rgb(12 34 48 / 65%); }
+.elo-erase-dialog { width: min(560px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 26px; border-radius: 18px; background: #fff; box-shadow: 0 25px 70px rgb(0 25 44 / 35%); }
+.elo-erase-dialog h2 { margin: 0 0 16px; }
+.elo-erase-dialog label { display: grid; gap: 8px; font-weight: 700; }
+.elo-erase-dialog textarea { width: 100%; min-height: 90px; resize: vertical; }
+.elo-erase-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }

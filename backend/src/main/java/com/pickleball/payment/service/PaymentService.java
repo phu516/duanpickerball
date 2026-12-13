@@ -72,6 +72,7 @@ public class PaymentService {
 
     @Transactional
     public BookingCheckoutResponse bookingCheckout(String code, String token, boolean mobileBank) {
+        requireMobileBankReady(mobileBank);
         long started = System.nanoTime();
         // Lock before any snapshot reads so concurrent requests see the first
         // checkout's committed payment, including on MySQL REPEATABLE READ.
@@ -104,9 +105,11 @@ public class PaymentService {
         }
         // Expired/incomplete links still need reconciliation before replacement.
         PaymentResponse payment = pending(existing, "DEPOSIT", amount);
-        if (payment == null) payment = create(new Payment(booking, null, "DEPOSIT", "ONLINE",
-                selectedProvider(mobileBank && booking.getHoldExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5))).code(), amount),
-                booking.getHoldExpiresAt(), "booking", code);
+        if (payment == null) {
+            requireEnoughTimeForMobileBank(mobileBank, booking.getHoldExpiresAt());
+            payment = create(new Payment(booking, null, "DEPOSIT", "ONLINE",
+                    selectedProvider(mobileBank).code(), amount), booking.getHoldExpiresAt(), "booking", code);
+        }
         log.info("payment_checkout result=prepared elapsed_ms={}", (System.nanoTime() - started) / 1_000_000);
         return new BookingCheckoutResponse(response, payment);
     }
@@ -118,6 +121,7 @@ public class PaymentService {
 
     @Transactional
     public PaymentResponse createBookingPayment(String code, String token, String purpose, boolean mobileBank) {
+        requireMobileBankReady(mobileBank);
         Booking booking = bookings.byCode(code);
         access.require(token, "BOOKING", booking.getId());
         booking = bookings.lockById(booking.getId());
@@ -129,8 +133,9 @@ public class PaymentService {
         if (amount.signum() <= 0) throw conflict("ALREADY_PAID", "Khoản này đã được thanh toán");
         PaymentResponse existing = pending(payments.findByBookingId(booking.getId()), purpose, amount);
         if (existing != null) return existing;
+        requireEnoughTimeForMobileBank(mobileBank, booking.getHoldExpiresAt());
         return create(new Payment(booking, null, purpose, "ONLINE",
-                selectedProvider(mobileBank && booking.getHoldExpiresAt().isAfter(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5))).code(), amount),
+                selectedProvider(mobileBank).code(), amount),
                 booking.getHoldExpiresAt(), "booking", code);
     }
 
@@ -141,6 +146,7 @@ public class PaymentService {
 
     @Transactional
     public PaymentResponse createOrderPayment(String code, String token, boolean mobileBank) {
+        requireMobileBankReady(mobileBank);
         StoreOrder order = orders.byCode(code);
         access.require(token, "ORDER", order.getId());
         entityManager.lock(order, LockModeType.PESSIMISTIC_WRITE);
@@ -511,9 +517,18 @@ public class PaymentService {
         return provider(providerCode);
     }
     private PaymentProvider selectedProvider(boolean mobileBank) {
-        if (mobileBank && "PAYOS".equals(providerCode) && providers.stream()
-                .anyMatch(value -> "ZALOPAY".equals(value.code()))) return provider("ZALOPAY");
+        if (mobileBank && "PAYOS".equals(providerCode)) return provider("ZALOPAY");
         return provider();
+    }
+    public void requireMobileBankReady(boolean mobileBank) {
+        if (mobileBank && "PAYOS".equals(providerCode) && findProvider("ZALOPAY") == null)
+            throw new BusinessException(HttpStatus.CONFLICT, "MOBILE_BANK_NOT_CONFIGURED",
+                    "Thanh toán bằng ứng dụng ngân hàng trên điện thoại chưa được cấu hình. Vui lòng thử lại sau.");
+    }
+    private void requireEnoughTimeForMobileBank(boolean mobileBank, LocalDateTime expiresAt) {
+        if (mobileBank && "PAYOS".equals(providerCode)
+                && !expiresAt.isAfter(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5)))
+            throw conflict("MOBILE_BANK_HOLD_TOO_SHORT", "Phiếu sắp hết thời gian giữ sân. Vui lòng chọn lại khung giờ.");
     }
     private PaymentProvider provider(String code) {
         PaymentProvider found = findProvider(code);

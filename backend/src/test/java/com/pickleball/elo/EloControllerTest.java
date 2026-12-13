@@ -2,6 +2,7 @@ package com.pickleball.elo;
 
 import java.util.Arrays;
 import java.util.UUID;
+import com.pickleball.audit.service.AuditService;
 import com.pickleball.common.exception.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,7 +24,7 @@ class EloControllerTest {
         var source = new DriverManagerDataSource("jdbc:h2:mem:elo-" + UUID.randomUUID() + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
         jdbc = new JdbcTemplate(source);
         jdbc.execute("create table tournament_registrations (id bigint auto_increment primary key, full_name varchar(120), phone varchar(16))");
-        jdbc.execute("create table elo_players (id bigint auto_increment primary key, full_name varchar(120), phone varchar(16) unique, experience varchar(24), pickleball_months int, other_sport varchar(120), face_embedding text, rating int, games_played int, created_at timestamp)");
+        jdbc.execute("create table elo_players (id bigint auto_increment primary key, full_name varchar(120), phone varchar(16) unique, experience varchar(24), pickleball_months int, other_sport varchar(120), face_embedding text, rating int, games_played int, created_at timestamp, deleted_at timestamp)");
         jdbc.execute("create table elo_matches (id bigint auto_increment primary key, player_a_id bigint, player_b_id bigint, status varchar(20), score_a int, score_b int, created_at timestamp, confirmed_at timestamp)");
         jdbc.execute("create table elo_face_registration_lock (id int primary key)");
         jdbc.update("insert into elo_face_registration_lock(id) values(1)");
@@ -34,7 +35,7 @@ class EloControllerTest {
         org.mockito.Mockito.when(verifier.consume(org.mockito.Mockito.anyString(), org.mockito.Mockito.eq("test-proof"))).thenReturn(face);
         double[] secondFace = new double[128]; secondFace[0] = 1;
         org.mockito.Mockito.when(verifier.consume(org.mockito.Mockito.anyString(), org.mockito.Mockito.eq("second-proof"))).thenReturn(secondFace);
-        controller = new EloController(jdbc, verifier);
+        controller = new EloController(jdbc, verifier, org.mockito.Mockito.mock(AuditService.class));
         Arrays.fill(face, 0.1);
     }
 
@@ -147,5 +148,60 @@ class EloControllerTest {
         controller.score(match.id(), new EloController.Score(9, 11));
         assertEquals("BRONZE", controller.players().stream().filter(p -> p.id() == a.id()).findFirst().orElseThrow().rank());
         assertEquals("SILVER", controller.players().stream().filter(p -> p.id() == b.id()).findFirst().orElseThrow().rank());
+    }
+
+    @Test
+    void erasingNewPlayerRemovesFaceAndAccountLinkWithoutDeletingAccount() {
+        var created = controller.selfRegister(new EloController.SelfRegistration("NEW", "test-proof"), playerAuth);
+        long id = created.player().id();
+        controller.erasePlayer(id, new EloController.ErasePlayer("Không còn tham gia"));
+        assertTrue(controller.players().isEmpty());
+        assertEquals(1, jdbc.queryForObject("select count(*) from users where username='player1'", Integer.class));
+        assertNull(jdbc.queryForObject("select elo_player_id from users where username='player1'", Long.class));
+        var erased = jdbc.queryForMap("select full_name,phone,face_embedding,deleted_at from elo_players where id=?", id);
+        assertEquals("Người chơi đã xóa #" + id, erased.get("full_name"));
+        assertNull(erased.get("phone"));
+        assertNull(erased.get("face_embedding"));
+        assertNotNull(erased.get("deleted_at"));
+        assertThrows(BusinessException.class, () -> controller.identify(new EloController.Face("test-proof"), playerAuth));
+        assertThrows(BusinessException.class, () -> controller.queue(new EloController.QueueRequest(created.token()), playerAuth));
+        var registeredAgain = controller.selfRegister(new EloController.SelfRegistration("NEW", "test-proof"), playerAuth);
+        assertNotEquals(id, registeredAgain.player().id());
+        assertEquals(800, registeredAgain.player().rating());
+    }
+
+    @Test
+    void erasingPlayerPreservesCompletedMatchesAnonymouslyAndCancelsOpenMatches() {
+        var a = controller.register(new EloController.Registration("A", "0900000001", "NEW", null, null, "test-proof"));
+        var b = controller.register(new EloController.Registration("B", "0900000002", "NEW", null, null, "second-proof"));
+        var completed = controller.createMatch(new EloController.Pair(a.id(), b.id()));
+        controller.score(completed.id(), new EloController.Score(11, 9));
+        var open = controller.createMatch(new EloController.Pair(a.id(), b.id()));
+        assertNotNull(controller.players().stream().filter(p -> p.id() == a.id()).findFirst().orElseThrow().lastPlayedAt());
+        controller.erasePlayer(a.id(), new EloController.ErasePlayer("Không còn tham gia"));
+        assertEquals("COMPLETED", controller.matches().stream().filter(m -> m.id() == completed.id()).findFirst().orElseThrow().status());
+        assertEquals("CANCELLED", controller.matches().stream().filter(m -> m.id() == open.id()).findFirst().orElseThrow().status());
+        assertThrows(BusinessException.class, () -> controller.score(open.id(), new EloController.Score(11, 9)));
+        assertThrows(BusinessException.class, () -> controller.enroll(a.id(), new EloController.Face("test-proof")));
+        assertEquals(1, controller.players().size());
+        assertThrows(IllegalArgumentException.class, () -> controller.createMatch(new EloController.Pair(a.id(), b.id())));
+        assertThrows(BusinessException.class, () -> controller.erasePlayer(a.id(), new EloController.ErasePlayer("Xóa lần nữa")));
+    }
+
+    @Test
+    void erasingQueuedPlayerReleasesOpponentAndRejectsMissingReason() {
+        var a = controller.register(new EloController.Registration("A", "0900000001", "NEW", null, null, "test-proof"));
+        var b = controller.register(new EloController.Registration("B", "0900000002", "NEW", null, null, "second-proof"));
+        var first = controller.identify(new EloController.Face("test-proof"), playerAuth);
+        var secondAuth = new UsernamePasswordAuthenticationToken("player2", "", java.util.List.of());
+        var second = controller.identify(new EloController.Face("second-proof"), secondAuth);
+        var firstQueue = controller.queue(new EloController.QueueRequest(first.token()), playerAuth);
+        var secondQueue = controller.queue(new EloController.QueueRequest(second.token()), secondAuth);
+        assertNotNull(secondQueue.opponent());
+        assertThrows(IllegalArgumentException.class, () -> controller.erasePlayer(a.id(), new EloController.ErasePlayer(" ")));
+        controller.erasePlayer(a.id(), new EloController.ErasePlayer("Không còn tham gia"));
+        assertNull(controller.poll(secondQueue.ticketId(), secondAuth).opponent());
+        assertThrows(BusinessException.class, () -> controller.poll(firstQueue.ticketId(), playerAuth));
+        assertEquals(b.id(), controller.players().getFirst().id());
     }
 }
