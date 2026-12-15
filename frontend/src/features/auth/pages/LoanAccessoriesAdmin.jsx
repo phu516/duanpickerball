@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Plus, Save, Trash2, X } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { CheckCircle2, ClipboardList, Package, Plus, Save, Trash2, X } from 'lucide-react';
 import { api } from '../../../shared/api/apiClient';
 import { bookingStatusLabel } from '../../bookings/bookingLifecycle';
 import { localTime } from '../../../shared/utils/format';
 import './LoanAccessoriesAdmin.css';
 
 const LOAN_CATEGORIES = ['Vợt pickleball', 'Bóng pickleball', 'Phụ kiện cho mượn'];
+const normalizeSearch = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 
 const emptyDraft = {
   categoryName: LOAN_CATEGORIES[0],
@@ -22,6 +23,10 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
   const [data, setData] = useState({ accessories: [], activeLoans: [] });
   const [drafts, setDrafts] = useState({});
   const [search, setSearch] = useState('');
+  const [loanSearch, setLoanSearch] = useState('');
+  const [section, setSection] = useState('products');
+  const sectionId = useId();
+  const editedStock = useRef({});
   const [busyId, setBusyId] = useState(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
@@ -45,7 +50,7 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
         setDrafts(() => {
           const next = {};
           for (const item of res.accessories) {
-            next[item.id] = String(item.totalStock);
+            next[item.id] = editedStock.current[item.id] ?? String(item.totalStock);
           }
           return next;
         });
@@ -130,9 +135,21 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
   }
 
   async function saveStock(item) {
-    const target = Number(drafts[item.id]);
-    if (!Number.isInteger(target) || target < 0) {
+    if (busyId !== null || saving) return;
+    const input = String(drafts[item.id] ?? item.totalStock);
+    const target = Number(input);
+    if (!input.trim() || !Number.isInteger(target) || target < 0) {
       setError('Số lượng phải là số nguyên không âm.');
+      return;
+    }
+    if (target < item.borrowedQty) {
+      setError(`Tổng số lượng không được nhỏ hơn ${item.borrowedQty} phụ kiện khách đang mượn.`);
+      return;
+    }
+    if (target === item.totalStock) {
+      delete editedStock.current[item.id];
+      setError('');
+      setToast('Số lượng chưa thay đổi.');
       return;
     }
     setBusyId(`stock-${item.id}`); setError('');
@@ -141,6 +158,7 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
         method: 'PATCH',
         body: { totalStock: target },
       });
+      delete editedStock.current[item.id];
       setToast(`Đã cập nhật số lượng “${item.name}” thành ${target}.`);
       load();
       onChanged?.();
@@ -152,6 +170,7 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
   }
 
   async function markReturned(loan) {
+    if (busyId !== null || saving) return;
     setBusyId(`return-${loan.bookingId}`); setError('');
     try {
       await api(`/admin/loan-accessories/bookings/${loan.bookingId}/return`, { method: 'POST' });
@@ -169,18 +188,28 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
   const totalBorrowed = data.accessories.reduce((s, a) => s + a.borrowedQty, 0);
   const totalAvailable = data.accessories.reduce((s, a) => s + a.availableQty, 0);
   const filteredAccessories = data.accessories.filter(item =>
-    `${item.name} ${item.sku} ${item.category}`.toLowerCase().includes(search.trim().toLowerCase())
+    normalizeSearch(`${item.name} ${item.sku} ${item.category}`).includes(normalizeSearch(search))
   );
+  const filteredLoans = data.activeLoans.filter(loan =>
+    normalizeSearch(`${loan.bookingCode} ${loan.guestName} ${loan.guestPhone}`).includes(normalizeSearch(loanSearch))
+  );
+  function switchSectionWithKeyboard(event) {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 'products' : event.key === 'End' ? 'loans' : section === 'products' ? 'loans' : 'products';
+    setSection(next);
+    document.getElementById(`${sectionId}-${next}-tab`)?.focus();
+  }
 
   return <div className="loan-admin">
     <div className="loan-admin-header">
       <div>
         <h2>Phụ kiện khách hàng mượn</h2>
-        <p>Quản lý thêm, xóa và số lượng vợt &amp; bóng cho mượn miễn phí tại sân. Khách mượn sẽ tự động trừ và hoàn lại khi trả sân.</p>
+        <p>Quản lý sản phẩm cho mượn và theo dõi phiếu mượn của khách hàng tại sân.</p>
       </div>
-      <div className="loan-admin-head-actions">
+      {section === 'products' && <div className="loan-admin-head-actions">
         <button type="button" className="btn primary" onClick={openCreate}><Plus size={16}/> Thêm phụ kiện</button>
-      </div>
+      </div>}
     </div>
 
     <div className="loan-stats-grid">
@@ -192,11 +221,17 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
 
     {error && <p className="inline-message error" role="alert">{error}</p>}
 
-    <div className="table-card">
+    <div className="loan-section-tabs" role="tablist" aria-label="Quản lý phụ kiện cho mượn" onKeyDown={switchSectionWithKeyboard}>
+      <button type="button" role="tab" id={`${sectionId}-products-tab`} aria-controls={`${sectionId}-products-panel`} aria-selected={section === 'products'} tabIndex={section === 'products' ? 0 : -1} onClick={() => setSection('products')}><Package size={17}/>Sản phẩm cho mượn<span>{data.accessories.length}</span></button>
+      <button type="button" role="tab" id={`${sectionId}-loans-tab`} aria-controls={`${sectionId}-loans-panel`} aria-selected={section === 'loans'} tabIndex={section === 'loans' ? 0 : -1} onClick={() => setSection('loans')}><ClipboardList size={17}/>Phiếu mượn của khách hàng<span>{data.activeLoans.length}</span></button>
+    </div>
+
+    <div className="table-card loan-section-panel" role="tabpanel" id={`${sectionId}-products-panel`} aria-labelledby={`${sectionId}-products-tab`} hidden={section !== 'products'}>
       <div className="loan-table-toolbar">
-        <h3>Kho vợt &amp; bóng cho mượn</h3>
+        <h3>Sản phẩm cho mượn</h3>
         <input
           className="loan-search-input"
+          type="search"
           aria-label="Tìm phụ kiện"
           placeholder="Tìm theo tên hoặc SKU…"
           value={search}
@@ -209,18 +244,17 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
           <tbody>
             {filteredAccessories.map(item => {
               const busy = busyId === `stock-${item.id}`;
-              const unchanged = Number(drafts[item.id]) === item.totalStock;
               return <tr key={item.id}>
                 <td><div className="loan-product-cell">{item.imageUrl ? <img src={item.imageUrl} alt=""/> : <span className="loan-emoji">{item.emoji || '🏓'}</span>}<strong>{item.name}</strong></div></td>
                 <td>{item.category}</td>
                 <td>{item.sku}</td>
-                <td><input className="loan-stock-input" type="number" min={item.borrowedQty} value={drafts[item.id] ?? item.totalStock} onChange={e => setDrafts(c => ({ ...c, [item.id]: e.target.value }))}/></td>
+                <td><input className="loan-stock-input" aria-label={`Tổng số lượng ${item.name} (${item.sku})`} type="number" min={item.borrowedQty} step="1" disabled={busy} value={drafts[item.id] ?? item.totalStock} onChange={e => { editedStock.current[item.id] = e.target.value; setDrafts(c => ({ ...c, [item.id]: e.target.value })); }}/></td>
                 <td><span className="loan-pill borrowed">{item.borrowedQty}</span></td>
                 <td><span className="loan-pill available">{item.availableQty}</span></td>
                 <td>
                   <div className="orders-actions">
-                    <button type="button" className="order-action order-action-primary" disabled={busy || unchanged} onClick={() => saveStock(item)}><Save size={13}/> {busy ? 'Đang lưu…' : 'Lưu'}</button>
-                    <button type="button" className="order-action order-action-cancel" onClick={() => setConfirmDelete(item)}><Trash2 size={13}/> Xóa</button>
+                    <button type="button" className="order-action order-action-primary" disabled={busyId !== null || saving} onClick={() => saveStock(item)}><Save size={13}/> {busy ? 'Đang lưu…' : 'Lưu'}</button>
+                    <button type="button" className="order-action order-action-cancel" disabled={busyId !== null || saving} onClick={() => setConfirmDelete(item)}><Trash2 size={13}/> Xóa</button>
                   </div>
                 </td>
               </tr>;
@@ -231,14 +265,14 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
       </div>
     </div>
 
-    <div className="table-card">
-      <h3>Phiếu sân đang mượn vợt &amp; bóng</h3>
-      {!data.activeLoans.length ? <p className="loan-empty">Hiện chưa có khách nào đang mượn vợt hay bóng.</p> : (
+    <div className="table-card loan-section-panel" role="tabpanel" id={`${sectionId}-loans-panel`} aria-labelledby={`${sectionId}-loans-tab`} hidden={section !== 'loans'}>
+      <div className="loan-table-toolbar"><h3>Phiếu mượn của khách hàng</h3><input type="search" className="loan-search-input loan-receipt-search" aria-label="Tìm phiếu mượn" placeholder="Mã phiếu, tên hoặc SĐT khách…" value={loanSearch} onChange={event => setLoanSearch(event.target.value)}/></div>
+      {!data.activeLoans.length ? <p className="loan-empty">Hiện chưa có phiếu mượn đang hoạt động.</p> : (
         <div className="table-scroll">
           <table>
-            <thead><tr><th>Mã phiếu</th><th>Khách hàng</th><th>Sân &amp; lịch</th><th>Vợt &amp; bóng đang mượn</th><th>Trạng thái phiếu</th><th>Thao tác</th></tr></thead>
+            <thead><tr><th>Mã phiếu</th><th>Khách hàng</th><th>Sân &amp; lịch</th><th>Phụ kiện đang mượn</th><th>Trạng thái phiếu</th><th>Thao tác</th></tr></thead>
             <tbody>
-              {data.activeLoans.map(loan => {
+              {filteredLoans.map(loan => {
                 const busy = busyId === `return-${loan.bookingId}`;
                 return <tr key={loan.bookingId}>
                   <td><b>{loan.bookingCode}</b></td>
@@ -246,9 +280,10 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
                   <td><div>{loan.courtName}</div><small>{localTime(loan.startAt)} – {localTime(loan.endAt).slice(0, 5)}</small></td>
                   <td><div className="loan-items-list">{loan.items.map(i => <span key={i.id} className="loan-item-tag">{i.productName} × {i.quantity}</span>)}</div></td>
                   <td><span className="badge">{bookingStatusLabel(loan.bookingStatus)}</span></td>
-                  <td><button type="button" className="order-action order-action-complete" disabled={busy} onClick={() => markReturned(loan)}>{busy ? 'Đang xử lý…' : 'Xác nhận đã trả'}</button></td>
+                  <td><button type="button" className="order-action order-action-complete" disabled={busyId !== null || saving} onClick={() => markReturned(loan)}>{busy ? 'Đang xử lý…' : 'Xác nhận đã trả'}</button></td>
                 </tr>;
               })}
+              {!filteredLoans.length && <tr><td colSpan={6} className="loan-empty-cell">Không tìm thấy phiếu mượn phù hợp.</td></tr>}
             </tbody>
           </table>
         </div>
