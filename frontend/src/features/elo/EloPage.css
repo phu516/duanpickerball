@@ -1,4 +1,4 @@
-.elo-page { max-width: 800px; }
+.elo-page { max-width: 1080px; }
 .elo-page video { width: 100%; max-height: 400px; background: #102633; border-radius: 12px; }
 .elo-page .detail-card { margin-top: 20px; }
 .elo-entry-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
@@ -86,3 +86,161 @@
 .elo-score-form label { display: grid; gap: .4rem; }
 .elo-score-form input { max-width: 130px; }
 @media (max-width: 600px) { .elo-match-teams { grid-template-columns: 1fr; } }
+
+/* Player matchmaking */
+.elo-page.section { padding: 46px 0 24px; }
+.elo-page-heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 30px; }
+.elo-kicker { display: inline-flex; align-items: center; gap: 7px; color: #0076a5; font-size: 10px; font-weight: 800; letter-spacing: .14em; }
+.elo-page.section h1 { margin: 12px 0 12px; font-size: clamp(30px, 3.7vw, 44px); letter-spacing: -.045em; color: #16364a; }
+.elo-page-heading h1 span { color: #0074a4; }
+.elo-page.section .elo-page-heading p { margin: 0; font-size: 13px; color: #6a7d8b; }
+.elo-heading-badge { display: inline-flex; align-items: center; flex-shrink: 0; gap: 8px; padding: 10px 14px; border: 1px solid #dbe7ed; border-radius: 30px; color: #426577; background: #fff; font-size: 11px; font-weight: 600; }
+.elo-journey { display: flex; align-items: center; list-style: none; padding: 0; margin: 0 0 26px; gap: 0; }
+.elo-journey li { display: flex; align-items: center; gap: 9px; font-size: 11px; font-weight: 600; color: #7c8d98; }
+.elo-journey li:not(:last-child)::after { content: ''; width: clamp(18px, 4vw, 64px); height: 1px; margin: 0 18px 0 10px; background: #dbe5ec; }
+.elo-journey li > span { width: 27px; height: 27px; border-radius: 50%; display: grid; place-items: center; background: #e9eff3; color: #8396a3; font-size: 10px; }
+.elo-journey li.is-active { color: #1c5f7c; }
+.elo-journey li.is-active > span { background: #dceff7; color: #006d9e; }
+.elo-match-layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); align-items: start; gap: 24px; }
+.elo-match-panel { min-width: 0; background: #fff; border: 1px solid #e0e9ef; border-radius: 22px; padding: 28px; box-shadow: 0 8px 32px #173e5610; }
+.elo-panel-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 23px; }
+.elo-section-icon { width: 42px; height: 42px; border: 1px solid #e3edf3; background: #f5f9fc; color: #39728d; border-radius: 12px; display: grid; place-items: center; flex-shrink: 0; }
+.elo-panel-heading h2 { margin: 0; color: #1c394d; font-size: 18px; letter-spacing: -.025em; }
+.elo-page.section .elo-panel-heading p { margin: 5px 0 0; font-size: 11px; color: #7a8b98; }
+.elo-mode-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.elo-mode-card { display: flex; flex-direction: column; gap: 15px; padding: 17px; text-align: left; border: 1px solid #e0e8ee; border-radius: 14px; background: #fff; color: #324f62; transition: border-color .18s, background .18s, box-shadow .18s; }
+.elo-mode-card:hover { border-color: #8cbdd5; background: #f8fcff; }
+.elo-mode-card.is-selected { border-color: #1384b4; background: #f0f8fc; box-shadow: 0 0 0 1px #1384b4; }
+.elo-mode-card:disabled { cursor: not-allowed; opacity: .6; }
+.elo-mode-card:focus-visible, .elo-new-player button:focus-visible, .elo-page .btn:focus-visible { outline: 3px solid #5abbe5; outline-offset: 4px; }
+.elo-mode-top { display: flex; justify-content: space-between; align-items: center; }
+.elo-mode-icon { width: 40px; height: 40px; display: grid; place-items: center; background: #f0f4f7; color: #648195; border-radius: 11px; }
+.is-selected .elo-mode-icon { background: #d8edf8; color: #0072a5; }
+.elo-mode-check { width: 17px; height: 17px; border: 1px solid #cbd9e2; border-radius: 50%; display: grid; place-items: center; }
+.is-selected .elo-mode-check { border-color: #087eae; background: #087eae; color: white; }
+.elo-mode-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: #25475b; font-size: 16px; font-weight: 750; }
+.elo-mode-title b { font-size: 10px; color: #628093; background: #edf2f6; padding: 5px 7px; border-radius: 6px; white-space: nowrap; }
+.is-selected .elo-mode-title b { background: #dceff8; color: #0873a0; }
+.elo-mode-description { margin-top: -7px; font-size: 10px; line-height: 1.6; color: #6c8394; }
+.elo-verification-box { display: flex; flex-direction: column; align-items: center; padding: 25px 18px; margin-top: 22px; border-radius: 15px; background: #f8fafc; border: 1px dashed #d8e5ed; text-align: center; }
+.elo-scan-symbol { display: grid; place-items: center; width: 59px; height: 59px; margin-bottom: 14px; border: 1px solid #d9eaf4; border-radius: 18px; color: #057aa9; background: #edf6fb; box-shadow: 0 0 0 6px #f1f7fb; }
+.elo-verification-box h3 { margin: 0; font-size: 18px; letter-spacing: -.025em; color: #21455c; }
+.elo-page.section .elo-verification-box p { margin: 10px 0 19px; color: #7b8c9b; font-size: 11px; line-height: 1.85; }
+.elo-page .btn { min-height: 43px; border-radius: 9px; font-size: 12px; }
+.elo-scan-action > .btn { min-width: 220px; color: white; border-color: #0073a4; background: #0073a4; box-shadow: 0 4px 10px #0073a424; }
+.elo-scan-action > .btn:hover { background: #005b85; }
+.elo-new-player { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; margin-top: 17px; font-size: 10px; color: #7b8b98; }
+.elo-new-player button { display: inline-flex; align-items: center; gap: 4px; border: 0; padding: 3px 0; background: transparent; color: #0074a3; font-size: 10px; font-weight: 700; }
+.elo-panel-footnote { display: flex; align-items: center; justify-content: center; gap: 7px; margin-top: 20px; color: #81949f; font-size: 10px; line-height: 1.6; }
+.elo-panel-footnote svg { flex-shrink: 0; color: #6c95a9; }
+.elo-page .elo-self-form { gap: 10px; }
+.elo-page .elo-self-form label { width: 100%; text-align: left; margin-bottom: 4px; font-size: 11px; }
+.elo-page .elo-self-form p { margin: 0 0 5px; }
+.elo-page .elo-self-form .elo-entry-actions { justify-content: center; }
+.elo-player-ready .elo-scan-symbol { background: #e8f6f0; color: #218365; border-color: #d4ebdf; }
+.elo-verified-label { display: block; margin-bottom: 8px; font-size: 10px; font-weight: 700; color: #29886e; }
+.elo-player-stats { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; margin: 22px 0; }
+.elo-player-stats > div { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 9px; }
+.elo-player-stats > div + div { border-left: 1px solid #e0e9ef; }
+.elo-player-stats b { font-size: 23px; color: #245572; }
+.elo-player-stats div > span:last-child { color: #8695a0; font-size: 9px; }
+.elo-player-ready > .btn { width: 100%; max-width: 260px; }
+.elo-match-aside { min-width: 0; }
+.elo-court-card { position: relative; overflow: hidden; padding: 25px; border-radius: 22px; background: radial-gradient(ellipse at 85% 12%, #17637c 0%, #104660 43%, #123248 100%); color: white; }
+.elo-court-label { display: inline-flex; align-items: center; gap: 7px; color: #b9d5df; font-size: 9px; font-weight: 600; letter-spacing: .15em; }
+.elo-court-label > span { width: 5px; height: 5px; border-radius: 50%; background: #bfe28b; box-shadow: 0 0 0 4px #c8e99c14; }
+.elo-court-preview { position: relative; width: 88%; aspect-ratio: 1.53; margin: 34px auto 30px; border: 1px solid #85bfd04d; border-radius: 8px; background: #2387a145; box-shadow: 0 18px 26px #09253655; transform: perspective(600px) rotateX(17deg) rotateZ(-9deg); }
+.elo-court-lines { position: absolute; inset: 12px; border: 1px solid #9fdae07d; }
+.elo-court-lines i { position: absolute; display: block; background: #a7dbe175; }
+.elo-court-lines i:nth-child(1), .elo-court-lines i:nth-child(2) { top: 0; bottom: 0; width: 1px; }
+.elo-court-lines i:nth-child(1) { left: 33%; }
+.elo-court-lines i:nth-child(2) { right: 33%; }
+.elo-court-lines i:nth-child(3), .elo-court-lines i:nth-child(4) { height: 1px; top: 50%; width: 33%; }
+.elo-court-lines i:nth-child(4) { right: 0; }
+.elo-court-net { position: absolute; top: 5px; bottom: 5px; left: 50%; border-left: 2px dashed #d8f0f1c9; box-shadow: -3px 0 0 #0e3c5070; }
+.elo-court-player { position: absolute; display: grid; place-items: center; width: 30px; height: 30px; border: 3px solid #c8f0f5; border-radius: 50%; background: #e6fbff; color: #16758d; box-shadow: 0 5px 8px #092b4a66; transform: translate(-50%, -50%); }
+.elo-court-player-a, .elo-court-player-a1, .elo-court-player-a2 { left: 22%; }
+.elo-court-player-b, .elo-court-player-b1, .elo-court-player-b2 { left: 78%; background: #d5eda7; border-color: #c3e493; color: #4f754a; }
+.elo-court-player-a, .elo-court-player-b { top: 50%; }
+.elo-court-player-a1, .elo-court-player-b1 { top: 28%; }
+.elo-court-player-a2, .elo-court-player-b2 { top: 72%; }
+.elo-court-ball { position: absolute; width: 10px; height: 10px; left: 55%; top: 27%; border-radius: 50%; background: #e4f5a2; box-shadow: 0 0 14px #e5ff9f70; }
+.elo-court-caption > span { color: #9ac6d6; font-size: 9px; font-weight: 700; letter-spacing: .12em; }
+.elo-court-caption h2 { margin: 9px 0 11px; font-size: 25px; letter-spacing: -.04em; color: #f5fbff; }
+.elo-page.section .elo-court-caption p { color: #afc9d6; font-size: 11px; line-height: 1.9; margin: 0; }
+.elo-court-facts { display: flex; flex-wrap: wrap; gap: 18px; border-top: 1px solid #ffffff1c; margin-top: 22px; padding-top: 16px; }
+.elo-court-facts > span { display: flex; align-items: center; gap: 7px; color: #cae1e8; font-size: 10px; }
+.elo-match-guide { padding: 23px 5px 0; }
+.elo-match-guide h3 { margin: 0 0 18px; font-size: 12px; color: #425f70; }
+.elo-match-guide > div { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+.elo-match-guide > div > span { color: #6b91a4; background: #edf3f7; width: 35px; height: 35px; border-radius: 10px; display: grid; place-items: center; flex-shrink: 0; }
+.elo-page.section .elo-match-guide p { margin: 0; font-size: 10px; color: #8495a1; }
+.elo-match-guide b { display: block; margin-bottom: 3px; color: #48687a; font-size: 11px; font-weight: 650; }
+.elo-ticket-state { text-align: center; }
+.elo-ticket-mode { display: inline-flex; align-items: center; gap: 7px; border-radius: 20px; background: #eaf4fa; padding: 7px 11px; color: #317592; font-size: 11px; }
+.elo-search-state { padding: 35px 15px 24px; }
+.elo-search-orbit { display: grid; place-items: center; width: 80px; height: 80px; border-radius: 50%; border: 1px dashed #61aacd; color: #1482af; margin: 0 auto 25px; background: #eff8fc; box-shadow: 0 0 0 10px #f7fbfd; }
+.elo-search-state h3, .elo-match-result h3 { color: #244b61; font-size: 20px; margin: 14px 0 8px; letter-spacing: -.03em; }
+.elo-page.section .elo-search-state p, .elo-page.section .elo-match-result p { font-size: 12px; color: #7d909e; }
+.elo-waiting-label { display: inline-flex; align-items: center; gap: 8px; margin-top: 15px; font-size: 10px; color: #468aa9; }
+.elo-waiting-label i { width: 6px; height: 6px; border-radius: 50%; background: #3aa5bf; animation: elo-wait-pulse 1.6s ease-in-out infinite; }
+.elo-confirmation > p { display: flex; align-items: center; gap: 7px; font-size: 11px; color: #528195; }
+.elo-confirmation > p > span { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; color: #2a6c8e; font-weight: 700; }
+.elo-countdown-track { height: 4px; background: #eaf0f4; border-radius: 4px; overflow: hidden; margin: 14px 0 22px; }
+.elo-countdown-track > i { display: block; height: 100%; background: #0c8daf; transition: width 1s linear; }
+.elo-confirmation > .btn { width: 100%; white-space: normal; }
+.elo-page .elo-cancel-search { color: #8696a0; margin-top: 12px; padding: 10px; font-size: 11px; }
+.elo-match-result { padding: 30px 8px 14px; }
+.elo-match-result > svg { color: #399f8a; }
+.elo-match-result strong { color: #226184; }
+.elo-page .elo-match-teams { margin: 22px 0; text-align: left; gap: 10px; }
+.elo-page .elo-match-team { background: #f6fafc; border-color: #e0ebf1; padding: 13px; }
+.elo-page .elo-match-team h3 { color: #3e6c83; font-size: 13px; }
+.elo-page .elo-match-team h3 small { display: block; margin-top: 6px; font-size: 10px; }
+.elo-page .elo-match-team li strong { color: #34566c; font-size: 11px; }
+.elo-page .elo-match-team li span { color: #77909f; font-size: 9px; line-height: 1.7; }
+@keyframes elo-wait-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .elo-waiting-label i { animation: none; } .elo-mode-card, .elo-countdown-track > i { transition: none; } }
+@media (max-width: 900px) {
+  .elo-match-layout { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 18px; }
+  .elo-match-panel { padding: 21px; }
+  .elo-court-card { padding: 21px; }
+  .elo-mode-card { padding: 13px; }
+  .elo-mode-title { font-size: 14px; }
+  .elo-mode-description { font-size: 9px; }
+}
+@media (max-width: 720px) {
+  .elo-page.section { padding-top: 30px; }
+  .elo-page-heading { margin-bottom: 25px; }
+  .elo-heading-badge { display: none; }
+  .elo-match-layout { grid-template-columns: 1fr; }
+  .elo-page-heading p { max-width: 340px; }
+  .elo-journey { justify-content: space-between; }
+  .elo-journey li { gap: 5px; font-size: 9px; }
+  .elo-journey li:not(:last-child)::after { width: 16px; margin: 0 7px; }
+  .elo-journey li > span { width: 23px; height: 23px; font-size: 9px; }
+  .elo-match-aside { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .elo-court-preview { display: none; }
+  .elo-court-caption { margin-top: 24px; }
+  .elo-court-caption h2 { font-size: 22px; }
+  .elo-court-facts { gap: 12px; }
+  .elo-match-guide { padding-top: 8px; }
+}
+@media (max-width: 450px) {
+  .elo-page-heading h1 span { display: inline; }
+  .elo-match-panel { padding: 20px 16px; border-radius: 17px; }
+  .elo-panel-heading h2 { font-size: 16px; }
+  .elo-section-icon { width: 36px; height: 36px; }
+  .elo-mode-options { gap: 10px; }
+  .elo-mode-card { gap: 13px; padding: 13px 11px; }
+  .elo-mode-title { flex-wrap: wrap; font-size: 14px; }
+  .elo-mode-title b { font-size: 9px; }
+  .elo-mode-description { font-size: 9px; }
+  .elo-verification-box { padding: 25px 12px; }
+  .elo-verification-box h3 { font-size: 17px; }
+  .elo-panel-footnote { font-size: 9px; }
+  .elo-match-aside { grid-template-columns: 1fr; }
+  .elo-court-caption { margin-top: 16px; }
+  .elo-match-guide { padding: 10px 7px 0; }
+  .elo-page .elo-match-teams { grid-template-columns: 1fr; }
+}

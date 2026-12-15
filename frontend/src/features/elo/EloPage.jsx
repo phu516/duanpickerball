@@ -6,6 +6,21 @@ import './EloPage.css';
 
 import FaceScan from './FaceScan';
 import MatchTeams from './MatchTeams';
+import { ArrowRight, Check, CheckCircle2, Clock3, Crosshair, ScanFace, ShieldCheck, Swords, Trophy, UserRound, UsersRound } from 'lucide-react';
+
+const matchModes = [
+  { id: 'SINGLES', title: 'Đánh đơn', format: '1 vs 1', description: 'Một đối thủ. Thử thách bản lĩnh.', Icon: UserRound },
+  { id: 'DOUBLES', title: 'Đánh đôi', format: '2 vs 2', description: 'Thêm đồng đội. Thêm ăn ý.', Icon: UsersRound },
+];
+
+function CourtPreview({ doubles }) {
+  return <div className="elo-court-preview" aria-hidden="true">
+    <div className="elo-court-lines"><i/><i/><i/><i/></div>
+    <div className="elo-court-net"/>
+    {(doubles ? ['a1', 'a2', 'b1', 'b2'] : ['a', 'b']).map(position => <span key={position} className={`elo-court-player elo-court-player-${position}`}><UserRound size={17}/></span>)}
+    <span className="elo-court-ball"/>
+  </div>;
+}
 
 export default function EloPage() {
   const { user } = usePlayerAuth();
@@ -96,30 +111,55 @@ export default function EloPage() {
     finally { setBusy(false); }
   }
 
-  if (user === undefined) return <section className="container section elo-page"><h1>Tìm trận đúng trình</h1><p role="status">Đang kiểm tra tài khoản…</p></section>;
-  if (!user) return <section className="container section elo-page"><h1>Tìm trận đúng trình</h1><div className="detail-card"><h2>Đăng nhập để tìm trận</h2><p>Bạn cần đăng nhập tài khoản người chơi trước khi quét mặt và tìm đối thủ.</p><a className="btn primary" href="#/login?next=/elo">Đăng nhập</a> <a className="btn outline" href="#/register">Đăng ký</a></div></section>;
+  const selectedMode = ticket?.mode || mode;
+  const doubles = selectedMode === 'DOUBLES';
+  const step = ticket ? 3 : profile ? 2 : 1;
 
-  return <section className="container section elo-page"><h1>Tìm trận đúng trình</h1><p>Đã có hồ sơ Elo? Quét khuôn mặt để tìm trận. Nếu chưa có, bạn có thể tự đăng ký ngay tại đây.</p>{error && <p className="inline-message error" role="alert">{error}</p>}
-    {!ticket && <label className="elo-mode-select">Chế độ thi đấu<select value={mode} disabled={busy} onChange={event => setMode(event.target.value)}><option value="SINGLES">Đánh đơn · 1 vs 1</option><option value="DOUBLES">Đánh đôi · 2 vs 2</option></select></label>}
-    {!ticket && !profile && !showRegistration && <div className="detail-card elo-entry-actions"><FaceScan purpose="identify" onStart={() => setError('')} onVerified={identify}/><button type="button" className="btn primary" onClick={() => { setError(''); setShowRegistration(true); }}>Tự đăng ký Elo</button></div>}
-    {!ticket && !profile && showRegistration && <div className="detail-card elo-self-form">
-      <h2>Tự đăng ký hồ sơ Elo</h2>
-      <p>Chọn kinh nghiệm chơi, sau đó quét khuôn mặt để tạo hồ sơ.</p>
-      <label>Kinh nghiệm chơi<select value={experience} onChange={event => setExperience(event.target.value)}><option value="">Chọn kinh nghiệm</option><option value="PICKLEBALL">Đã chơi pickleball</option><option value="RACKET">Đã chơi môn dùng vợt</option><option value="SPORT">Đã chơi môn thể thao khác</option><option value="NEW">Chưa chơi thể thao</option></select></label>
-      <div className="elo-entry-actions"><FaceScan purpose="enroll" disabled={!experience} onStart={() => setError('')} onVerified={selfRegister}/><button type="button" className="btn outline" onClick={() => setShowRegistration(false)}>Quay lại</button></div>
-    </div>}
-    {profile && registrationMessage && <p className="elo-scan-success" role="status">{registrationMessage}</p>}
-    {profile && !ticket && <div className="detail-card"><p className="elo-scan-success" role="status">✓ Đã quét thành công</p><h2>{profile.fullName}</h2><p>Elo {mode === 'DOUBLES' ? profile.doublesRating : profile.rating} · <EloRankBadge rank={mode === 'DOUBLES' ? profile.doublesRank : profile.rank}/> · {mode === 'DOUBLES' ? profile.doublesGamesPlayed : profile.gamesPlayed} trận {mode === 'DOUBLES' ? 'đôi' : 'đơn'}</p><button className="btn primary" disabled={busy} onClick={start}>{busy ? 'Đang vào hàng chờ…' : 'Bắt đầu tìm trận'}</button></div>}
-    {ticket && <div className="detail-card">
-      <h2>{ticket.mode === 'DOUBLES' ? 'Đánh đôi · 2 vs 2' : 'Đánh đơn · 1 vs 1'}</h2>
-      {ticket.members?.length > 0 && <MatchTeams members={ticket.members} playerId={ticket.playerId} showAcceptance={ticket.status === 'PROPOSED'}/>}
-      {ticket.status === 'WAITING' && <p role="status">{ticket.mode === 'DOUBLES' ? 'Đang tìm đủ 4 người có Elo chênh lệch tối đa 100 điểm…' : 'Đang tìm đối thủ trong khoảng 100 Elo…'}</p>}
-      {ticket.status === 'PROPOSED' && <><p role="status">Đã xác nhận {ticket.members.filter(member => member.accepted).length}/{ticket.members.length} · Còn {Math.max(0, Math.ceil((ticket.deadline - now) / 1000))} giây</p><button className="btn primary" disabled={busy || ticket.accepted || now >= ticket.deadline} onClick={accept}>{ticket.accepted ? 'Đang chờ người chơi xác nhận' : 'Chấp nhận đội hình'}</button></>}
-      {ticket.status === 'READY' && <p role="status">Đã ghép trận #{ticket.matchId}. Hãy báo mã trận cho admin để ghi kết quả.</p>}
-      {ticket.status === 'COMPLETED' && <><p role="status">Trận #{ticket.matchId} đã ghi nhận kết quả và cập nhật Elo.</p><button className="btn primary" onClick={reset}>Tìm trận mới</button></>}
-      {['WAITING', 'PROPOSED'].includes(ticket.status) && <> <button className="btn outline" disabled={busy} onClick={cancel}>Hủy tìm trận</button></>}
-      {['EXPIRED', 'CANCELLED'].includes(ticket.status) && <><p role="status">{ticket.status === 'EXPIRED' ? 'Lượt tìm trận đã hết hạn. Hãy quét mặt để tìm lại.' : 'Lượt tìm trận đã kết thúc hoặc trận đã bị hủy.'}</p><button className="btn primary" onClick={reset}>Tìm trận mới</button></>}
-    </div>}
+  return <section className="container section elo-page">
+    <header className="elo-page-heading">
+      <div><span className="elo-kicker"><Swords size={14}/> PICKLEZONE MATCH</span><h1>Tìm trận <span>đúng trình.</span></h1><p>Đối thủ vừa tầm, đồng đội ăn ý. Trận đấu tiếp theo bắt đầu từ đây.</p></div>
+      <span className="elo-heading-badge"><Crosshair size={17}/> Ghép theo Elo</span>
+    </header>
+    <ol className="elo-journey" aria-label="Các bước tìm trận">{['Chọn chế độ', 'Xác minh hồ sơ', 'Sẵn sàng vào sân'].map((label, index) => <li key={label} className={index + 1 <= step ? 'is-active' : ''} aria-current={index + 1 === step ? 'step' : undefined}><span>{index + 1 < step ? <Check size={14}/> : `0${index + 1}`}</span>{label}</li>)}</ol>
+    {error && <p className="inline-message error" role="alert">{error}</p>}
+    <div className="elo-match-layout">
+      <div className="elo-match-panel">
+        <div className="elo-panel-heading"><span className="elo-section-icon"><Swords size={20}/></span><div><h2>{ticket ? 'Trận đấu của bạn' : 'Bạn muốn chơi thế nào?'}</h2><p>{ticket ? 'Theo dõi đội hình và trạng thái ghép trận.' : 'Chọn chế độ phù hợp với nhịp chơi hôm nay.'}</p></div></div>
+        {!ticket && <div className="elo-mode-options" role="group" aria-label="Chế độ thi đấu">{matchModes.map(({ id, title, format, description, Icon }) => <button type="button" key={id} className={`elo-mode-card${mode === id ? ' is-selected' : ''}`} aria-pressed={mode === id} disabled={busy} onClick={() => setMode(id)}>
+          <span className="elo-mode-top"><span className="elo-mode-icon"><Icon size={23}/></span><span className="elo-mode-check">{mode === id && <Check size={12}/>}</span></span>
+          <span className="elo-mode-title">{title}<b>{format}</b></span><span className="elo-mode-description">{description}</span>
+        </button>)}</div>}
+        {user === undefined ? <div className="elo-verification-box"><p role="status">Đang kiểm tra tài khoản…</p></div> : !user ? <div className="elo-verification-box"><span className="elo-scan-symbol"><UserRound size={25}/></span><h3>Đăng nhập để vào sân</h3><p>Đăng nhập tài khoản người chơi để xác minh hồ sơ và tìm trận phù hợp.</p><div className="elo-entry-actions"><a className="btn primary" href="#/login?next=/elo">Đăng nhập <ArrowRight size={16}/></a><a className="btn outline" href="#/register">Tạo tài khoản</a></div></div> : <>
+          {!ticket && !profile && !showRegistration && <div className="elo-verification-box">
+            <span className="elo-scan-symbol"><ScanFace size={28}/></span><h3>Nhận diện bạn, tìm đúng trận</h3><p>Quét khuôn mặt để kết nối hồ sơ Elo của bạn.<br/>Sẵn sàng cho một trận đấu vừa sức?</p>
+            <div className="elo-scan-action"><FaceScan purpose="identify" onStart={() => setError('')} onVerified={identify}/></div>
+            <div className="elo-new-player">Chưa có hồ sơ? <button type="button" onClick={() => { setError(''); setShowRegistration(true); }}>Đăng ký Elo ngay <ArrowRight size={14}/></button></div>
+          </div>}
+          {!ticket && !profile && showRegistration && <div className="elo-verification-box elo-self-form">
+            <span className="elo-scan-symbol"><UserRound size={27}/></span><h3>Tạo hồ sơ, sẵn sàng vào sân</h3><p>Chọn kinh nghiệm chơi rồi quét mặt để khởi tạo Elo.</p>
+            <label>Kinh nghiệm chơi<select value={experience} onChange={event => setExperience(event.target.value)}><option value="">Chọn kinh nghiệm của bạn</option><option value="PICKLEBALL">Đã chơi pickleball</option><option value="RACKET">Đã chơi môn dùng vợt</option><option value="SPORT">Đã chơi môn thể thao khác</option><option value="NEW">Chưa chơi thể thao</option></select></label>
+            <div className="elo-entry-actions"><FaceScan purpose="enroll" disabled={!experience} onStart={() => setError('')} onVerified={selfRegister}/><button type="button" className="btn text" onClick={() => setShowRegistration(false)}>Quay lại</button></div>
+          </div>}
+          {profile && registrationMessage && <p className="elo-scan-success" role="status">{registrationMessage}</p>}
+          {profile && !ticket && <div className="elo-verification-box elo-player-ready"><span className="elo-scan-symbol"><CheckCircle2 size={28}/></span><span className="elo-verified-label">Đã xác minh hồ sơ</span><h3>{profile.fullName}</h3><div className="elo-player-stats"><div><b>{doubles ? profile.doublesRating : profile.rating}</b><span>Elo {doubles ? 'đôi' : 'đơn'}</span></div><div><EloRankBadge rank={doubles ? profile.doublesRank : profile.rank}/><span>Hạng hiện tại</span></div><div><b>{doubles ? profile.doublesGamesPlayed : profile.gamesPlayed}</b><span>Trận đã chơi</span></div></div><button className="btn primary" disabled={busy} onClick={start}>{busy ? 'Đang vào hàng chờ…' : 'Bắt đầu tìm trận'}<ArrowRight size={16}/></button></div>}
+          {ticket && <div className={`elo-ticket-state elo-ticket-${ticket.status.toLowerCase()}`}>
+            <span className="elo-ticket-mode"><UsersRound size={15}/>{doubles ? 'Đánh đôi · 2 vs 2' : 'Đánh đơn · 1 vs 1'}</span>
+            {ticket.members?.length > 0 && <MatchTeams members={ticket.members} playerId={ticket.playerId} showAcceptance={ticket.status === 'PROPOSED'}/>}
+            {ticket.status === 'WAITING' && <div className="elo-search-state"><span className="elo-search-orbit"><Crosshair size={32}/></span><h3>Đang tìm bạn cùng sân…</h3><p role="status">{doubles ? 'Đang tìm đủ 4 người có Elo chênh lệch tối đa 100 điểm.' : 'Đang tìm đối thủ trong khoảng 100 Elo.'}</p><span className="elo-waiting-label"><i/> Đang ghép trận</span></div>}
+            {ticket.status === 'PROPOSED' && <div className="elo-confirmation"><p role="status"><CheckCircle2 size={17}/> {ticket.members.filter(member => member.accepted).length}/{ticket.members.length} đã xác nhận <span><Clock3 size={15}/>{Math.max(0, Math.ceil((ticket.deadline - now) / 1000))} giây</span></p><div className="elo-countdown-track" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, (ticket.deadline - now) / 300))}%` }}/></div><button className="btn primary" disabled={busy || ticket.accepted || now >= ticket.deadline} onClick={accept}>{ticket.accepted ? 'Đang chờ người chơi xác nhận' : 'Chấp nhận đội hình'}<Check size={16}/></button></div>}
+            {ticket.status === 'READY' && <div className="elo-match-result"><CheckCircle2 size={32}/><h3>Đội hình đã sẵn sàng!</h3><p role="status">Mã trận <strong>#{ticket.matchId}</strong>. Hãy báo mã trận cho admin để ghi kết quả.</p></div>}
+            {ticket.status === 'COMPLETED' && <div className="elo-match-result"><Trophy size={32}/><h3>Một trận đấu, thêm trải nghiệm</h3><p role="status">Trận #{ticket.matchId} đã ghi nhận kết quả và cập nhật Elo.</p><button className="btn primary" onClick={reset}>Tìm trận mới <ArrowRight size={16}/></button></div>}
+            {['WAITING', 'PROPOSED'].includes(ticket.status) && <button className="btn text elo-cancel-search" disabled={busy} onClick={cancel}>Hủy tìm trận</button>}
+            {['EXPIRED', 'CANCELLED'].includes(ticket.status) && <div className="elo-match-result"><Clock3 size={30}/><h3>{ticket.status === 'EXPIRED' ? 'Hẹn bạn ở trận tiếp theo' : 'Lượt tìm trận đã kết thúc'}</h3><p role="status">{ticket.status === 'EXPIRED' ? 'Lượt tìm trận đã hết hạn. Hãy quét mặt để tìm lại.' : 'Lượt tìm trận đã kết thúc hoặc trận đã bị hủy.'}</p><button className="btn primary" onClick={reset}>Tìm trận mới <ArrowRight size={16}/></button></div>}
+          </div>}
+        </>}
+        <div className="elo-panel-footnote"><ShieldCheck size={15}/><span>Hồ sơ được xác minh trước khi tham gia tìm trận.</span></div>
+      </div>
+      <aside className="elo-match-aside">
+        <div className="elo-court-card"><span className="elo-court-label"><span/> YOUR NEXT MATCH</span><CourtPreview doubles={doubles}/><div className="elo-court-caption"><span>{doubles ? 'KẾT NỐI ĐỒNG ĐỘI' : 'THỬ THÁCH BẢN THÂN'}</span><h2>{doubles ? 'Đúng cạ. Đẹp trận.' : 'Cân tài. Cân sức.'}</h2><p>{doubles ? 'Bốn người chơi, hai đội cân bằng. Cùng nhau tạo nên những pha bóng hay.' : 'Một đối thủ cùng trình độ. Tự tin thể hiện và tiến bộ qua từng trận đấu.'}</p></div><div className="elo-court-facts"><span><UsersRound size={15}/>{doubles ? '4 người chơi' : '2 người chơi'}</span><span><Crosshair size={15}/>Ghép theo Elo</span></div></div>
+        <div className="elo-match-guide"><h3>Một trận hay bắt đầu từ sự cân bằng</h3><div><span><Crosshair size={18}/></span><p><b>Gặp người cùng trình</b>Ghép trong khoảng chênh lệch 100 Elo.</p></div><div><span><Clock3 size={18}/></span><p><b>Xác nhận trong 30 giây</b>Trận được tạo khi tất cả cùng sẵn sàng.</p></div><div><span><Trophy size={18}/></span><p><b>Mỗi trận, một bước tiến</b>Elo đơn và đôi được tính riêng biệt.</p></div></div>
+      </aside>
+    </div>
   </section>;
 }
 
