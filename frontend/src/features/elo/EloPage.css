@@ -73,3 +73,16 @@
 .elo-erase-dialog textarea { width: 100%; min-height: 90px; resize: vertical; }
 .elo-erase-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
 @media (max-width: 640px) { .elo-admin-form { padding: 20px; } .elo-form-fields { grid-template-columns: 1fr; } .elo-form-scan { align-items: stretch; } .elo-form-footer .btn { width: 100%; } }
+.elo-mode-select { display: grid; gap: .5rem; max-width: 360px; margin-bottom: 1.5rem; }
+.elo-match-teams { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem; margin: 1rem 0; }
+.elo-match-team { padding: 1rem; border: 1px solid #dce4df; border-radius: 12px; background: #f7faf8; }
+.elo-match-team h3 { margin: 0 0 .75rem; }
+.elo-match-team h3 small { font-size: .8rem; font-weight: 400; }
+.elo-match-team ul { list-style: none; padding: 0; margin: 0; }
+.elo-match-team li { display: grid; gap: .3rem; padding: .6rem 0; }
+.elo-match-team li span { font-size: .85rem; color: #475569; }
+.elo-admin-matches { display: grid; gap: 1rem; }
+.elo-score-form { display: flex; align-items: end; flex-wrap: wrap; gap: 1rem; }
+.elo-score-form label { display: grid; gap: .4rem; }
+.elo-score-form input { max-width: 130px; }
+@media (max-width: 600px) { .elo-match-teams { grid-template-columns: 1fr; } }

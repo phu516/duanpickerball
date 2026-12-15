@@ -35,7 +35,8 @@ class EloControllerTest {
         org.mockito.Mockito.when(verifier.consume(org.mockito.Mockito.anyString(), org.mockito.Mockito.eq("test-proof"))).thenReturn(face);
         double[] secondFace = new double[128]; secondFace[0] = 1;
         org.mockito.Mockito.when(verifier.consume(org.mockito.Mockito.anyString(), org.mockito.Mockito.eq("second-proof"))).thenReturn(secondFace);
-        controller = new EloController(jdbc, verifier, org.mockito.Mockito.mock(AuditService.class));
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(new org.springframework.core.io.ClassPathResource("db/migration/V36__doubles_matchmaking.sql")).execute(source);
+        controller = new EloController(jdbc, verifier, org.mockito.Mockito.mock(AuditService.class), new MatchmakingService(jdbc,new org.springframework.jdbc.datasource.DataSourceTransactionManager(source)));
         Arrays.fill(face, 0.1);
     }
 
@@ -201,7 +202,7 @@ class EloControllerTest {
         assertThrows(IllegalArgumentException.class, () -> controller.erasePlayer(a.id(), new EloController.ErasePlayer(" ")));
         controller.erasePlayer(a.id(), new EloController.ErasePlayer("Không còn tham gia"));
         assertNull(controller.poll(secondQueue.ticketId(), secondAuth).opponent());
-        assertThrows(BusinessException.class, () -> controller.poll(firstQueue.ticketId(), playerAuth));
+        assertEquals("CANCELLED", controller.poll(firstQueue.ticketId(), playerAuth).status());
         assertEquals(b.id(), controller.players().getFirst().id());
     }
 }
