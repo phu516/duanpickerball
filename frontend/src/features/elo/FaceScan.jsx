@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, ScanFace, TriangleAlert } from 'lucide-react';
 
 import { createFaceClient } from './faceApi.js';
 
@@ -8,6 +9,20 @@ const prompts = {
   left: 'Quay nhẹ sang trái của bạn',
   right: 'Quay nhẹ sang phải của bạn',
 };
+const poseLabels = { front: 'Nhìn thẳng', left: 'Xoay trái', right: 'Xoay phải' };
+
+export function ScanGuidance({ pose, prompt, error, completed, poses }) {
+  const Icon = error ? TriangleAlert : pose === 'left' ? ArrowLeft : pose === 'right' ? ArrowRight : ScanFace;
+  return <>
+    <div className="elo-scan-steps" role="progressbar" aria-label="Tiến độ quét khuôn mặt" aria-valuemin="0" aria-valuemax="3" aria-valuenow={completed} aria-valuetext={`${completed}/3 bước hoàn tất`}>
+      {poses.map((item, index) => <div key={index} className={`${index < completed ? 'is-complete' : ''}${index === completed ? ' is-current' : ''}`}><span>{index < completed ? <Check size={12}/> : index + 1}</span><b>{poseLabels[item] || `Bước ${index + 1}`}</b></div>)}
+    </div>
+    <div className={`elo-scan-prompt${error ? ' elo-scan-prompt-error' : ''}`} role="status" aria-live="polite" aria-atomic="true">
+      <Icon size={25} aria-hidden="true"/><div><strong>{error ? 'Chưa thể hoàn tất quét' : pose === 'left' ? 'XOAY NHẸ SANG TRÁI' : pose === 'right' ? 'XOAY NHẸ SANG PHẢI' : pose === 'front' ? 'NHÌN THẲNG VÀO CAMERA' : prompt}</strong>
+      <span>{error || (pose === 'left' || pose === 'right' ? `Theo bên ${pose === 'left' ? 'trái' : 'phải'} của bạn. ${prompt !== prompts[pose] ? prompt : 'Giữ đầu ổn định để camera nhận diện.'}` : pose === 'front' ? 'Giữ khuôn mặt trong khung hình, nhìn thẳng phía trước.' : 'Vui lòng chờ trong giây lát.')}</span></div>
+    </div>
+  </>;
+}
 
 export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
   const dialog = useRef(null);
@@ -17,6 +32,8 @@ export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
   const [prompt, setPrompt] = useState('');
   const [error, setError] = useState('');
   const [completed, setCompleted] = useState(0);
+  const [targetPose, setTargetPose] = useState(null);
+  const [scanPoses, setScanPoses] = useState(['front', null, null]);
 
   function stop() {
     active.current?.abort();
@@ -36,6 +53,8 @@ export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
     onStart();
     setError('');
     setCompleted(0);
+    setTargetPose(null);
+    setScanPoses(['front', null, null]);
     setPrompt('Đang mở camera…');
     if (!dialog.current.open) dialog.current.showModal();
     try {
@@ -59,6 +78,8 @@ export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
         });
       }
       const { challenge, pose } = await post('/challenge/' + purpose, signal);
+      setTargetPose(pose);
+      setScanPoses(current => current.map((item, index) => index === 0 ? pose : item));
       setPrompt(prompts[pose]);
       const canvas = document.createElement('canvas');
       canvas.width = Math.min(480, preview.videoWidth);
@@ -76,10 +97,13 @@ export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
         if (step.proof) {
           media.getTracks().forEach(track => track.stop());
           setPrompt('Đang xác minh…');
+          setTargetPose(null);
           await onVerified(step.proof, signal);
           if (!signal.aborted) dialog.current?.close();
           return;
         }
+        setTargetPose(step.pose);
+        setScanPoses(current => current.map((item, index) => index === step.completed ? step.pose : item));
         setPrompt(step.hint || prompts[step.pose]);
       }
     } catch (err) {
@@ -96,10 +120,7 @@ export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
       <div className="elo-camera-dialog">
         <div className="elo-camera-heading"><h2>Quét khuôn mặt</h2><button type="button" className="elo-camera-close" aria-label="Đóng camera" onClick={() => dialog.current.close()}>×</button></div>
         <video ref={video} playsInline muted autoPlay/>
-        <div className="elo-scan-progress" role="progressbar" aria-label="Tiến độ quét khuôn mặt" aria-valuemin="0" aria-valuemax="3" aria-valuenow={completed}>
-          {[0, 1, 2].map(index => <span key={index} className={index < completed ? 'complete' : ''}/>) }
-        </div>
-        <p className={`elo-scan-prompt${error ? ' elo-scan-prompt-error' : ''}`} role="status" aria-live="polite">{error || prompt}</p>
+        <ScanGuidance pose={targetPose} prompt={prompt} error={error} completed={completed} poses={scanPoses}/>
         {error && <button type="button" className="btn primary" onClick={scan}>Quét lại</button>}
       </div>
     </dialog>
