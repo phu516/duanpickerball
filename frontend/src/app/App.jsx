@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
+import { ArrowDownRight, ArrowRight, CalendarDays, CalendarRange, Clock3, ShoppingBag, Ticket, UsersRound } from 'lucide-react';
 import MainLayout from '../layouts/MainLayout';
-import { apiUrl, cachedApi, getCached, prefetchApi } from '../shared/api/apiClient';
+import { api, apiUrl, cachedApi, getCached, prefetchApi } from '../shared/api/apiClient';
 import { defaultBookingSelection } from '../features/bookings/defaultBookingSelection';
 import { navigate, useRoute } from './router';
 import { usePlayerAuth } from '../features/auth/PlayerAuthContext';
@@ -21,8 +22,16 @@ import EloPage from '../features/elo/EloPage';
 import PlayerAuthPage from '../features/auth/pages/PlayerAuthPage';
 import PlayerProfilePage from '../features/auth/pages/PlayerProfilePage';
 import './hero-banner.css';
+import './home.css';
+import heroPhoto from '../assets/picklezone-rally.webp';
 
 const AdminPage = lazy(() => import('../features/auth/pages/AdminPage'));
+
+const homeLinks = [
+  { href: '#/booking-lookup', title: 'Tra cứu phiếu', description: 'Mở phiếu bằng mã đặt sân', icon: Ticket },
+  { href: '#/my-bookings', title: 'Lịch đặt của tôi', description: 'Xem lại các sân đã đặt', icon: CalendarRange },
+  { href: '#/products', title: 'Cửa hàng', description: 'Vợt, phụ kiện và thức uống', icon: ShoppingBag },
+];
 
 function HomePage() {
   const [banner, setBanner] = useState(() => getCached('/hero/banner') ?? null);
@@ -62,19 +71,47 @@ function HomePage() {
     timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit',
     day: '2-digit', month: '2-digit', year: 'numeric',
   });
-  return <>
-    <section className="hero"><div className="container hero-grid">
-      <div><span className="eyebrow">PICKLEBALL · SHOP · COURTS</span><h1>Sẵn sàng cho<br/><em>mọi trận đấu.</em></h1><p>Chọn sân, chọn giờ, mua vợt hay gọi nước uống đến tận sân — tất cả trong một nơi.</p><div className="button-row"><a className="btn primary" href="#/courts">Đặt sân ngay →</a><a className="btn outline" href="#/products">Khám phá cửa hàng</a></div><div className="hero-facts"><span><b>06 sân</b> ban đầu</span><span><b>30 phút</b> giữ sân chờ cọc</span><span><b>01 giờ</b> tối thiểu</span></div></div>
-      {banner ? <article className="hero-event">
-        <div className="hero-event-image"><img src={apiUrl(`/hero/banner/image?v=${encodeURIComponent(banner.updatedAt)}`)} alt={`Banner ${banner.title}`}/></div>
-        <div className="hero-event-info"><span className="hero-event-label">GIẢI ĐẤU TẠI PICKLEZONE</span><h2>{banner.title}</h2><time dateTime={`${banner.eventStartAt}+07:00`}>{eventTime}</time>{registrationOpen && <button type="button" className="hero-event-register" onClick={() => setRegistrationDialogOpen(true)}>Đăng ký tham gia</button>}<p>{banner.summary}</p>{banner.linkUrl && <a href={banner.linkUrl} target="_blank" rel="noopener noreferrer">Xem chi tiết →</a>}</div>
-      </article> : <div className="hero-court"><div className="court-marking"><i/><i/><i/></div><div className="hero-ball">🏓</div><div className="hero-note"><b>PickleZone Court</b><small>06:00–23:00 · Mỗi ngày</small></div></div>}
-    </div></section>
-    <div className="container perks"><div><b>01 / Đặt sân nhanh</b><p>Đăng nhập để kiểm tra lịch trống, xem giá và đặt sân.</p></div><div><b>02 / Cửa hàng chung</b><p>Vợt, quần áo, phụ kiện và nước uống trong cùng giỏ hàng.</p></div><div><b>03 / Giao đến sân</b><p>Nhân viên mang sản phẩm đến sân khi bạn đang chơi.</p></div></div>
+  return <div className="home-page">
+    <section className="container home-hero" aria-labelledby="home-title">
+      <div className="home-hero-copy">
+        <span className="home-hero-label">Pickleball cùng PickleZone</span>
+        <h1 id="home-title">Hẹn nhau<br/><span>trên sân.</span></h1>
+        <p>Chọn khung giờ, đặt sân cùng bạn bè hoặc tìm trận đơn và đôi theo điểm Elo.</p>
+        <div className="home-hero-actions">
+          <a className="home-action home-action-primary" href="#/courts"><CalendarDays size={19} aria-hidden="true"/> Đặt sân <ArrowRight size={18} aria-hidden="true"/></a>
+          <a className="home-action home-action-secondary" href="#/elo"><UsersRound size={19} aria-hidden="true"/> Tìm trận</a>
+        </div>
+        <div className="home-hero-hours"><Clock3 size={16} aria-hidden="true"/> Mở cửa mỗi ngày · 06:00–23:00</div>
+      </div>
+      <div className="home-hero-photo">
+        <img src={heroPhoto} alt="Hai vận động viên phối hợp đón bóng trên sân pickleball" fetchPriority="high"/>
+      </div>
+    </section>
+    <nav className="container home-quick-links" aria-label="Liên kết nhanh">
+      {homeLinks.map(({ href, title, description, icon: Icon }) => (
+        <a className="home-shortcut" key={href} href={href}>
+          <span className="home-shortcut-icon"><Icon size={23} aria-hidden="true"/></span>
+          <span><strong>{title}</strong><small>{description}</small></span>
+          <ArrowDownRight className="home-shortcut-arrow" size={19} aria-hidden="true"/>
+        </a>
+      ))}
+    </nav>
+    {banner && <article className="container hero-event">
+      <div className="hero-event-image"><img src={apiUrl(`/hero/banner/image?v=${encodeURIComponent(banner.updatedAt)}`)} alt={`Banner ${banner.title}`} loading="lazy"/></div>
+      <div className="hero-event-info">
+        <span className="hero-event-label">Giải đấu PickleZone</span>
+        <h2>{banner.title}</h2>
+        <time dateTime={`${banner.eventStartAt}+07:00`}>{eventTime}</time>
+        {banner.summary && <p>{banner.summary}</p>}
+        <div className="hero-event-actions">
+          {registrationOpen && <button type="button" className="btn primary" onClick={() => setRegistrationDialogOpen(true)}>Đăng ký tham gia</button>}
+          {banner.linkUrl && <a className="text-link" href={banner.linkUrl} target="_blank" rel="noopener noreferrer">Xem chi tiết <ArrowRight size={17} aria-hidden="true"/></a>}
+        </div>
+      </div>
+    </article>}
     <ProductsPage featured/>
-    <section className="container callout"><div><span className="eyebrow">ĐÃ CÓ LỊCH CHƠI?</span><h2>Chọn thêm sân cho đồng đội.</h2><p>Một khách có thể tạo nhiều phiếu. Mỗi phiếu đặt một sân và khung giờ riêng.</p></div><a className="btn light" href="#/courts">Xem lịch sân →</a></section>
     {registrationDialogOpen && <RegistrationDialog onClose={() => setRegistrationDialogOpen(false)}/>}
-  </>;
+  </div>;
 }
 
 const tournamentCategories = ['Đơn nam', 'Đơn nữ', 'Đôi nam', 'Đôi nữ', 'Đôi nam nữ'];

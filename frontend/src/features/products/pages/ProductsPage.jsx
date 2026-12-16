@@ -55,8 +55,15 @@ export default function ProductsPage({ featured = false }) {
     try { await add(variantId, item.name, 1, item.variants?.find(variant => variant.id === Number(variantId)) || item); }
     catch (error) { setMessage(error.message); }
   }
-  return <section className="container section">
-    <div className="eyebrow">PICKLEZONE SHOP</div><div className="section-heading"><div><h1>{featured ? 'Trang bị cho trận đấu' : 'Cửa hàng pickleball'}</h1><p>Vợt, trang phục, phụ kiện và nước uống đều nằm trong một cửa hàng.</p></div>{featured && <a className="text-link" href="#/products">Xem tất cả <ArrowRight size={18}/></a>}</div>
+  return <section className={featured ? 'container section home-featured' : 'container section'}>
+    {!featured && <div className="eyebrow">PICKLEZONE SHOP</div>}
+    <div className="section-heading">
+      <div>
+        {featured ? <h2>Trang bị cho trận đấu</h2> : <h1>Cửa hàng pickleball</h1>}
+        <p>Vợt, trang phục, phụ kiện và nước uống.</p>
+      </div>
+      {featured && <a className="text-link" href="#/products">Xem cửa hàng <ArrowRight size={18} aria-hidden="true"/></a>}
+    </div>
     {!featured && <div className="filter-row"><input value={keyword} onChange={e => setKeyword(e.target.value)} placeholder="Tìm sản phẩm…"/><div>{categories.map(name => <button key={name} className={category === name ? 'chip active' : 'chip'} onClick={() => setCategory(name)}>{name}</button>)}</div></div>}
     {message && <p className="inline-message">{message}</p>}
     {loading && <p role="status">Đang tải sản phẩm…</p>}
