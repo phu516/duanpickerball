@@ -2,7 +2,8 @@
   --home-ink: #112a37;
   --home-navy: #0c2837;
   --home-muted: #50626c;
-  --home-lime: #d8f678;
+  --home-blue: #006194;
+  --home-blue-light: #8ed6ff;
   --home-border: #dce6e9;
   padding-top: clamp(18px, 3vw, 40px);
 }
@@ -41,7 +42,7 @@
 .home-hero-label::before {
   width: 22px;
   height: 2px;
-  background: var(--home-lime);
+  background: var(--home-blue-light);
   content: '';
 }
 
@@ -54,7 +55,7 @@
   word-spacing: .035em;
 }
 
-.home-hero h1 span { color: var(--home-lime); }
+.home-hero h1 span { color: var(--home-blue-light); }
 
 .home-hero p {
   max-width: 33ch;
@@ -86,11 +87,12 @@
 }
 
 .home-action-primary {
-  background: var(--home-lime);
-  color: var(--home-navy);
+  border-color: #48a9de;
+  background: var(--home-blue);
+  color: #fff;
 }
 
-.home-action-primary:hover { background: #edfbb9; }
+.home-action-primary:hover { background: #004b73; }
 
 .home-action-secondary {
   border-color: #6e8794;
