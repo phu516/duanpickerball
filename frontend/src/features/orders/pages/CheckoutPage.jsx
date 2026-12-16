@@ -9,11 +9,11 @@ import { money, orderTokenKey } from '../../../shared/utils/format';
 import { navigate } from '../../../app/router';
 import { bookingProofs, checkoutRequest, rememberOrderCheckout, loadCheckoutContext } from '../orderCheckout';
 import { paymentQr } from '../../payments/paymentQr';
-import { mobileBankOs } from '../../payments/mobileBank';
+import { mobileBankCheckoutOs } from '../../payments/mobileBank';
 import './CheckoutPage.css';
 
 export default function CheckoutPage() {
-  const phoneCheckout = Boolean(mobileBankOs());
+  const phoneCheckout = Boolean(mobileBankCheckoutOs());
   const { cart, setCart, cartLoading, cartSyncing, cartBlocked, isCartPending } = useCart();
   const { user } = usePlayerAuth();
   const [form, setForm] = useState({ name: '', phone: '', email: '', deliveryAddress: '', bookingCode: '' });

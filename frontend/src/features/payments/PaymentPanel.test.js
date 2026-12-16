@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { transformWithEsbuild } from 'vite';
+import { paymentQr } from './paymentQr.js';
 
 // Render the actual component without a browser. Flatten only the portal so
 // its dialog content can be inspected by the server renderer.
@@ -41,19 +42,26 @@ test('checkout suppresses its success dialog; only the receipt renders one Hoàn
   }
 });
 
-test('phone checkout shows bank selection without rendering QR or hosted QR fallback', async () => {
+test('phone checkout shows a payable QR and save link for new and existing transactions', async () => {
   const PaymentPanel = await loadPanel();
   const originalWindow = globalThis.window;
   globalThis.window = { navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' } };
   try {
     const payment = { paymentId: 21, status: 'PENDING', provider: 'ZALOPAY', amount: 36000,
       qrCode: 'qr-data', paymentUrl: 'https://example.com/checkout', expiresAt: '2099-01-01T00:00:00Z' };
-    const html = renderToStaticMarkup(React.createElement(PaymentPanel, { payment, token: 'guest-token' }));
-    assert.match(html, /Chọn ngân hàng/);
-    assert.doesNotMatch(html, /Mã QR|Đang chuẩn bị mã QR|payment-qr|example.com\/checkout/);
-    const oldPayos = renderToStaticMarkup(React.createElement(PaymentPanel, { payment: { ...payment, provider: 'PAYOS' } }));
-    assert.match(oldPayos, /Giao dịch này đã được tạo bằng QR trước đó/);
-    assert.doesNotMatch(oldPayos, /payment-qr|Quét mã QR/);
+    for (const provider of ['PAYOS', 'ZALOPAY']) {
+      const pending = { ...payment, provider };
+      await paymentQr.prepare(pending);
+      const html = renderToStaticMarkup(React.createElement(PaymentPanel, { payment: pending, token: 'guest-token' }));
+      assert.match(html, /<img class="payment-qr"/);
+      assert.match(html, /download="picklezone-qr-21.png"/);
+      assert.match(html, /Lưu mã QR/);
+      assert.doesNotMatch(html, /Chọn ngân hàng/);
+    }
+    const expired = { ...payment, expiresAt: '2000-01-01T00:00:00Z' };
+    const html = renderToStaticMarkup(React.createElement(PaymentPanel, { payment: expired }));
+    assert.match(html, /Đã hết thời gian thanh toán/);
+    assert.doesNotMatch(html, /<img|download=/);
   } finally {
     if (originalWindow === undefined) delete globalThis.window;
     else globalThis.window = originalWindow;

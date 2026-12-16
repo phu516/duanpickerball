@@ -5,10 +5,10 @@ import { paymentApi } from '../../payments/api/paymentApi';
 import PaymentPanel from '../../payments/PaymentPanel';
 import { money, orderTokenKey } from '../../../shared/utils/format';
 import { getOrderCheckout, clearOrderCheckout } from '../orderCheckout';
-import { mobileBankOs } from '../../payments/mobileBank';
+import { mobileBankCheckoutOs } from '../../payments/mobileBank';
 
 export default function OrderDetailPage({ code }) {
-  const phoneCheckout = Boolean(mobileBankOs());
+  const phoneCheckout = Boolean(mobileBankCheckoutOs());
   const token = sessionStorage.getItem(orderTokenKey(code));
   const initial = getOrderCheckout(code);
   const preparedCheckout = useRef(initial);
@@ -68,8 +68,8 @@ export default function OrderDetailPage({ code }) {
       const created = payment?.status === 'PENDING' ? payment : await paymentApi.order(code, token);
       setPayment(created);
       setPaymentOpen(true);
-      setMessage(created.provider === 'ZALOPAY' ? 'Chọn ngân hàng để thanh toán trên điện thoại.'
-        : created.provider === 'PAYOS' && !phoneCheckout ? 'Quét QR để thanh toán đơn hàng.' : 'Đã mở khoản thanh toán.');
+      setMessage(created.provider === 'ZALOPAY' && phoneCheckout ? 'Chọn ngân hàng để thanh toán trên điện thoại.'
+        : ['PAYOS', 'ZALOPAY'].includes(created.provider) ? 'Dùng mã QR để thanh toán đơn hàng.' : 'Đã mở khoản thanh toán.');
     } catch (error) { setMessage(error.message); }
     finally { startingPayment.current = false; setPaymentBusy(false); }
   }

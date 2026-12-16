@@ -6,4 +6,8 @@ export function mobileBankOs() {
   return null;
 }
 
-export const mobileBankQuery = () => mobileBankOs() ? '?mobileBank=true' : '';
+export function mobileBankCheckoutOs(enabled = import.meta.env?.VITE_ZALOPAY_MOBILE_BANK === 'true') {
+  return enabled ? mobileBankOs() : null;
+}
+
+export const mobileBankQuery = () => mobileBankCheckoutOs() ? '?mobileBank=true' : '';

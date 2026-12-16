@@ -6,10 +6,10 @@ import PaymentPanel from '../../payments/PaymentPanel';
 import { guestBookingApi } from '../api/guestBookingApi';
 import { bookingCheckout } from '../../payments/bookingCheckout';
 import { isConfirmedBooking, queuePaymentSuccess } from '../../payments/bookingPaymentFlow';
-import { mobileBankOs } from '../../payments/mobileBank';
+import { mobileBankCheckoutOs } from '../../payments/mobileBank';
 
 export default function BookingPaymentPage({ code }) {
-  const phoneCheckout = Boolean(mobileBankOs());
+  const phoneCheckout = Boolean(mobileBankCheckoutOs());
   const token = sessionStorage.getItem(bookingTokenKey(code));
   const [booking, setBooking] = useState(null);
   const [payment, setPayment] = useState(null);

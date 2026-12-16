@@ -2,14 +2,15 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { paymentQr, paymentQrKey } from './paymentQr';
 import { paymentApi } from './api/paymentApi';
-import { mobileBankOs } from './mobileBank';
+import { mobileBankCheckoutOs, mobileBankOs } from './mobileBank';
 import { localTime, money } from '../../shared/utils/format';
 import './PaymentPanel.css';
 
 export default function PaymentPanel({ payment, token, onSandboxComplete, modal = false, isOpen = false, onClose, showSuccess = true }) {
   const mobileOs = mobileBankOs();
-  const phonePayment = Boolean(mobileOs && ['PAYOS', 'ZALOPAY'].includes(payment?.provider));
-  const showQr = !phonePayment && ['PAYOS', 'ZALOPAY'].includes(payment?.provider);
+  const bankCheckoutOs = mobileBankCheckoutOs();
+  const bankCheckout = Boolean(bankCheckoutOs && payment?.provider === 'ZALOPAY');
+  const showQr = !bankCheckout && ['PAYOS', 'ZALOPAY'].includes(payment?.provider);
   const qrKey = showQr ? paymentQrKey(payment) : '';
   const [qrState, setQrState] = useState({ key: '', image: '', error: false });
   const qrImage = showQr ? paymentQr.get(payment) || (qrState.key === qrKey ? qrState.image : '') : '';
@@ -18,17 +19,17 @@ export default function PaymentPanel({ payment, token, onSandboxComplete, modal 
   const [bankRetry, setBankRetry] = useState(0);
 
   useEffect(() => {
-    if (!payment || payment.provider !== 'ZALOPAY' || payment.status !== 'PENDING'
-        || !token || !mobileOs || modal && !isOpen) return undefined;
+    if (!bankCheckout || payment.status !== 'PENDING'
+        || !token || modal && !isOpen) return undefined;
     let active = true;
     setBankState({ paymentId: payment.paymentId, loading: true, items: [], error: '' });
-    paymentApi.bankLinks(payment, token, mobileOs)
+    paymentApi.bankLinks(payment, token, bankCheckoutOs)
       .then(items => { if (active) setBankState({ paymentId: payment.paymentId, loading: false, items,
         error: items.length ? '' : 'Chưa có ngân hàng hỗ trợ thanh toán nhanh cho giao dịch này.' }); })
       .catch(() => { if (active) setBankState({ paymentId: payment.paymentId, loading: false, items: [],
         error: 'Chưa tải được danh sách ngân hàng. Vui lòng thử lại.' }); });
     return () => { active = false; };
-  }, [payment?.paymentId, payment?.provider, payment?.status, token, mobileOs, modal, isOpen, bankRetry]);
+  }, [payment?.paymentId, payment?.status, token, bankCheckout, bankCheckoutOs, modal, isOpen, bankRetry]);
 
   useEffect(() => {
     let active = true;
@@ -77,7 +78,7 @@ export default function PaymentPanel({ payment, token, onSandboxComplete, modal 
       <p>Chế độ thử nghiệm; chưa thu tiền thật.</p>
       <button type="button" className="btn primary" onClick={onSandboxComplete}>Xác nhận thanh toán thử</button>
     </>}
-    {payment.status === 'PENDING' && payment.provider === 'ZALOPAY' && mobileOs && <div className="payment-mobile-banks">
+    {payment.status === 'PENDING' && bankCheckout && <div className="payment-mobile-banks">
       {expired ? <p className="inline-message error">Đã hết thời gian thanh toán. Hệ thống đang kiểm tra trạng thái giao dịch.</p>
         : <>
           <p>Chọn ngân hàng để mở ứng dụng và xác nhận thanh toán {money(payment.amount)}.</p>
@@ -89,13 +90,17 @@ export default function PaymentPanel({ payment, token, onSandboxComplete, modal 
           <small>Phiếu hoặc đơn chỉ được xác nhận sau khi cổng thanh toán báo đã nhận tiền.</small>
         </>}
     </div>}
-    {payment.status === 'PENDING' && payment.provider === 'PAYOS' && mobileOs && <p className="inline-message" role="status">Giao dịch này đã được tạo bằng QR trước đó nên chưa thể đổi sang chọn ngân hàng. Vui lòng chờ giao dịch hết hạn rồi tạo lại, hoặc mở mã trên máy tính để thanh toán.</p>}
     {payment.status === 'PENDING' && showQr && <div>
       {expired ? <p className="inline-message error">Đã hết thời gian thanh toán. Hệ thống đang kiểm tra trạng thái giao dịch.</p>
-        : <p>Quét mã QR bằng ứng dụng ngân hàng. Còn {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')} để thanh toán.</p>}
+        : <p>{mobileOs ? 'Lưu mã QR rồi chọn ảnh trong ứng dụng ngân hàng có hỗ trợ, hoặc quét mã bằng thiết bị khác.' : 'Quét mã QR bằng ứng dụng ngân hàng.'}
+          {secondsLeft !== null && <> Còn {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, '0')} để thanh toán.</>}</p>}
       {!expired && <div className="payment-checkout-body">
-        {qrImage ? <img className="payment-qr" src={qrImage} width="280" height="280" alt={`Mã QR thanh toán ${money(payment.amount)}`}/>
-          : <div className="payment-qr payment-qr-placeholder" role="status">{qrState.key === qrKey && qrState.error ? 'Chưa hiển thị được QR. Vui lòng mở lại thanh toán.' : 'Đang chuẩn bị mã QR…'}</div>}
+        <div className="payment-qr-actions">
+          {qrImage ? <>
+            <img className="payment-qr" src={qrImage} width="280" height="280" alt={`Mã QR thanh toán ${money(payment.amount)}`}/>
+            {mobileOs && <a className="btn outline" href={qrImage} download={`picklezone-qr-${payment.paymentId}.png`}>Lưu mã QR</a>}
+          </> : <div className="payment-qr payment-qr-placeholder" role="status">{!qrKey || qrState.key === qrKey && qrState.error ? 'Chưa hiển thị được QR. Vui lòng mở lại thanh toán.' : 'Đang chuẩn bị mã QR…'}</div>}
+        </div>
         <div className="payment-checkout-details">
           {payment.accountName && <p><span>Người nhận</span><b>{payment.accountName}</b></p>}
           {payment.accountNumber && <p><span>Số tài khoản</span><b>{payment.accountNumber}</b></p>}
