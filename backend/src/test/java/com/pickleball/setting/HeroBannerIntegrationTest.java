@@ -20,6 +20,7 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -82,5 +83,15 @@ class HeroBannerIntegrationTest {
         controller.save(mapper.writeValueAsString(expired), null);
         assertEquals(HttpStatus.NO_CONTENT, controller.publicBanner().getStatusCode());
         assertNotNull(controller.adminBanner().getBody());
+        MockMvcBuilders.standaloneSetup(controller).build()
+                .perform(delete("/api/v1/admin/hero/banner")).andExpect(status().isNoContent());
+        assertEquals(HttpStatus.NO_CONTENT, controller.adminBanner().getStatusCode());
+        assertEquals(HttpStatus.NO_CONTENT, controller.publicBanner().getStatusCode());
+        assertEquals(HttpStatus.NOT_FOUND, controller.adminImage().getStatusCode());
+        assertEquals(HttpStatus.NO_CONTENT, controller.remove().getStatusCode());
+        assertThrows(IllegalArgumentException.class, () -> controller.save(mapper.writeValueAsString(active), null));
+        controller.save(mapper.writeValueAsString(active), image);
+        controller.save(mapper.writeValueAsString(active), image);
+        assertEquals(HttpStatus.OK, controller.publicBanner().getStatusCode());
     }
 }

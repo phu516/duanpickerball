@@ -1,3 +1,4 @@
+import TournamentPromotion from '../../tournament/TournamentPromotion';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MapPin, X } from 'lucide-react';
@@ -180,6 +181,7 @@ export default function CourtsPage() {
 
   return <div className="container section"><div className="eyebrow">PICKLEZONE COURTS</div><h1>Chọn sân cho trận tiếp theo</h1><p>Mỗi phiếu đặt một sân; bạn có thể tạo bao nhiêu phiếu tùy thích.</p>
     {error && <p className="inline-message error">{error}</p>}
+    <TournamentPromotion compact/>
     <div className="court-availability-controls">
       <div><h2>Kiểm tra sân còn trống</h2><p>Chọn ngày và khung giờ muốn chơi trước khi chọn sân.</p></div>
       <div className="court-availability-fields">

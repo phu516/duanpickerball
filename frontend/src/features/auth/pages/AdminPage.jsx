@@ -1,4 +1,5 @@
 import { orderStatusLabel, fulfillmentLabel, paymentStatusLabel, paymentPurposeLabel, paymentProviderLabel } from '../../../shared/utils/labels';
+import MainLayout from '../../../layouts/MainLayout';
 import { useEffect, useRef, useState } from 'react';
 import { api, apiUrl, prefetchApi, resetCsrf } from '../../../shared/api/apiClient';
 import { adminBookingApi } from '../../bookings/api/adminBookingApi';
@@ -16,6 +17,7 @@ import './AdminPage.css';
 
 export default function AdminPage() {
   const [admin, setAdmin] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [credentials, setCredentials] = useState({ username: '', password: '' });
   const [tab, setTab] = useState('bookings');
   const [courts, setCourts] = useState([]);
@@ -136,8 +138,23 @@ export default function AdminPage() {
       await api('/admin/auth/login', { method: 'POST', body: new URLSearchParams(credentials), form: true });
       resetCsrf('admin');
       await api('/admin/me');
+      setCredentials({ username: '', password: '' });
       setAdmin(true); refresh();
     } catch (e) { setMessage(e.message); }
+  }
+  async function logoutAdmin() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setMessage('');
+    try {
+      await api('/admin/auth/logout', { method: 'POST' });
+      resetCsrf('admin');
+      setAdmin(false);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setLoggingOut(false);
+    }
   }
   async function run(action) { try { await action(); await refresh(); notifyProductsChanged(); setMessage('Đã cập nhật.'); } catch (e) { setMessage(e.message); } }
   async function runOrderAction(id, actionPath, body) {
@@ -172,8 +189,8 @@ export default function AdminPage() {
     });
     return saved;
   }
-  if (!admin) return <section className="container section narrow"><span className="eyebrow">KHU VỰC QUẢN LÝ</span><h1>Đăng nhập admin</h1><p>Đăng nhập bằng tài khoản quản trị để quản lý sân và đơn hàng.</p>{message && <p className="inline-message error">{message}</p>}<form className="detail-card form-stack" onSubmit={login}><label>Tài khoản<input autoComplete="username" value={credentials.username} onChange={e => setCredentials({ ...credentials, username: e.target.value })}/></label><label>Mật khẩu<input type="password" autoComplete="current-password" value={credentials.password} onChange={e => setCredentials({ ...credentials, password: e.target.value })}/></label><button className="btn primary">Đăng nhập</button></form></section>;
-  return <section className="container section admin"><div className="section-heading"><div><span className="eyebrow">PICKLEZONE MANAGER</span><h1>Quản lý cửa hàng & sân</h1></div><button className="btn outline" onClick={() => run(async () => { await api('/admin/auth/logout', { method: 'POST' }); resetCsrf('admin'); setAdmin(false); })}>Đăng xuất</button></div>{message && <p className="inline-message">{message}</p>}
+  if (!admin) return <MainLayout adminArea><section className="container section narrow"><span className="eyebrow">KHU VỰC QUẢN LÝ</span><h1>Đăng nhập admin</h1><p>Đăng nhập bằng tài khoản quản trị để quản lý sân và đơn hàng.</p>{message && <p className="inline-message error">{message}</p>}<form className="detail-card form-stack" onSubmit={login}><label>Tài khoản<input autoComplete="username" value={credentials.username} onChange={e => setCredentials({ ...credentials, username: e.target.value })}/></label><label>Mật khẩu<input type="password" autoComplete="current-password" value={credentials.password} onChange={e => setCredentials({ ...credentials, password: e.target.value })}/></label><button className="btn primary">Đăng nhập</button></form></section></MainLayout>;
+  return <MainLayout adminArea adminLogout={logoutAdmin} adminLoggingOut={loggingOut}><section className="container section admin"><div className="section-heading"><div><span className="eyebrow">PICKLEZONE MANAGER</span><h1>Quản lý cửa hàng & sân</h1></div></div>{message && <p className="inline-message">{message}</p>}
     <div className="stats"><div><b>{courts.length}</b><span>Sân</span></div><div><b>{bookings.length}</b><span>Phiếu</span></div><div><b>{orders.length}</b><span>Đơn</span></div><div><b>{products.length}</b><span>Sản phẩm</span></div></div>
     <div className="tabs">{[['bookings','Phiếu sân'],['courts','Sân & giá'],['orders','Đơn hàng'],['products','Sản phẩm'],['analytics','Thống kê'],['loans','Phụ kiện khách hàng mượn'],['payments','Thanh toán'],['hero','Giải đấu'],['elo','Elo']].map(([key, label]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
     {tab === 'analytics' && <AdminAnalytics/>}
@@ -198,5 +215,5 @@ export default function AdminPage() {
     })}</tbody></table></div></div>}
     {tab === 'products' && <ProductManager products={products} categories={categories} onChanged={async () => setProducts(await api('/admin/products'))}/>}
     {tab === 'payments' && <div className="table-card"><h2>Giao dịch</h2><div className="table-scroll"><table><thead><tr><th>ID</th><th>Tạo lúc</th><th>Phiếu / đơn</th><th>Mục đích</th><th>Kênh</th><th>Số tiền</th><th>Trạng thái</th><th>Nhận tiền</th><th>Tham chiếu</th></tr></thead><tbody>{newestPayments.map(item => <tr key={item.paymentId}><td>#{item.paymentId}</td><td>{localTime(item.createdAt)}</td><td>{item.bookingCode || item.orderCode || '—'}</td><td>{paymentPurposeLabel(item.purpose)}</td><td>{paymentProviderLabel(item.provider)}</td><td>{money(item.amount)}</td><td><span className="badge">{paymentStatusLabel(item.status)}</span></td><td>{item.paidAt ? localTime(item.paidAt) : '—'}</td><td>{item.providerReference || '—'}</td></tr>)}</tbody></table></div></div>}
-  </section>;
+  </section></MainLayout>;
 }

@@ -34,6 +34,7 @@ public class PlayerAuthController {
         result.put("username", account.getUsername());
         result.put("fullName", account.getFullName() == null ? "" : account.getFullName());
         result.put("phone", account.getPhone() == null ? "" : account.getPhone());
+        result.put("email", account.getEmail() == null ? "" : account.getEmail());
         result.put("role", "PLAYER");
 
         Long playerId = account.getEloPlayerId();

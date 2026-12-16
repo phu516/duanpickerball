@@ -5,7 +5,7 @@ import { navigate } from '../app/router';
 import { usePlayerAuth } from '../features/auth/PlayerAuthContext';
 import './MainLayout.css';
 
-export default function MainLayout({ children }) {
+export default function MainLayout({ children, adminArea = false, adminLogout, adminLoggingOut = false }) {
   const { cart } = useCart();
   const { user, logout } = usePlayerAuth();
   const [logoutError, setLogoutError] = useState('');
@@ -14,7 +14,17 @@ export default function MainLayout({ children }) {
     <header className="site-header"><div className="container nav">
       <a className="logo" href="#/">◉ Pickle<span>Zone</span></a>
       <nav><a href="#/"><House size={17}/> Trang chủ</a><a href="#/courts"><CalendarDays size={17}/> Đặt sân</a><a href="#/products"><Search size={17}/> Cửa hàng</a><a href="#/elo">Tìm trận</a></nav>
-      <div className="nav-actions">{user && <a href="#/cart"><ShoppingBag size={18}/> Giỏ hàng <b>{count}</b></a>}{user === undefined ? null : user ? <details className="player-account-menu"><summary className="player-nav-name" aria-label="Mở menu tài khoản"><UserRound size={18}/> {user.fullName || user.username}</summary><div className="player-account-dropdown"><a href="#/profile">Hồ sơ của tôi</a><a href="#/my-bookings">Lịch đặt sân của tôi</a><button type="button" className="player-nav-logout" onClick={() => logout().then(() => { setLogoutError(''); navigate('/'); }).catch(error => setLogoutError(error.message))}><LogOut size={17} aria-hidden="true"/> Đăng xuất</button></div></details> : <a href="#/login"><UserRound size={18}/> Đăng nhập</a>}</div>
+      <div className="nav-actions">
+        {adminArea ? adminLogout && <details className="player-account-menu">
+          <summary className="admin-account-icon" aria-label="Mở menu tài khoản Admin"><UserRound size={20} aria-hidden="true"/></summary>
+          <div className="player-account-dropdown">
+            <button type="button" disabled={adminLoggingOut} onClick={adminLogout}><LogOut size={17} aria-hidden="true"/> {adminLoggingOut ? 'Đang đăng xuất…' : 'Đăng xuất'}</button>
+          </div>
+        </details> : <>
+          {user && <a href="#/cart"><ShoppingBag size={18}/> Giỏ hàng <b>{count}</b></a>}
+          {user === undefined ? null : user ? <details className="player-account-menu"><summary className="player-nav-name" aria-label="Mở menu tài khoản"><UserRound size={18}/> {user.fullName || user.username}</summary><div className="player-account-dropdown"><a href="#/profile">Hồ sơ của tôi</a><a href="#/my-bookings">Lịch đặt sân của tôi</a><button type="button" className="player-nav-logout" onClick={() => logout().then(() => { setLogoutError(''); navigate('/'); }).catch(error => setLogoutError(error.message))}><LogOut size={17} aria-hidden="true"/> Đăng xuất</button></div></details> : <a href="#/login"><UserRound size={18}/> Đăng nhập</a>}
+        </>}
+      </div>
     </div></header>
     {logoutError && <p className="inline-message error container" role="alert">{logoutError}</p>}
     <main>{children}</main>

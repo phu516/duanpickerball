@@ -4,7 +4,6 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.URI;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -13,6 +12,8 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -56,7 +57,13 @@ public class HeroBannerController {
         LocalDateTime now = LocalDateTime.now(LOCAL_ZONE);
         if (banner == null || !banner.enabled() || now.isBefore(parseTime(banner.visibleFrom()))
                 || now.isAfter(parseTime(banner.visibleUntil()))) return ResponseEntity.notFound().build();
-        return savedImage(CacheControl.maxAge(Duration.ofDays(7)).cachePublic());
+        return savedImage(CacheControl.noStore());
+    }
+
+    @DeleteMapping("/admin/hero/banner")
+    public ResponseEntity<Void> remove() {
+        jdbc.update("delete from hero_banner where id=1");
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/admin/hero/banner/image")
@@ -72,6 +79,7 @@ public class HeroBannerController {
     }
 
     @PostMapping(value = "/admin/hero/banner", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Transactional
     public Banner save(@RequestPart("details") String json,
                        @RequestPart(value = "image", required = false) MultipartFile file) throws IOException {
         Details details;
@@ -85,29 +93,32 @@ public class HeroBannerController {
             if (file.getSize() > MAX_IMAGE_BYTES) throw new IllegalArgumentException("Ảnh phải nhỏ hơn 5 MB");
             bytes = file.getBytes();
             contentType = detectImageType(bytes);
-        } else if (savedBanner() == null) {
-            throw new IllegalArgumentException("Vui lòng chọn ảnh banner");
         }
 
         LocalDateTime updatedAt = LocalDateTime.now(LOCAL_ZONE);
         LocalDateTime eventStartAt = parseTime(details.eventStartAt());
         LocalDateTime visibleFrom = parseTime(details.visibleFrom());
         LocalDateTime visibleUntil = parseTime(details.visibleUntil());
-        if (savedBanner() == null) {
-            jdbc.update("insert into hero_banner (id, title, summary, event_start_at, visible_from, visible_until, link_url, image_content_type, image_data, enabled, updated_at) values (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    details.title().trim(), details.summary().trim(), eventStartAt,
-                    visibleFrom, visibleUntil, cleanLink(details.linkUrl()),
-                    contentType, bytes, details.enabled(), updatedAt);
-        } else if (bytes != null) {
-            jdbc.update("update hero_banner set title=?, summary=?, event_start_at=?, visible_from=?, visible_until=?, link_url=?, image_content_type=?, image_data=?, enabled=?, updated_at=? where id=1",
+        if (bytes != null) {
+            jdbc.update("""
+                    insert into hero_banner (id, title, summary, event_start_at, visible_from, visible_until, link_url,
+                      image_content_type, image_data, enabled, updated_at)
+                    values (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    on duplicate key update title=values(title), summary=values(summary),
+                      event_start_at=values(event_start_at), visible_from=values(visible_from),
+                      visible_until=values(visible_until), link_url=values(link_url),
+                      image_content_type=values(image_content_type), image_data=values(image_data),
+                      enabled=values(enabled), updated_at=values(updated_at)
+                    """,
                     details.title().trim(), details.summary().trim(), eventStartAt,
                     visibleFrom, visibleUntil, cleanLink(details.linkUrl()),
                     contentType, bytes, details.enabled(), updatedAt);
         } else {
-            jdbc.update("update hero_banner set title=?, summary=?, event_start_at=?, visible_from=?, visible_until=?, link_url=?, enabled=?, updated_at=? where id=1",
+            int count = jdbc.update("update hero_banner set title=?, summary=?, event_start_at=?, visible_from=?, visible_until=?, link_url=?, enabled=?, updated_at=? where id=1",
                     details.title().trim(), details.summary().trim(), eventStartAt,
                     visibleFrom, visibleUntil, cleanLink(details.linkUrl()),
                     details.enabled(), updatedAt);
+            if (count == 0) throw new IllegalArgumentException("Vui lòng chọn ảnh banner");
         }
         return savedBanner();
     }

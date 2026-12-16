@@ -6,6 +6,7 @@ import { useCart } from '../../../app/providers';
 import { money } from '../../../shared/utils/format';
 import ProductPhoto from '../components/ProductPhoto';
 import OnsitePaymentModal from '../components/OnsitePaymentModal';
+import TournamentPromotion from '../../tournament/TournamentPromotion';
 import './ProductsPage.css';
 
 export default function ProductsPage({ featured = false }) {
@@ -64,6 +65,7 @@ export default function ProductsPage({ featured = false }) {
       </div>
       {featured && <a className="text-link" href="#/products">Xem cửa hàng <ArrowRight size={18} aria-hidden="true"/></a>}
     </div>
+    {!featured && <TournamentPromotion compact/>}
     {!featured && <div className="filter-row"><input value={keyword} onChange={e => setKeyword(e.target.value)} placeholder="Tìm sản phẩm…"/><div>{categories.map(name => <button key={name} className={category === name ? 'chip active' : 'chip'} onClick={() => setCategory(name)}>{name}</button>)}</div></div>}
     {message && <p className="inline-message">{message}</p>}
     {loading && <p role="status">Đang tải sản phẩm…</p>}

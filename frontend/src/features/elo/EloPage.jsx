@@ -5,6 +5,7 @@ import EloRankBadge from './EloRankBadge';
 import './EloPage.css';
 
 import FaceScan from './FaceScan';
+import TournamentPromotion from '../tournament/TournamentPromotion';
 import MatchTeams from './MatchTeams';
 import { ArrowRight, Check, CheckCircle2, Clock3, Crosshair, ScanFace, ShieldCheck, Swords, Trophy, UserRound, UsersRound } from 'lucide-react';
 
@@ -120,6 +121,7 @@ export default function EloPage() {
       <div><span className="elo-kicker"><Swords size={14}/> PICKLEZONE MATCH</span><h1>Tìm trận <span>đúng trình.</span></h1><p>Đối thủ vừa tầm, đồng đội ăn ý. Trận đấu tiếp theo bắt đầu từ đây.</p></div>
       <span className="elo-heading-badge"><Crosshair size={17}/> Ghép theo Elo</span>
     </header>
+    <TournamentPromotion compact/>
     <ol className="elo-journey" aria-label="Các bước tìm trận">{['Chọn chế độ', 'Xác minh hồ sơ', 'Sẵn sàng vào sân'].map((label, index) => <li key={label} className={index + 1 <= step ? 'is-active' : ''} aria-current={index + 1 === step ? 'step' : undefined}><span>{index + 1 < step ? <Check size={14}/> : `0${index + 1}`}</span>{label}</li>)}</ol>
     {error && <p className="inline-message error" role="alert">{error}</p>}
     <div className="elo-match-layout">
