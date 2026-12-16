@@ -134,7 +134,6 @@ export default function PlayerAuthPage({ mode }) {
         <div className="player-auth-story-copy">
           <span className="player-auth-story-kicker">CHƠI HẾT MÌNH · KẾT NỐI ĐÚNG TRÌNH</span>
           <h2>Vào sân.<br/><em>Vào cuộc chơi.</em></h2>
-          <p>Mỗi trận đấu hay bắt đầu từ một người chơi phù hợp. Đăng nhập và tìm đối thủ tiếp theo của bạn.</p>
         </div>
         <div className="player-auth-court" aria-hidden="true"><span className="player-auth-court-lines"/><span className="player-auth-ball"/></div>
         <div className="player-auth-story-bottom"><span><strong>01</strong> Tạo hồ sơ</span><span><strong>02</strong> Tìm đối thủ</span><span><strong>03</strong> Vào sân</span></div>
