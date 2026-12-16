@@ -1,6 +1,6 @@
 .home-page .hero-event {
   display: grid;
-  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
+  grid-template-columns: minmax(0, 48fr) minmax(0, 52fr);
   align-items: center;
   margin-top: clamp(32px, 5vw, 58px);
   padding: clamp(14px, 2vw, 24px);
@@ -14,9 +14,9 @@
 .hero-event-image {
   display: grid;
   place-items: center;
-  height: clamp(215px, 23vw, 292px);
+  height: clamp(240px, 29vw, 365px);
   min-width: 0;
-  padding: clamp(12px, 1.5vw, 20px);
+  padding: clamp(8px, 1vw, 14px);
   border: 1px solid #5f91a55c;
   border-radius: 14px;
   background: radial-gradient(ellipse at center, #27556c, #143b4f);
@@ -55,6 +55,6 @@
 @media (max-width: 650px) {
   .home-page .hero-event { grid-template-columns: minmax(0, 1fr); gap: 16px; border-radius: 17px; }
   .hero-event-info { padding: 10px 7px 0; }
-  .hero-event-image { height: clamp(170px, 52vw, 260px); }
+  .hero-event-image { height: clamp(200px, 65vw, 325px); }
   .hero-event-actions .btn.primary { width: 100%; }
 }
