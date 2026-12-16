@@ -67,9 +67,13 @@ function HomePage() {
       document.removeEventListener('visibilitychange', refreshVisibleBanner);
     };
   }, []);
-  const eventTime = banner && new Date(`${banner.eventStartAt}+07:00`).toLocaleString('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit',
+  const eventDateTime = banner && `${banner.eventStartAt}+07:00`;
+  const eventDate = banner && new Date(eventDateTime).toLocaleDateString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
     day: '2-digit', month: '2-digit', year: 'numeric',
+  });
+  const eventTime = banner && new Date(eventDateTime).toLocaleTimeString('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh', hour: '2-digit', minute: '2-digit',
   });
   return <div className="home-page">
     <section className="container home-hero" aria-labelledby="home-title">
@@ -96,17 +100,23 @@ function HomePage() {
         </a>
       ))}
     </nav>
-    {banner && <article className="container hero-event">
-      <div className="hero-event-image"><img src={apiUrl(`/hero/banner/image?v=${encodeURIComponent(banner.updatedAt)}`)} alt={`Banner ${banner.title}`} loading="lazy"/></div>
+    {banner && <article className="container hero-event" aria-labelledby="home-event-title">
       <div className="hero-event-info">
-        <span className="hero-event-label">Giải đấu PickleZone</span>
-        <h2>{banner.title}</h2>
-        <time dateTime={`${banner.eventStartAt}+07:00`}>{eventTime}</time>
+        <span className={registrationOpen ? 'hero-event-label is-open' : 'hero-event-label'}>
+          {registrationOpen ? 'Đang mở đăng ký' : 'Giải đấu PickleZone'}
+        </span>
+        <h2 id="home-event-title">{banner.title}</h2>
+        <time dateTime={eventDateTime}>
+          <CalendarDays size={18} aria-hidden="true"/> {eventDate} <span aria-hidden="true">·</span> {eventTime}
+        </time>
         {banner.summary && <p>{banner.summary}</p>}
-        <div className="hero-event-actions">
-          {registrationOpen && <button type="button" className="btn primary" onClick={() => setRegistrationDialogOpen(true)}>Đăng ký tham gia</button>}
+        {(registrationOpen || banner.linkUrl) && <div className="hero-event-actions">
+          {registrationOpen && <button type="button" className="btn primary" onClick={() => setRegistrationDialogOpen(true)}>Đăng ký tham gia <ArrowRight size={17} aria-hidden="true"/></button>}
           {banner.linkUrl && <a className="text-link" href={banner.linkUrl} target="_blank" rel="noopener noreferrer">Xem chi tiết <ArrowRight size={17} aria-hidden="true"/></a>}
-        </div>
+        </div>}
+      </div>
+      <div className="hero-event-image">
+        <img src={apiUrl(`/hero/banner/image?v=${encodeURIComponent(banner.updatedAt)}`)} alt={`Poster giải đấu ${banner.title}`} loading="lazy"/>
       </div>
     </article>}
     <ProductsPage featured/>
