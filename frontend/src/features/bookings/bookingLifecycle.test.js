@@ -37,6 +37,19 @@ const now = Date.parse('2026-12-04T11:00:00Z');
 const booking = { id: 1, bookingCode: 'TEST', guestName: 'Khách thử', guestPhone: '0900000001', courtName: 'Sân 4', totalAmount: 120000,
   status: 'CONFIRMED', startAt: '2026-12-04T12:00:00Z', endAt: '2026-12-04T14:00:00Z', lateArrivalGraceMinutes: 30 };
 
+test('check-in opens exactly five minutes before the reservation for confirmed and legacy arrived bookings', () => {
+  const earliest = Date.parse(booking.startAt) - 5 * 60_000;
+  for (const status of ['CONFIRMED', 'ARRIVED']) {
+    const actionAt = time => bookingActions({ ...booking, status }, { isAdmin: true }, time).find(a => a.key === 'checkIn');
+    assert.equal(actionAt(earliest - 1).disabled, true);
+    assert.equal(actionAt(earliest).disabled, false);
+    assert.equal(actionAt(earliest + 1).disabled, false);
+    assert.equal(actionAt(Date.parse(booking.startAt)).disabled, false);
+    assert.ok(actionAt(earliest - 1).hint.startsWith('Nhận sân từ '));
+    assert.equal(actionAt(earliest).hint, '');
+  }
+});
+
 test('only check-in after the scheduled minute requires a reason', () => {
   assert.equal(needsLifecycleReason(booking, 'checkIn', null, now), false);
   assert.equal(needsLifecycleReason(booking, 'checkIn', null, Date.parse(booking.startAt) + 59_000), false);
