@@ -4,14 +4,11 @@ import { createPortal } from 'react-dom';
 import { CheckCircle2, X } from 'lucide-react';
 import { api, cachedApi, getCached, prefetchApi } from '../../../shared/api/apiClient';
 import { localDate, localDateTime, localTime, money } from '../../../shared/utils/format';
+import { bookingTimes as slotTimes } from '../../bookings/bookingTimes';
 import './CourtManagementPanel.css';
 
 const weekdayNames = ['', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy', 'Chủ nhật'];
-const mapTimes = ['06:00', '08:00', '10:00', '12:00', '14:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00', '23:00'];
-const slotTimes = Array.from({ length: 35 }, (_, idx) => {
-  const totalMinutes = 6 * 60 + idx * 30;
-  return `${String(Math.floor(totalMinutes / 60)).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`;
-});
+const mapTimes = slotTimes;
 const emptyCourtDraft = { code: '', name: '', surface: 'Acrylic', indoor: false, description: '' };
 const tomorrow = () => localDate(Date.now() + 86_400_000);
 const currentVietnamTime = () => new Intl.DateTimeFormat('en-GB', {
