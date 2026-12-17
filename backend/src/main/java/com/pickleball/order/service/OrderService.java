@@ -157,6 +157,9 @@ public class OrderService {
     public OrderResponse guestCancel(String code, String token) {
         StoreOrder order = byCode(code);
         guestAccess.require(token, "ORDER", order.getId());
+        if (paymentLinks.hasReceivedOrderPayment(order.getId())) {
+            throw conflict("ORDER_ALREADY_PAID", "Đơn đã nhận tiền, vui lòng liên hệ cửa hàng để được hỗ trợ hủy và hoàn tiền");
+        }
         cancel(order);
         return map(order, null);
     }
@@ -196,11 +199,16 @@ public class OrderService {
             default -> null;
         };
         if (next == null) throw conflict("INVALID_ORDER_TRANSITION", "Không thể đổi trạng thái đơn theo thao tác này");
+        if (List.of("CONFIRMED", "PREPARING", "SHIPPING", "READY_FOR_PICKUP").contains(next)
+                && settlement.paid(id).compareTo(order.getTotalAmount()) < 0) {
+            throw conflict("ORDER_PREPAYMENT_REQUIRED", "Khách cần thanh toán đủ bằng QR trước khi xác nhận và giao đơn");
+        }
         if (next.equals("COMPLETED") && settlement.paid(id).compareTo(order.getTotalAmount()) < 0) {
             throw conflict("ORDER_PAYMENT_REQUIRED", "Chỉ hoàn tất khi khách đã nhận hàng và đơn đã được thanh toán đủ");
         }
         if (next.equals("CANCELLED")) inventory.release(orderItems.findByOrderId(id));
         if (next.equals("CANCELLED")) paymentLinks.cancelForOrder(id);
+        if (next.equals("CANCELLED") && paymentLinks.hasReceivedOrderPayment(id)) next = "REFUND_PENDING";
         if (next.equals("COMPLETED")) inventory.fulfill(orderItems.findByOrderId(id));
         order.changeStatus(next);
         audit.record("ORDER_" + action.toUpperCase(java.util.Locale.ROOT).replace('-', '_'),
@@ -251,8 +259,14 @@ public class OrderService {
     public int expireNewOrders() {
         List<StoreOrder> stale = orders.findByStatusAndCreatedAtBefore("NEW",
                 LocalDateTime.now(ZoneOffset.UTC).minusHours(1));
-        stale.forEach(this::cancel);
-        return stale.size();
+        int expired = 0;
+        for (StoreOrder candidate : stale) {
+            StoreOrder order = orders.findLockedById(candidate.getId()).orElseThrow();
+            if (!"NEW".equals(order.getStatus()) || paymentLinks.hasReceivedOrderPayment(order.getId())) continue;
+            cancel(order);
+            expired++;
+        }
+        return expired;
     }
 
     public StoreOrder byCode(String code) {

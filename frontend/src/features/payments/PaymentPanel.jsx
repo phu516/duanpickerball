@@ -6,10 +6,10 @@ import { mobileBankCheckoutOs, mobileBankOs } from './mobileBank';
 import { localTime, money } from '../../shared/utils/format';
 import './PaymentPanel.css';
 
-export default function PaymentPanel({ payment, token, onSandboxComplete, modal = false, isOpen = false, onClose, showSuccess = true }) {
+export default function PaymentPanel({ payment, token, onSandboxComplete, modal = false, isOpen = false, onClose, showSuccess = true, preferQr = false }) {
   const mobileOs = mobileBankOs();
   const bankCheckoutOs = mobileBankCheckoutOs();
-  const bankCheckout = Boolean(bankCheckoutOs && payment?.provider === 'ZALOPAY');
+  const bankCheckout = Boolean(!preferQr && bankCheckoutOs && payment?.provider === 'ZALOPAY');
   const showQr = !bankCheckout && ['PAYOS', 'ZALOPAY'].includes(payment?.provider);
   const qrKey = showQr ? paymentQrKey(payment) : '';
   const [qrState, setQrState] = useState({ key: '', image: '', error: false });

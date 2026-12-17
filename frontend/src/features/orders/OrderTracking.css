@@ -1,11 +1,48 @@
-.order-tracking { margin: 24px 0; padding: 24px; background: #f3f9fc; border: 1px solid #d9e8f0; border-radius: 16px; }
-.order-tracking h2 { margin: 0; font-size: 22px; color: #075578; }
-.order-tracking-status { font-weight: 600; color: #075578; }
-.order-tracking-steps { list-style: none; padding: 0; margin: 24px 0; display: grid; gap: 0; }
-.order-tracking-steps li { display: flex; gap: 14px; position: relative; padding-bottom: 24px; color: #586b78; }
-.order-tracking-steps li:last-child { padding-bottom: 0; }
-.order-tracking-steps li:not(:last-child)::before { content: ''; position: absolute; left: 6px; top: 16px; bottom: 0; width: 2px; background: #d3e0e8; }
-.order-tracking-dot { z-index: 1; flex: 0 0 14px; height: 14px; margin-top: 5px; border-radius: 50%; background: #d3e0e8; }
-.order-tracking-steps .is-reached { color: #075578; }
-.order-tracking-steps .is-reached .order-tracking-dot { background: #007ca8; }
-.order-tracking-steps time { display: block; font-size: 13px; margin-top: 4px; color: #586b78; }
+.order-tracking {
+  padding: 30px;
+  background: #fff;
+  border: 1px solid #dce7ed;
+  border-radius: 20px;
+  box-shadow: 0 5px 24px rgb(22 63 85 / 4%);
+}
+.order-tracking-intro { display: flex; gap: 18px; align-items: flex-start; }
+.order-tracking-symbol {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  flex: 0 0 60px;
+  border-radius: 18px;
+  background: #e9f5fc;
+  color: #0079a5;
+}
+.order-tracking-kicker { color: #637e8e; font-size: 11px; font-weight: 700; letter-spacing: .1em; }
+.order-tracking h2 { margin: 6px 0 8px; color: #075578; font-size: clamp(23px, 3vw, 30px); line-height: 1.2; }
+.order-tracking-intro p { margin: 0; color: #5a7282; line-height: 1.65; font-size: 14px; }
+.order-tracking-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); list-style: none; margin: 34px 0 0; padding: 26px 0 0; border-top: 1px solid #edf1f4; }
+.order-tracking-steps li { position: relative; display: flex; flex-direction: column; align-items: center; gap: 13px; text-align: center; color: #82939e; }
+.order-tracking-steps li:not(:last-child)::after { position: absolute; content: ''; top: 20px; left: calc(50% + 22px); width: calc(100% - 44px); height: 2px; background: #e3ebf0; }
+.order-tracking-dot { position: relative; z-index: 1; display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid #e2eaf0; background: #f5f8fa; border-radius: 50%; }
+.order-tracking-steps strong { display: block; font-size: 12px; font-weight: 600; line-height: 1.5; }
+.order-tracking-steps time, .order-tracking-steps small { display: block; margin-top: 5px; color: #748995; font-size: 11px; line-height: 1.5; }
+.order-tracking-steps .is-complete { color: #06628b; }
+.order-tracking-steps .is-complete .order-tracking-dot { background: #e8f5fb; border-color: #c7e4f2; }
+.order-tracking-steps .is-complete::after { background: #9dcfe4; }
+.order-tracking-steps .is-current { color: #005d87; }
+.order-tracking-steps .is-current .order-tracking-dot { background: #0078a5; border-color: #0078a5; color: #fff; box-shadow: 0 0 0 5px #e9f5fc; }
+.order-tracking-steps .is-current strong { font-weight: 750; }
+.order-tracking-alert { padding: 12px 0; color: #895b1b; font-size: 14px; margin-bottom: 0; }
+.order-tracking.has-issue .order-tracking-symbol { background: #fff4e4; color: #9a671f; }
+@media (max-width: 680px) {
+  .order-tracking { padding: 22px 18px; border-radius: 16px; }
+  .order-tracking-intro { gap: 13px; }
+  .order-tracking-symbol { width: 46px; height: 46px; flex-basis: 46px; border-radius: 14px; }
+  .order-tracking h2 { font-size: 24px; }
+  .order-tracking-steps { grid-template-columns: 1fr; gap: 0; margin-top: 24px; padding-top: 22px; }
+  .order-tracking-steps li { flex-direction: row; align-items: flex-start; gap: 16px; text-align: left; min-height: 76px; }
+  .order-tracking-steps li:last-child { min-height: 42px; }
+  .order-tracking-steps li > div { padding-top: 8px; }
+  .order-tracking-steps li:not(:last-child)::after { left: 20px; top: 43px; width: 2px; height: calc(100% - 42px); }
+  .order-tracking-steps strong { font-size: 14px; }
+  .order-tracking-steps time, .order-tracking-steps small { font-size: 12px; }
+}

@@ -55,7 +55,8 @@ public class OrderDeliveryService {
         var order = orders.findLockedById(id).orElseThrow(() ->
                 new BusinessException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng"));
         if (!"HOME_DELIVERY".equals(order.getFulfillmentMethod())
-                && !("received".equals(action) && "STORE_PICKUP".equals(order.getFulfillmentMethod()))) {
+                && !(List.of("received", "refund-returned").contains(action)
+                    && "STORE_PICKUP".equals(order.getFulfillmentMethod()))) {
             throw conflict("Chỉ áp dụng cho đơn giao tận nhà");
         }
         String current = order.getStatus();

@@ -21,9 +21,11 @@ public record OrderResponse(Long id, String orderCode, String guestName, String 
                 order.getStatus(), order.getSubtotal(), order.getDeliveryFee(),
                 order.getTotalAmount(), "VND", items.stream().map(item -> new Line(
                 item.getProductName(), item.getSku(), item.getVariantLabel(),
-                item.getUnitPrice(), item.getQuantity())).toList(), token,
+                item.getUnitPrice(), item.getQuantity(), item.getVariant() == null ? null
+                        : item.getVariant().getProduct().getImageUrl())).toList(), token,
                 new Tracking(time(order.getCreatedAt()), time(order.getConfirmedAt()), time(order.getShippedAt()),
-                        time(order.getReceivedAt()), time(order.getCompletedAt()), order.getDeliveryFailureReason()), paidAmount);
+                        time(order.getReceivedAt()), time(order.getCompletedAt()), order.getDeliveryFailureReason(),
+                        time(order.getCreatedAt().plusHours(1))), paidAmount);
     }
 
     private static java.time.OffsetDateTime time(java.time.LocalDateTime value) {
@@ -32,8 +34,9 @@ public record OrderResponse(Long id, String orderCode, String guestName, String 
 
     public record Tracking(java.time.OffsetDateTime createdAt, java.time.OffsetDateTime confirmedAt,
                            java.time.OffsetDateTime shippedAt, java.time.OffsetDateTime receivedAt,
-                           java.time.OffsetDateTime completedAt, String failureReason) {}
+                           java.time.OffsetDateTime completedAt, String failureReason,
+                           java.time.OffsetDateTime paymentDeadline) {}
 
     public record Line(String productName, String sku, String variantLabel,
-                       BigDecimal unitPrice, int quantity) {}
+                       BigDecimal unitPrice, int quantity, String imageUrl) {}
 }

@@ -29,6 +29,11 @@ public class PaymentLinkLifecycleService {
         close(payments.findByOrderId(orderId));
     }
 
+    public boolean hasReceivedOrderPayment(Long orderId) {
+        return payments.findByOrderId(orderId).stream()
+                .anyMatch(payment -> List.of("SUCCEEDED", "REVIEW_REQUIRED").contains(payment.getStatus()));
+    }
+
     private void close(List<Payment> list) {
         for (Payment payment : list) {
             if (!"PENDING".equals(payment.getStatus()) || !List.of("PAYOS", "ZALOPAY").contains(payment.getProvider())) continue;

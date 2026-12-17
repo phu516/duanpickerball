@@ -45,6 +45,8 @@ class PayosWebhookIntegrationTest {
     @Autowired PaymentEventRepository events;
     @Autowired PaymentService paymentService;
     @Autowired PayosPaymentProvider provider;
+    @Autowired com.pickleball.order.repository.OrderRepository orders;
+    @Autowired com.pickleball.order.service.OrderService orderService;
 
     @Test
     void bookingCanBeLockedWithNativeSql() {
@@ -95,6 +97,45 @@ class PayosWebhookIntegrationTest {
 
         assertEquals("HOLD", bookings.adminDetail(booking.id()).status());
         assertEquals("REVIEW_REQUIRED", payments.findById(payment.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    void orderQrReceiptIsRecordedOnceAndUnlocksAdminConfirmation() {
+        var order = orders.save(new com.pickleball.order.entity.StoreOrder("QR" + UUID.randomUUID(),
+                null, "Khách QR", "0901234567", null, "HOME_DELIVERY", "Địa chỉ thử",
+                BigDecimal.valueOf(100000), BigDecimal.ZERO));
+        Payment payment = new Payment(null, order, "ORDER", "ONLINE", "PAYOS", order.getTotalAmount());
+        payment = payments.saveAndFlush(payment);
+        payment.setCheckout(1_000_000_000_000L + payment.getId(), "order-link-" + payment.getId(),
+                "https://example.invalid", "qr", "PickleZone", "123456789",
+                "DH" + payment.getId(), LocalDateTime.now(ZoneOffset.UTC).plusMinutes(30));
+        payment = payments.saveAndFlush(payment);
+        assertThrows(BusinessException.class, () -> orderService.adminAction(order.getId(), "confirm"));
+        var callback = webhook(payment, "order-paid-" + UUID.randomUUID());
+        long eventCount = events.count();
+        paymentService.receivePayosWebhook(callback);
+        paymentService.receivePayosWebhook(callback);
+        assertEquals(eventCount + 1, events.count());
+        assertEquals("NEW", orders.findById(order.getId()).orElseThrow().getStatus());
+        assertEquals("CONFIRMED", orderService.adminAction(order.getId(), "confirm").status());
+    }
+
+    @Test
+    void paymentArrivingAfterOrderCancellationIsKeptForReview() {
+        var order = new com.pickleball.order.entity.StoreOrder("LATE" + UUID.randomUUID(),
+                null, "Khách QR", "0901234567", null, "HOME_DELIVERY", "Địa chỉ thử",
+                BigDecimal.valueOf(100000), BigDecimal.ZERO);
+        order.changeStatus("CANCELLED");
+        order = orders.save(order);
+        Payment payment = payments.saveAndFlush(new Payment(null, order, "ORDER", "ONLINE", "PAYOS", order.getTotalAmount()));
+        payment.setCheckout(1_000_000_000_000L + payment.getId(), "closed-link-" + payment.getId(),
+                "https://example.invalid", "qr", "PickleZone", "123456789",
+                "DH" + payment.getId(), LocalDateTime.now(ZoneOffset.UTC).minusMinutes(1));
+        payment.fail();
+        payment = payments.saveAndFlush(payment);
+        paymentService.receivePayosWebhook(webhook(payment, "order-late-" + UUID.randomUUID()));
+        assertEquals("REVIEW_REQUIRED", payments.findById(payment.getId()).orElseThrow().getStatus());
+        assertEquals("CANCELLED", orders.findById(order.getId()).orElseThrow().getStatus());
     }
 
     private BookingResponse booking() {

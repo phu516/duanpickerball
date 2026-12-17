@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Banknote, Check, CircleHelp, House, MapPin, QrCode, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CircleHelp, House, MapPin, QrCode, Store } from 'lucide-react';
 import { useCart } from '../../../app/providers';
 import { usePlayerAuth } from '../../auth/PlayerAuthContext';
 import ProductPhoto from '../../products/components/ProductPhoto';
@@ -9,16 +9,13 @@ import { money, orderTokenKey } from '../../../shared/utils/format';
 import { navigate } from '../../../app/router';
 import { bookingProofs, checkoutRequest, rememberOrderCheckout, loadCheckoutContext } from '../orderCheckout';
 import { paymentQr } from '../../payments/paymentQr';
-import { mobileBankCheckoutOs } from '../../payments/mobileBank';
 import './CheckoutPage.css';
 
 export default function CheckoutPage() {
-  const phoneCheckout = Boolean(mobileBankCheckoutOs());
   const { cart, setCart, cartLoading, cartSyncing, cartBlocked, isCartPending } = useCart();
   const { user } = usePlayerAuth();
   const [form, setForm] = useState({ name: '', phone: '', email: '', deliveryAddress: '', bookingCode: '' });
   const [mode, setMode] = useState('onsite');
-  const [paymentMethod, setPaymentMethod] = useState('QR');
   const [channelSupport, setChannelSupport] = useState({ onsite: true, home: true });
   const [playing, setPlaying] = useState([]);
   const [contextLoading, setContextLoading] = useState(true);
@@ -100,17 +97,10 @@ export default function CheckoutPage() {
     submitting.current = true; setBusy(true); setError('');
     try {
       const request = checkoutRequest(form, mode, sessionStorage);
-      if (mode === 'home' && paymentMethod === 'COD') {
-        const order = await orderApi.create(request, requestKey.current);
-        sessionStorage.setItem(orderTokenKey(order.orderCode), order.guestAccessToken);
-        rememberOrderCheckout({ order, payment: null, paymentError: '', paymentMethod: 'COD' });
-        setCart([]); navigate(`/orders/${order.orderCode}`);
-        return;
-      }
       const result = await orderApi.checkout(request, requestKey.current);
       sessionStorage.setItem(orderTokenKey(result.order.orderCode), result.order.guestAccessToken);
       rememberOrderCheckout(result);
-      if (result.payment && !phoneCheckout) paymentQr.prepare(result.payment).catch(() => {});
+      if (result.payment) paymentQr.prepare(result.payment).catch(() => {});
       setCart([]); navigate(`/orders/${result.order.orderCode}`);
     } catch (failure) { setError(failure.message); }
     finally { submitting.current = false; setBusy(false); }
@@ -180,20 +170,14 @@ export default function CheckoutPage() {
             <section className="checkout-panel"><div className="checkout-section-title"><span>03</span><div><h2>Địa chỉ nhận hàng</h2></div></div>
               <label className="checkout-address-field">Địa chỉ giao hàng <i>*</i><textarea autoComplete="street-address" required rows="3" value={form.deliveryAddress} onChange={event => field('deliveryAddress', event.target.value)} placeholder="Số nhà, tên đường, phường/xã, tỉnh/thành phố"/></label>
             </section>
-            <section className="checkout-panel"><div className="checkout-section-title"><span>04</span><div><h2>Phương thức thanh toán</h2><p>Chọn hình thức thanh toán khi giao hàng về nhà.</p></div></div>
-              <div className="fulfillment-options checkout-modes">
-                {[['QR', phoneCheckout ? 'Chọn ngân hàng' : 'Thanh toán QR', phoneCheckout ? 'Mở ứng dụng ngân hàng để xác nhận thanh toán' : 'Quét mã QR chuyển khoản ngay sau khi đặt', phoneCheckout ? Banknote : QrCode], ['COD', 'Nhận hàng mới thanh toán', 'Thanh toán tiền mặt khi nhận hàng (COD)', Banknote]].map(([value, title, detail, Icon]) => <label key={value} className={`fulfillment-choice ${paymentMethod === value ? 'selected' : ''}`}>
-                  <input type="radio" name="paymentMethod" checked={paymentMethod === value} onChange={() => { if (!submitting.current) { setPaymentMethod(value); requestKey.current = crypto.randomUUID(); } }}/>
-                  <span className="fulfillment-icon"><Icon size={19}/></span><span className="fulfillment-copy"><b>{title}</b><small>{detail}</small></span><span className="fulfillment-check"><Check size={14}/></span>
-                </label>)}
-              </div>
+            <section className="checkout-panel"><div className="checkout-section-title"><QrCode size={24}/><div><h2>Thanh toán QR</h2><p>Thanh toán đủ trước khi cửa hàng xác nhận và giao đơn. Mã QR hiển thị ở bước tiếp theo.</p></div></div>
             </section>
           </>}
           </fieldset>
           <div className="checkout-trust-note"><CircleHelp size={16}/><span>Phí giao hàng và tổng tiền cuối cùng sẽ được xác nhận trước khi đặt đơn.</span></div>
           <div className="checkout-form-actions">
             {!quoting && !quoteReady ? <button type="button" className="btn outline" disabled={busy} onClick={() => setQuoteAttempt(value => value + 1)}>Thử lại kiểm tra giá</button> : <span>{quoting ? 'Đang kiểm tra giá…' : 'Đã kiểm tra giá và phí nhận hàng'}</span>}
-            <button className="btn primary" disabled={!cart.length || busy || contextLoading || quoting || !quoteReady || channelConflict}>{busy ? (mode === 'home' && paymentMethod === 'COD' ? 'Đang đặt hàng…' : 'Đang chuẩn bị thanh toán…') : (mode === 'home' && paymentMethod === 'COD' ? 'Đặt hàng (Thanh toán khi nhận)' : phoneCheckout ? 'Chọn ngân hàng' : 'Thanh toán QR')} <ArrowRight size={17}/></button>
+            <button className="btn primary" disabled={!cart.length || busy || contextLoading || quoting || !quoteReady || channelConflict}>{busy ? 'Đang chuẩn bị thanh toán…' : 'Thanh toán QR'} <ArrowRight size={17}/></button>
           </div>
         </form>
 

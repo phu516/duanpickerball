@@ -152,6 +152,12 @@ public class PaymentService {
         entityManager.lock(order, LockModeType.PESSIMISTIC_WRITE);
         if (List.of("CANCELLED", "COMPLETED", "RETURN_PENDING", "RETURNED", "REFUND_PENDING").contains(order.getStatus()))
             throw conflict("ORDER_CLOSED", "Đơn đã đóng");
+        LocalDateTime holdDeadline = order.getCreatedAt().plusHours(1);
+        LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
+        if ("NEW".equals(order.getStatus()) && !holdDeadline.isAfter(now)
+                && !paymentLinks.hasReceivedOrderPayment(order.getId())) {
+            throw conflict("ORDER_PAYMENT_EXPIRED", "Đơn đã hết thời gian thanh toán. Vui lòng đặt đơn mới");
+        }
         BigDecimal amount = order.getTotalAmount().subtract(succeededTotal(payments.findByOrderId(order.getId())));
         if (amount.signum() <= 0) throw conflict("ALREADY_PAID", "Đơn đã được thanh toán");
         Payment review = payments.findByOrderId(order.getId()).stream()
@@ -159,8 +165,10 @@ public class PaymentService {
         if (review != null) return PaymentResponse.from(review);
         PaymentResponse existing = pending(payments.findByOrderId(order.getId()), "ORDER", amount);
         if (existing != null) return existing;
+        LocalDateTime expiresAt = now.plusMinutes(30);
+        if ("NEW".equals(order.getStatus()) && holdDeadline.isAfter(now) && holdDeadline.isBefore(expiresAt)) expiresAt = holdDeadline;
         return create(new Payment(null, order, "ORDER", "ONLINE", selectedProvider(mobileBank).code(), amount),
-                LocalDateTime.now(ZoneOffset.UTC).plusMinutes(30), "order", code);
+                expiresAt, "order", code);
     }
 
     @Transactional

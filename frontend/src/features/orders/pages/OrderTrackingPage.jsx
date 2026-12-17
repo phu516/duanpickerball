@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { orderApi } from '../api/orderApi';
-import { money } from '../../../shared/utils/format';
-import { orderStatusLabel } from '../../../shared/utils/labels';
+import { ArrowRight, ShoppingBag } from 'lucide-react';
+import { localTime, money } from '../../../shared/utils/format';
+import { orderTrackingStatus } from '../OrderTracking';
+import ProductPhoto from '../../products/components/ProductPhoto';
+import './OrderDetailPage.css';
 
 export default function OrderTrackingPage() {
   const [orders, setOrders] = useState([]);
@@ -30,17 +33,23 @@ export default function OrderTrackingPage() {
     window.addEventListener('focus', load);
     return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', load); };
   }, []);
-  return <section className="container section narrow">
-    <h1>Theo dõi đơn hàng</h1>
-    <p>Các đơn bạn đã đặt trong phiên trình duyệt này.</p>
+  return <section className="container section order-detail-page">
+    <div className="order-list-heading"><div><h1>Theo dõi đơn hàng</h1>
+      <p>Các đơn bạn đã đặt trong phiên trình duyệt này.</p></div>
+      <a className="btn outline" href="#/products"><ShoppingBag size={16}/> Tiếp tục mua sắm</a></div>
     {error && <p role="alert" className="inline-message error">{error}</p>}
     {loading && <p role="status">Đang tải đơn hàng…</p>}
     {!loading && !orders.length && !error && <div className="empty-card">Chưa có đơn hàng để theo dõi. <a href="#/products">Đến cửa hàng</a></div>}
-    {orders.map(order => <article key={order.id} className="detail-card">
-      <div className="detail-top"><h2>{order.orderCode}</h2><span className="badge">{orderStatusLabel(order.status)}</span></div>
-      <p>{order.items.map(item => `${item.productName} × ${item.quantity}`).join(', ')}</p>
-      <div className="detail-row"><strong>{money(order.totalAmount)}</strong><a className="btn outline"
-        href={`#/orders/${order.orderCode}`}>Theo dõi đơn</a></div>
-    </article>)}
+    <div className="order-list">{orders.map(order => <article key={order.id} className="order-list-card">
+      <header><div><h2>{order.orderCode}</h2>{order.tracking?.createdAt &&
+        <time dateTime={order.tracking.createdAt}>{localTime(order.tracking.createdAt)}</time>}</div>
+        <span className="order-list-status">{orderTrackingStatus(order)}</span></header>
+      <div className="order-list-items">
+        <ProductPhoto src={order.items[0]?.imageUrl} alt={order.items[0]?.productName || 'Sản phẩm'}/>
+        <p>{order.items.map(item => `${item.productName} × ${item.quantity}`).join(', ')}</p>
+      </div>
+      <footer><div><small>Tổng đơn hàng</small><strong>{money(order.totalAmount)}</strong></div>
+        <a className="btn outline" href={`#/orders/${order.orderCode}`}>Theo dõi đơn <ArrowRight size={16}/></a></footer>
+    </article>)}</div>
   </section>;
 }

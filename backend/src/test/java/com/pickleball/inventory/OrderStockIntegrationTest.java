@@ -18,13 +18,25 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(properties = {"spring.config.import=", "spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop"})
+@SpringBootTest(properties = {"spring.config.import=", "spring.flyway.enabled=false",
+        "spring.jpa.hibernate.ddl-auto=create-drop", "app.payment.provider=SANDBOX",
+        "app.payment.sandbox-enabled=true"})
 @ActiveProfiles("test")
+@org.springframework.context.annotation.Import(OrderStockIntegrationTest.PaymentTestConfiguration.class)
 class OrderStockIntegrationTest {
+    @org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+    static class PaymentTestConfiguration {
+        @org.springframework.context.annotation.Bean
+        com.pickleball.payment.provider.PaymentProvider testSandboxProvider() {
+            return new com.pickleball.payment.provider.SandboxPaymentProvider();
+        }
+    }
     @org.springframework.test.context.bean.override.mockito.MockitoBean
     com.pickleball.audit.service.AuditService audit;
     @Autowired com.pickleball.order.service.OrderDeliveryService delivery;
     @Autowired com.pickleball.payment.service.PaymentService payments;
+    @Autowired com.pickleball.payment.repository.PaymentRepository paymentRecords;
+    @Autowired com.pickleball.order.repository.OrderRepository orderRecords;
     @Autowired com.pickleball.inventory.service.InventoryService inventory;
     @Autowired com.pickleball.order.repository.OrderItemRepository orderItems;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
@@ -119,6 +131,29 @@ class OrderStockIntegrationTest {
         var order = orders.create(cart, new OrderService.CreateOrder("Khách thử", "0901234567", null,
                 "HOME_DELIVERY", "Địa chỉ thử", null, null));
         assertEquals("NEW", orders.guestDetail(order.orderCode(), order.guestAccessToken()).status());
+        assertThrows(BusinessException.class, () -> orders.adminAction(order.id(), "confirm"));
+        var savedOrder = orderRecords.findById(order.id()).orElseThrow();
+        var firstPayment = new com.pickleball.payment.entity.Payment(null, savedOrder, "ORDER", "ONLINE", "SANDBOX",
+                BigDecimal.valueOf(100000));
+        firstPayment.succeed("QR-FIRST");
+        paymentRecords.save(firstPayment);
+        assertThrows(BusinessException.class, () -> orders.adminAction(order.id(), "confirm"));
+        org.springframework.test.util.ReflectionTestUtils.setField(savedOrder, "createdAt",
+                java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusHours(2));
+        savedOrder = orderRecords.save(savedOrder);
+        var remainingQr = payments.createOrderPayment(order.orderCode(), order.guestAccessToken());
+        assertEquals(0, remainingQr.amount().compareTo(BigDecimal.valueOf(100000)));
+        assertTrue(remainingQr.expiresAt().isAfter(java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC)));
+        var secondPayment = new com.pickleball.payment.entity.Payment(null, savedOrder, "ORDER", "ONLINE", "SANDBOX",
+                BigDecimal.valueOf(100000));
+        secondPayment.succeed("QR-SECOND");
+        paymentRecords.save(secondPayment);
+        org.springframework.test.util.ReflectionTestUtils.setField(savedOrder, "createdAt",
+                java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusHours(2));
+        orderRecords.save(savedOrder);
+        orders.expireNewOrders();
+        assertEquals("NEW", orders.adminDetail(order.id()).status());
+        assertThrows(BusinessException.class, () -> orders.guestCancel(order.orderCode(), order.guestAccessToken()));
         orders.adminAction(order.id(), "confirm");
         orders.adminAction(order.id(), "ship");
         assertThrows(BusinessException.class, () -> orders.adminAction(order.id(), "complete"));
@@ -126,10 +161,6 @@ class OrderStockIntegrationTest {
                 new com.pickleball.order.service.OrderDeliveryService.Request("Đã giao đủ cho khách", null, null));
         assertNotNull(received.tracking().receivedAt());
         assertEquals(5, variants.findById(variant.getId()).orElseThrow().getStockOnHand());
-        assertThrows(BusinessException.class, () -> orders.adminAction(order.id(), "complete"));
-        payments.manual(null, order.id(), "ORDER", BigDecimal.valueOf(100000), "CASH", null);
-        assertThrows(BusinessException.class, () -> orders.adminAction(order.id(), "complete"));
-        payments.manual(null, order.id(), "ORDER", BigDecimal.valueOf(100000), "CASH", null);
         var completed = orders.adminAction(order.id(), "complete");
         assertEquals("COMPLETED", completed.status());
         assertNotNull(completed.tracking().completedAt());
@@ -139,6 +170,30 @@ class OrderStockIntegrationTest {
         assertThrows(BusinessException.class, () -> orders.adminAction(order.id(), "complete"));
         assertEquals(3, variants.findById(variant.getId()).orElseThrow().getStockOnHand());
         assertEquals("COMPLETED", orders.guestDetail(order.orderCode(), order.guestAccessToken()).status());
+    }
+
+    @Test
+    void unpaidExpiredOrderCannotGetAnotherQrAndReleasesItsStock() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Category category = categories.save(new Category("Hết hạn " + suffix, "expired-" + suffix, 1));
+        Product product = products.save(new Product(category, "Vợt thử", "PickleZone", "Kiểm thử", "🏓"));
+        ProductVariant variant = variants.save(new ProductVariant(product, "EXPIRED-" + suffix,
+                "Mặc định", BigDecimal.valueOf(100_000), 2));
+        fulfillment.save(new ProductFulfillmentOption(product, "HOME_DELIVERY"));
+        String cart = carts.createOrRestore(null).token();
+        carts.add(cart, variant.getId(), 1);
+        var order = orders.create(cart, new OrderService.CreateOrder("Khách thử", "0901234567", null,
+                "HOME_DELIVERY", "Địa chỉ thử", null, null));
+        var saved = orderRecords.findById(order.id()).orElseThrow();
+        org.springframework.test.util.ReflectionTestUtils.setField(saved, "createdAt",
+                java.time.LocalDateTime.now(java.time.ZoneOffset.UTC).minusHours(2));
+        orderRecords.save(saved);
+        var error = assertThrows(BusinessException.class, () -> payments.createOrderPayment(order.orderCode(), order.guestAccessToken()));
+        assertEquals("ORDER_PAYMENT_EXPIRED", error.code());
+        orders.expireNewOrders();
+        assertEquals("CANCELLED", orders.adminDetail(order.id()).status());
+        assertEquals(0, variants.findById(variant.getId()).orElseThrow().getStockReserved());
+        assertEquals(2, variants.findById(variant.getId()).orElseThrow().getStockOnHand());
     }
 
     private boolean place(String cart, CountDownLatch ready, CountDownLatch go) throws Exception {
