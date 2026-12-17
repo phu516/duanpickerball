@@ -2,7 +2,7 @@ import TournamentPromotion from '../../tournament/TournamentPromotion';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MapPin, X } from 'lucide-react';
-import { cachedApi, getCached, invalidateCache, api } from '../../../shared/api/apiClient';
+import { cachedApi, getCached, invalidateCache, api, apiUrl } from '../../../shared/api/apiClient';
 import { usePlayerAuth } from '../../auth/PlayerAuthContext';
 import { money } from '../../../shared/utils/format';
 import { bookingTimes } from '../../bookings/bookingTimes';
@@ -99,30 +99,63 @@ export default function CourtsPage() {
 
   useEffect(() => {
     let active = true;
+    let refreshing = false;
+    let refreshPending = false;
+    let priceEvents = null;
+
     async function refreshCourts() {
-      if (document.hidden) return;
-      try {
-        const data = await cachedApi('/courts', { force: true });
-        if (active) {
-          setCourts(data);
-          setError('');
-        }
-      } catch (e) {
-        if (active) setError(e.message);
+      if (!active || document.hidden) return;
+      if (refreshing) {
+        refreshPending = true;
+        return;
       }
+      refreshing = true;
+      // A price change can arrive while a request for the previous price is in flight.
+      do {
+        refreshPending = false;
+        try {
+          const data = await cachedApi('/courts', { force: true });
+          if (active) {
+            setCourts(data);
+            setError('');
+          }
+        } catch (e) {
+          if (active) setError(e.message);
+        }
+      } while (active && !document.hidden && refreshPending);
+      refreshing = false;
     }
+
+    function connectPriceEvents() {
+      if (priceEvents || document.hidden || typeof EventSource !== 'function') return;
+      priceEvents = new EventSource(apiUrl('/courts/price-events'));
+      priceEvents.addEventListener('ready', refreshCourts);
+      priceEvents.addEventListener('court-prices-changed', refreshCourts);
+    }
+
+    function disconnectPriceEvents() {
+      priceEvents?.close();
+      priceEvents = null;
+    }
+
     function refreshWhenVisible() {
-      if (document.hidden) return;
+      if (document.hidden) {
+        disconnectPriceEvents();
+        return;
+      }
+      connectPriceEvents();
       refreshCourts();
       invalidateCache('/court-availability');
       setAvailabilityRefresh(value => value + 1);
     }
+    connectPriceEvents();
     refreshCourts();
     const timer = window.setInterval(refreshCourts, 15_000);
     window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       active = false;
+      disconnectPriceEvents();
       window.clearInterval(timer);
       window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);

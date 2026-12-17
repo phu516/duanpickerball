@@ -8,6 +8,7 @@ import com.pickleball.auth.service.PlayerAccountService;
 import com.pickleball.common.exception.GlobalExceptionHandler;
 import com.pickleball.config.SecurityConfig;
 import com.pickleball.court.controller.CourtController;
+import com.pickleball.court.service.CourtPriceUpdates;
 import com.pickleball.court.service.CourtService;
 import com.pickleball.booking.controller.GuestBookingController;
 import com.pickleball.booking.dto.BookingRequest;
@@ -21,6 +22,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.persistence.autoconfigure.EntityScan;
@@ -46,7 +48,7 @@ import static org.mockito.Mockito.*;
         "spring.sql.init.mode=always",
         "spring.sql.init.schema-locations=classpath:db/migration/V1__create_users_and_access.sql,classpath:db/migration/V17__create_elo.sql,classpath:db/test/player_account_tokens.sql",
         "spring.mail.host=example.invalid", "app.mail-from=no-reply@example.com", "app.public-url=http://localhost:5173",
-        "app.frontend-origin=http://localhost:5173"
+        "app.frontend-origin=http://localhost:5173", "server.shutdown=immediate"
 })
 @ActiveProfiles({"test", "player-http"})
 class PlayerAuthHttpIntegrationTest {
@@ -57,6 +59,7 @@ class PlayerAuthHttpIntegrationTest {
     @EnableJpaRepositories(basePackageClasses = UserAccountRepository.class)
     @Import({SecurityConfig.class, AuthController.class, PlayerAuthController.class,
             PlayerAccountService.class, GlobalExceptionHandler.class, GuestBookingController.class, CourtController.class,
+            CourtPriceUpdates.class,
             com.pickleball.booking.controller.AdminBookingController.class, com.pickleball.booking.controller.StaffBookingController.class,
             com.pickleball.booking.controller.CustomerBookingController.class})
     static class TestApplication {
@@ -79,6 +82,35 @@ class PlayerAuthHttpIntegrationTest {
 
     @org.junit.jupiter.api.BeforeEach
     void clearBookingInvocations() { clearInvocations(bookings, courts); }
+
+    @Test
+    @Timeout(15)
+    void adminPriceChangeNotifiesAnAlreadyConnectedAnonymousCustomer() throws Exception {
+        String admin = "pricing-admin-" + java.util.UUID.randomUUID();
+        users.save(new UserAccount(admin, passwords.encode("Password123"), "ADMIN"));
+
+        try (var adminBrowser = HttpClient.newBuilder().cookieHandler(new CookieManager(null, CookiePolicy.ACCEPT_ALL)).build();
+             var customerBrowser = HttpClient.newHttpClient()) {
+            login(adminBrowser, "/admin/auth", admin);
+            var adminCsrf = csrf(adminBrowser, "/admin/auth");
+            var events = customerBrowser.send(request("/courts/price-events")
+                    .header("Accept", "text/event-stream").GET().build(), HttpResponse.BodyHandlers.ofLines());
+            try (var lines = events.body()) {
+                assertEquals(200, events.statusCode());
+                var messages = lines.filter(line -> line.startsWith("event:")).iterator();
+                assertEquals("event:ready", messages.next());
+
+                var saved = post(adminBrowser, "/admin/courts/2/price-rules/slot-price", adminCsrf,
+                        """
+                        {"dayOfWeek":1,"startTime":"09:00:00","endTime":"10:00:00",
+                         "hourlyPrice":9000,"effectiveFrom":"2030-01-01","applyAllDays":false}
+                        """);
+                assertEquals(200, saved.statusCode(), saved.body());
+                verify(courts).setSlotPrice(eq(2L), any(CourtService.SlotPriceChange.class));
+                assertEquals("event:court-prices-changed", messages.next());
+            }
+        }
+    }
 
     @Test
     void bookingAndMatchSearchRequireVerifiedPlayerLogin() throws Exception {

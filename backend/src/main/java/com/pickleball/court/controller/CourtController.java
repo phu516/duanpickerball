@@ -2,21 +2,40 @@ package com.pickleball.court.controller;
 
 import com.pickleball.court.dto.*;
 import com.pickleball.court.entity.*;
+import com.pickleball.court.service.CourtPriceUpdates;
 import com.pickleball.court.service.CourtService;
 import java.time.LocalDate;
 import java.util.List;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @RestController
 @RequestMapping("/api/v1")
 public class CourtController {
     private final CourtService courts;
+    private final CourtPriceUpdates priceUpdates;
 
-    public CourtController(CourtService courts) { this.courts = courts; }
+    public CourtController(CourtService courts, CourtPriceUpdates priceUpdates) {
+        this.courts = courts;
+        this.priceUpdates = priceUpdates;
+    }
 
     @GetMapping("/courts")
-    public List<CourtResponse> list() { return courts.publicCourts(); }
+    public ResponseEntity<List<CourtResponse>> list() {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(courts.publicCourts());
+    }
+
+    @GetMapping(value = "/courts/price-events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> priceEvents() {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .header("X-Accel-Buffering", "no")
+                .body(priceUpdates.subscribe());
+    }
 
     @GetMapping("/courts/{id}")
     public CourtResponse detail(@PathVariable("id") Long id) { return courts.get(id); }
@@ -62,26 +81,34 @@ public class CourtController {
     @PostMapping("/admin/courts/{id}/price-rules/{ruleId}/change")
     public CourtService.PriceRuleResponse changePrice(@PathVariable("id") Long id,
             @PathVariable("ruleId") Long ruleId, @RequestBody CourtService.PriceChange request) {
-        return courts.changePriceRule(id, ruleId, request);
+        var updated = courts.changePriceRule(id, ruleId, request);
+        priceUpdates.changed();
+        return updated;
     }
 
     @PostMapping("/admin/courts/{id}/price-rules/bulk-change")
     public List<CourtService.PriceRuleResponse> bulkChangePrice(@PathVariable("id") Long id,
             @RequestBody CourtService.PriceChange request) {
-        return courts.bulkChangePriceRules(id, request);
+        var updated = courts.bulkChangePriceRules(id, request);
+        priceUpdates.changed();
+        return updated;
     }
 
     @PostMapping("/admin/courts/{id}/price-rules/slot-price")
     public List<CourtService.PriceRuleResponse> setSlotPrice(@PathVariable("id") Long id,
             @RequestBody CourtService.SlotPriceChange request) {
-        return courts.setSlotPrice(id, request);
+        var updated = courts.setSlotPrice(id, request);
+        priceUpdates.changed();
+        return updated;
     }
 
     @PostMapping("/admin/courts/{id}/price-rules")
     @ResponseStatus(HttpStatus.CREATED)
     public CourtPriceRule addRule(@PathVariable("id") Long id,
                                   @RequestBody CourtService.NewPriceRule request) {
-        return courts.addPriceRule(id, request);
+        var created = courts.addPriceRule(id, request);
+        priceUpdates.changed();
+        return created;
     }
 
     public record QuoteRequest(Long courtId, java.time.OffsetDateTime startAt,
