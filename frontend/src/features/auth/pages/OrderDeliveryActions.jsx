@@ -19,13 +19,14 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
   const [action, setAction] = useState(null);
   const [reason, setReason] = useState('');
   const [reference, setReference] = useState('');
-  const [quantities, setQuantities] = useState({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [refundDue, setRefundDue] = useState(null);
   const [receiptResult, setReceiptResult] = useState('received');
   const dialog = useRef(null);
   const submitting = useRef(false);
+  const isReturnAction = action === 'return-requested' || action === 'receive-return';
+  const requiresReason = !isReturnAction && !(action === 'receipt' && receiptResult === 'received');
 
   useEffect(() => {
     if (!action) return undefined;
@@ -64,7 +65,7 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
   }[order.status] || [];
 
   async function open(next) {
-    setReason(''); setReference(''); setError(''); setQuantities({});
+    setReason(''); setReference(''); setError('');
     setReceiptResult('received');
     setAction(next);
     if (next === 'refund-returned') {
@@ -82,8 +83,8 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
     submitting.current = true; setLoading(true); setError('');
     try {
       await onAction(order.id, action === 'receipt' ? receiptResult : action, {
-        reason: reason.trim() || 'Admin xác nhận khách đã nhận hàng', reference: reference.trim(),
-        sellableQuantities: action === 'receive-return' ? quantities : undefined,
+        reason: reason.trim() || (action === 'receipt' && receiptResult === 'received'
+          ? 'Admin xác nhận khách đã nhận hàng' : ''), reference: reference.trim(),
       });
       setAction(null);
     } catch (e) { setError(e.message); }
@@ -108,12 +109,12 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
             {order.fulfillmentMethod === 'HOME_DELIVERY' && <option value="delivery-failed">Khách không nhận hàng</option>}
           </select></label>}
           {action === 'receive-return' && <>
-            <p>Chỉ xác nhận khi đã nhận đủ hàng về. Nhập số lượng còn đủ điều kiện bán cho từng sản phẩm. Phần còn lại được ghi nhận là hàng hỏng.</p>
-            {order.items.map(item => <label key={item.sku}>{item.productName} · {item.sku} · Đã nhận về {item.quantity}
-              <input type="number" min="0" max={item.quantity} step="1" required
-                placeholder="Số lượng còn bán được" value={quantities[item.sku] ?? ''}
-                onChange={event => setQuantities(current => ({ ...current, [item.sku]: event.target.value === '' ? '' : Number(event.target.value) }))}/>
-            </label>)}
+            <h3>Sản phẩm được khách trả lại</h3>
+            <div className="order-return-products">{order.items.map(item =>
+              <div className="order-return-product" key={item.sku}>
+                <div><strong>{item.productName}</strong><small>{item.sku}{item.variantLabel && ` · ${item.variantLabel}`}</small></div>
+                <span>Số lượng <strong>{item.quantity}</strong></span>
+              </div>)}</div>
           </>}
           {action === 'cancel-returned' && <p>Đơn đã thu tiền sẽ chuyển sang chờ hoàn tiền. Đơn chưa thu tiền sẽ được hủy.</p>}
           {action === 'refund-returned' && <>
@@ -122,10 +123,10 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
             <label>Mã giao dịch / chứng từ hoàn tiền<input required maxLength={200}
               value={reference} onChange={event => setReference(event.target.value)}/></label>
           </>}
-          <label>Lý do và ghi chú<textarea required={action !== 'receipt' || receiptResult === 'delivery-failed'} maxLength={250} value={reason}
-            onChange={event => setReason(event.target.value)} placeholder="Ghi rõ lý do và kết quả liên hệ khách"/></label>
+          {!isReturnAction && <label>Lý do và ghi chú<textarea required={requiresReason} maxLength={250} value={reason}
+            onChange={event => setReason(event.target.value)} placeholder="Ghi rõ lý do và kết quả liên hệ khách"/></label>}
           <div className="button-row"><button className="btn primary" disabled={loading
-            || (!(action === 'receipt' && receiptResult === 'received') && !reason.trim())
+            || (requiresReason && !reason.trim())
             || (action === 'refund-returned' && (!reference.trim() || refundDue === null))}>{loading ? 'Đang lưu…' : 'Xác nhận'}</button>
             <button className="btn outline" type="button" disabled={loading} onClick={() => setAction(null)}>Đóng</button></div>
         </form>

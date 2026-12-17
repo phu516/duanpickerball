@@ -17,3 +17,8 @@
   box-shadow: 0 20px 60px rgb(0 35 55 / 20%);
 }
 .order-delivery-dialog h2 { font-size: 24px; margin: 0; }
+.order-return-products { display: grid; border-top: 1px solid #dce7ee; }
+.order-return-product { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 16px 0; border-bottom: 1px solid #dce7ee; }
+.order-return-product > div { min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; }
+.order-return-product small { display: block; margin-top: 5px; color: #526b7a; }
+.order-return-product > span { color: #075578; white-space: nowrap; }

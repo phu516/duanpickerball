@@ -181,7 +181,7 @@ export default function AdminPage() {
       api('/admin/products').then(setProducts).catch(() => {});
     } catch (e) {
       setMessage(e.message);
-      if (body?.reason) throw e;
+      if (body?.reason !== undefined) throw e;
     } finally {
       setBusyOrderId(null);
     }

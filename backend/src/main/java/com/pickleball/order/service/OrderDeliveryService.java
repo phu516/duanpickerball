@@ -9,7 +9,6 @@ import com.pickleball.order.repository.OrderItemRepository;
 import com.pickleball.payment.repository.PaymentRepository;
 import com.pickleball.payment.repository.RefundRepository;
 import com.pickleball.payment.service.PaymentLinkLifecycleService;
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.util.List;
@@ -48,8 +47,11 @@ public class OrderDeliveryService {
 
     @Transactional
     public OrderResponse act(Long id, String action, Request request) {
-        if (request == null || request.reason() == null || request.reason().isBlank()
-                || request.reason().length() > 250) throw conflict("Cần lý do từ 1 đến 250 ký tự");
+        boolean returnAction = "return-requested".equals(action) || "receive-return".equals(action);
+        if (request == null || (!returnAction && (request.reason() == null || request.reason().isBlank()))
+                || (request.reason() != null && request.reason().length() > 250)) {
+            throw conflict("Cần lý do từ 1 đến 250 ký tự");
+        }
         var order = orders.findLockedById(id).orElseThrow(() ->
                 new BusinessException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng"));
         if (!"HOME_DELIVERY".equals(order.getFulfillmentMethod())
@@ -70,11 +72,17 @@ public class OrderDeliveryService {
         };
         if (next == null) throw conflict("Trạng thái đơn đã thay đổi hoặc thao tác không hợp lệ");
         var lines = items.findByOrderId(id);
-        String reason = request.reason().trim();
+        String reason = request.reason() == null ? "" : request.reason().trim();
+        if (returnAction && reason.isEmpty()) {
+            reason = "receive-return".equals(action) ? "Admin xác nhận đã nhận lại toàn bộ hàng của đơn"
+                    : "Admin yêu cầu nhận hàng trả về";
+        }
         if ("delivery-failed".equals(action)) order.recordDeliveryFailure(reason);
         if ("receive-return".equals(action)) {
-            Map<String, Integer> sellable = request.sellableQuantities();
-            if (sellable == null || sellable.size() != lines.size()
+            Map<String, Integer> sellable = request.sellableQuantities() == null
+                    ? lines.stream().collect(java.util.stream.Collectors.toMap(line -> line.getSku(), line -> line.getQuantity()))
+                    : request.sellableQuantities();
+            if (sellable.size() != lines.size()
                     || lines.stream().anyMatch(line -> !sellable.containsKey(line.getSku())
                     || sellable.get(line.getSku()) == null || sellable.get(line.getSku()) < 0
                     || sellable.get(line.getSku()) > line.getQuantity())) {
@@ -162,6 +170,6 @@ public class OrderDeliveryService {
         return new BusinessException(HttpStatus.CONFLICT, "INVALID_ORDER_DELIVERY_ACTION", message);
     }
 
-    public record Request(@NotBlank @Size(max = 250) String reason,
+    public record Request(@Size(max = 250) String reason,
                           Map<String, Integer> sellableQuantities, String reference) {}
 }

@@ -86,12 +86,33 @@ class OrderDeliveryServiceTest {
         when(item.getSku()).thenReturn("SKU-1");
         when(item.getQuantity()).thenReturn(3);
         when(items.findByOrderId(1L)).thenReturn(List.of(item));
-        assertThrows(BusinessException.class, () -> service.act(1L, "receive-return", reason()));
+        assertThrows(BusinessException.class, () -> service.act(1L, "receive-return",
+                new OrderDeliveryService.Request("Kiểm hàng", Map.of(), null)));
         var request = new OrderDeliveryService.Request("Đã nhận đủ, một chiếc hỏng", Map.of("SKU-1", 2), null);
         service.act(1L, "receive-return", request);
         assertEquals("RETURNED", order.getStatus());
         assertThrows(BusinessException.class, () -> service.act(1L, "receive-return", request));
         verify(inventory, times(1)).receiveReturned(List.of(item), Map.of("SKU-1", 2));
+    }
+
+    @Test
+    void returnStepsAcceptNoNotesAndDefaultToAllOrderedProducts() {
+        order.changeStatus("DELIVERY_FAILED");
+        service.act(1L, "return-requested", new OrderDeliveryService.Request("", null, null));
+        assertEquals("RETURN_PENDING", order.getStatus());
+        OrderItem first = mock(OrderItem.class);
+        OrderItem second = mock(OrderItem.class);
+        when(first.getSku()).thenReturn("PZ-001");
+        when(first.getQuantity()).thenReturn(1);
+        when(second.getSku()).thenReturn("PZ-002");
+        when(second.getQuantity()).thenReturn(3);
+        when(items.findByOrderId(1L)).thenReturn(List.of(first, second));
+        var noNotes = new OrderDeliveryService.Request(null, null, null);
+        service.act(1L, "receive-return", noNotes);
+        assertEquals("RETURNED", order.getStatus());
+        verify(inventory).receiveReturned(List.of(first, second), Map.of("PZ-001", 1, "PZ-002", 3));
+        assertThrows(BusinessException.class, () -> service.act(1L, "receive-return", noNotes));
+        verify(inventory, times(1)).receiveReturned(anyList(), anyMap());
     }
 
     @Test
