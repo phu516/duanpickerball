@@ -95,7 +95,8 @@ public class OrderDeliveryService {
                         + ", hỏng " + (line.getQuantity() - sellable.get(line.getSku())));
             }
         }
-        if ("cancel-returned".equals(action)) {
+        if ("cancel-returned".equals(action) || "receive-return".equals(action)) {
+            next = "CANCELLED";
             // Stop accepting new checkouts before checking all recorded receipts/refunds.
             paymentLinks.cancelForOrder(id);
             for (var payment : payments.findByOrderId(id)) {

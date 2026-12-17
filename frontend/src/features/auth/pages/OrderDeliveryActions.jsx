@@ -11,7 +11,6 @@ const titles = {
   'retry-delivery': 'Giao lại',
   'return-requested': 'Nhận hàng trả về',
   'receive-return': 'Xác nhận hàng trả về',
-  'cancel-returned': 'Hủy đơn và kiểm tra hoàn tiền',
   'refund-returned': 'Xác nhận đã hoàn tiền',
 };
 
@@ -60,8 +59,7 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
     READY_FOR_PICKUP: ['receipt'],
     DELIVERY_FAILED: ['retry-delivery', 'return-requested'],
     RETURN_PENDING: ['receive-return'],
-    RETURNED: ['cancel-returned'],
-    REFUND_PENDING: ['cancel-returned', 'refund-returned'],
+    REFUND_PENDING: ['refund-returned'],
   }[order.status] || [];
 
   async function open(next) {
@@ -116,7 +114,6 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
                 <span>Số lượng <strong>{item.quantity}</strong></span>
               </div>)}</div>
           </>}
-          {action === 'cancel-returned' && <p>Đơn đã thu tiền sẽ chuyển sang chờ hoàn tiền. Đơn chưa thu tiền sẽ được hủy.</p>}
           {action === 'refund-returned' && <>
             {refundDue !== null && <p><strong>Số tiền còn phải hoàn {money(refundDue)}</strong></p>}
             <p>Chỉ xác nhận sau khi đã hoàn thực tế toàn bộ số tiền còn phải trả cho khách. Thao tác này ghi nhận chứng từ và kết thúc đơn.</p>

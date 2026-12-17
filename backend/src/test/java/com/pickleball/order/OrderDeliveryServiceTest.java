@@ -90,7 +90,7 @@ class OrderDeliveryServiceTest {
                 new OrderDeliveryService.Request("Kiểm hàng", Map.of(), null)));
         var request = new OrderDeliveryService.Request("Đã nhận đủ, một chiếc hỏng", Map.of("SKU-1", 2), null);
         service.act(1L, "receive-return", request);
-        assertEquals("RETURNED", order.getStatus());
+        assertEquals("CANCELLED", order.getStatus());
         assertThrows(BusinessException.class, () -> service.act(1L, "receive-return", request));
         verify(inventory, times(1)).receiveReturned(List.of(item), Map.of("SKU-1", 2));
     }
@@ -109,7 +109,7 @@ class OrderDeliveryServiceTest {
         when(items.findByOrderId(1L)).thenReturn(List.of(first, second));
         var noNotes = new OrderDeliveryService.Request(null, null, null);
         service.act(1L, "receive-return", noNotes);
-        assertEquals("RETURNED", order.getStatus());
+        assertEquals("CANCELLED", order.getStatus());
         verify(inventory).receiveReturned(List.of(first, second), Map.of("PZ-001", 1, "PZ-002", 3));
         assertThrows(BusinessException.class, () -> service.act(1L, "receive-return", noNotes));
         verify(inventory, times(1)).receiveReturned(anyList(), anyMap());
@@ -117,14 +117,14 @@ class OrderDeliveryServiceTest {
 
     @Test
     void receivedMoneyMustBeRefundedBeforeCancelling() {
-        order.changeStatus("RETURNED");
+        order.changeStatus("RETURN_PENDING");
         Payment payment = mock(Payment.class);
         when(payment.getStatus()).thenReturn("SUCCEEDED");
         when(payment.getId()).thenReturn(8L);
         when(payment.getAmount()).thenReturn(BigDecimal.valueOf(100000));
         when(payments.findByOrderId(1L)).thenReturn(List.of(payment));
         when(refunds.findByPaymentId(8L)).thenReturn(List.of());
-        service.act(1L, "cancel-returned", reason());
+        service.act(1L, "receive-return", new OrderDeliveryService.Request(null, null, null));
         assertEquals("REFUND_PENDING", order.getStatus());
         Refund refund = new Refund(payment, BigDecimal.valueOf(100000), "Hoàn tiền");
         refund.complete("BANK-REFUND-1");
