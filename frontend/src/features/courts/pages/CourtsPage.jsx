@@ -248,7 +248,7 @@ export default function CourtsPage() {
         <div className="court-card-title">
           <b className="court-code">{item.code}</b>
           <div><h2>{item.name}</h2><p><MapPin size={16}/> {item.indoor ? 'Trong nhà' : 'Ngoài trời'} · {item.surface}</p></div>
-          {isMine && <span className="court-mine-pill">{myMatch.status === 'CHECKED_IN' ? 'Đang chơi' : 'Đã đặt'}</span>}
+          {isMine && <span className="court-mine-pill">{myMatch.status === 'CHECKED_IN' ? 'Đang chơi' : 'Bạn đã đặt'}</span>}
         </div>
         <div className="mini-court-art"><div className="mini-court-lines"><i/><i/><i/><i/></div><span>🟡</span></div>
         <div className="court-card-foot"><strong>{rateLabel(courtQuote(item, date, from, to), money)}</strong><span className="court-select">{isMine ? 'Xem chi tiết →' : status === 'BOOKED' ? 'Đã đặt' : status === 'BLOCKED' ? 'Tạm khóa' : status === 'HOLD' ? 'Đang chờ cọc' : 'Chọn sân →'}</span></div>

@@ -79,9 +79,21 @@
 }
 
 .court-card.court-card--mine {
-  border-color: #0873a2;
+  border-color: #07547b;
   background: #fff;
+  color: #003a5d;
   box-shadow: 0 8px 24px rgba(0, 97, 148, .1);
+}
+
+.court-card.court-card--mine .mini-court-art {
+  border-color: #03354f;
+  background: linear-gradient(145deg, #064b70, #022e4a);
+  box-shadow: inset 0 0 20px #001f2640;
+}
+
+.court-card.court-card--mine:focus-visible {
+  outline: 3px solid #18a8e0;
+  outline-offset: 4px;
 }
 
 .court-card.court-card--mine .court-card-title {
@@ -98,8 +110,8 @@
   margin-left: auto;
   padding: 5px 12px;
   border-radius: 999px;
-  background: #eef2f6;
-  color: #4f6270;
+  background: #d9f0ff;
+  color: #064b70;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
