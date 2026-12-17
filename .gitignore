@@ -27,3 +27,6 @@ backend/data-transfer/
 face-service/.venv/
 face-service/__pycache__/
 face-service/models/*.onnx
+
+# Generated reports, presentations, screenshots and local verification artifacts
+/outputs/
