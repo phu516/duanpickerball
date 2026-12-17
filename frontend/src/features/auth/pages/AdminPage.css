@@ -388,20 +388,9 @@
 .admin-order-heading select { min-width: 210px; max-width: 100%; }
 
 
-.admin-notice-banner { display: flex; gap: 15px; align-items: flex-start; margin: 24px 0; padding: 20px; background: #edf7ff; border: 1px solid #b7dcee; border-left: 4px solid #0073a4; border-radius: 14px; color: #005d88; }
-.admin-notice-banner > svg { flex-shrink: 0; margin-top: 2px; }
-.admin-notice-banner strong { font-size: 18px; }
-.admin-notice-banner p { font-size: 13px; color: #53768d; margin: 7px 0 13px; }
-.admin-notice-links { display: flex; flex-wrap: wrap; gap: 9px; }
-.admin-notice-links button { display: flex; gap: 9px; align-items: center; padding: 9px 12px; border: 1px solid #b8d9ee; border-radius: 8px; background: white; color: #006194; font: inherit; font-size: 13px; cursor: pointer; }
-.admin-notice-links b { color: #b72a40; }
-.admin .tabs > button { display: inline-flex; gap: 8px; align-items: center; }
-.admin .tabs > button.has-new-notices:not(.active) { border-color: #e5adb9; box-shadow: 0 0 0 2px #fff1f4; }
-.admin-new-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 21px; height: 21px; padding: 0 6px; border-radius: 999px; background: #c62f4c; color: white; font-size: 11px; font-weight: 700; line-height: 1; }
-.admin-notice-toast { position: fixed; top: 100px; right: 24px; z-index: 90; width: min(360px,calc(100vw - 32px)); display: flex; gap: 12px; padding: 18px; border: 1px solid #bad9e9; border-left: 4px solid #0073a4; border-radius: 13px; background: white; color: #006194; box-shadow: 0 14px 45px #103c5c30; }
-.admin-notice-toast > svg { flex-shrink: 0; }
-.admin-notice-toast > div { flex: 1; }
-.admin-notice-toast p { font-size: 13px; margin: 7px 0; color: #4a6b81; }
-.admin-notice-toast button { background: none; border: 0; padding: 4px 0; color: #006194; font: inherit; font-size: 13px; cursor: pointer; font-weight: 600; }
-.admin-notice-toast .admin-notice-dismiss { align-self: flex-start; padding: 0; }
-@media(max-width:600px) { .admin-notice-banner { padding: 15px; gap: 10px; } .admin-notice-banner strong { font-size: 16px; } .admin-notice-toast { top: 90px; right: 16px; } }
+.admin .tabs { padding-top: 9px; overflow: visible; }
+.admin .tabs > button { position: relative; display: inline-flex; gap: 8px; align-items: center; overflow: visible; }
+
+.admin-new-badge { display: inline-flex; align-items: center; justify-content: center; min-width: 21px; height: 21px; padding: 0 6px; border-radius: 999px; background: white; color: #ce2443; box-shadow: 0 0 0 1px #f0bec8; font-size: 12px; font-weight: 700; line-height: 1; }
+
+.admin .tabs .admin-new-badge { position: absolute; top: -8px; right: -6px; min-width: 22px; height: 22px; border: 2px solid #fff; font-weight: 800; }

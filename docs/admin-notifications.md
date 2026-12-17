@@ -2,10 +2,9 @@
 
 ## Hiển thị
 
-- Huy hiệu số lượng đỏ trên Phiếu sân, Đơn hàng và Phụ kiện khách hàng mượn.
-- Thanh Có yêu cầu chưa xem phía trên các tab, có nút tới từng danh sách.
-- Thông báo nổi khi phát hiện yêu cầu mới trong lúc đang quản lý, kể cả ở tab khác. Tự đóng sau 8 giây; đóng thông báo nổi không đánh dấu đã xem.
-- Nhấn tab có huy hiệu hoặc nút Xem ngay sẽ tải danh sách rồi đánh dấu những thông báo đã hiển thị là đã xem. Phiếu mượn mở thẳng phần Phiếu mượn của khách hàng.
+- Chỉ hiện số màu đỏ nhỏ ở góc trên bên phải nút Phiếu sân, Đơn hàng và Phụ kiện khách hàng mượn, kể cả khi nút đang được chọn. Không có banner hay cửa sổ thông báo nổi.
+- Nhấn tab có số mới sẽ tải danh sách rồi đánh dấu những thông báo đã hiển thị là đã xem. Phiếu mượn mở thẳng phần Phiếu mượn của khách hàng.
+- Số là lượng yêu cầu chưa xem, không phải tổng phiếu đang phục vụ hay toàn bộ đơn hàng. Đã xem hết thì không hiện số. Nếu API thông báo lỗi hoặc trả sai định dạng, giao diện hiện lỗi tải số và nút thử lại thay vì âm thầm coi là không có thông báo.
 - Trạng thái đọc lưu trong database theo tài khoản admin; tải lại trang, đăng xuất hay đổi trình duyệt không làm thông báo đã xem xuất hiện lại. Mỗi admin có trạng thái xem riêng.
 
 ## Khi nào có thông báo
@@ -16,7 +15,7 @@
 | Đơn hàng | NEW và đã thanh toán đủ tổng tiền |
 | Phiếu mượn | Dòng LOAN đang HELD, phiếu sân chưa kết thúc/hủy |
 
-Các dòng vợt/bóng trong cùng phiếu chỉ tính một phiếu mượn trên huy hiệu. Mượn thêm số lượng trong dòng hiện có tạo phiên bản thông báo mới. Dữ liệu được kiểm tra mỗi 5 giây khi tab trình duyệt đang hiển thị và khi quay lại cửa sổ. Lần tải đầu chỉ hiện huy hiệu/thanh chưa xem; thông báo nổi dành cho những yêu cầu phát sinh sau đó.
+Các dòng vợt/bóng trong cùng phiếu chỉ tính một phiếu mượn trên huy hiệu. Mượn thêm số lượng trong dòng hiện có tạo phiên bản thông báo mới. Dữ liệu được kiểm tra mỗi 5 giây khi tab trình duyệt đang hiển thị và khi quay lại cửa sổ.
 
 Đánh dấu đã xem không xác nhận đơn, nhận sân, giao hàng hay trả vợt. Chỉ ghi nhận đúng mã và phiên bản đã hiển thị, tránh đánh dấu nhầm yêu cầu vừa phát sinh trong lúc admin đang xem. Yêu cầu đã được xử lý/hủy hoặc phụ kiện đã trả sẽ không còn xuất hiện trong danh sách chưa xem.
 
@@ -26,7 +25,7 @@ Cập nhật backend và frontend cùng nhau. Flyway tự chạy V40__admin_noti
 
 ## Kiểm tra nhanh
 
-- [ ] Đang ở Đơn hàng, khách đặt cọc sân thành công: Phiếu sân có huy hiệu và thông báo nổi trong khoảng 5 giây.
+- [ ] Đang ở Đơn hàng, khách đặt cọc sân thành công: Phiếu sân có số đỏ ở góc nút trong khoảng 5 giây.
 - [ ] Khách thanh toán QR đơn hàng: Đơn hàng có số mới; đơn chưa thanh toán không báo chờ admin xử lý.
 - [ ] Khách mượn vợt/bóng: Phụ kiện khách hàng mượn có số; bấm mở thẳng phiếu mượn.
 - [ ] Hai dòng phụ kiện trong một phiếu chỉ tính một phiếu; mượn thêm sau khi đã xem sẽ báo lại.
