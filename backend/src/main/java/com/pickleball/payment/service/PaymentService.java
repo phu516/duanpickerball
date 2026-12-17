@@ -224,6 +224,13 @@ public class PaymentService {
             throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_MANUAL_PAYMENT", "Chọn đúng một phiếu hoặc đơn và số tiền dương");
         Booking booking = bookingId == null ? null : bookings.byId(bookingId);
         StoreOrder order = orderId == null ? null : orders.byId(orderId);
+        if (order != null) {
+            entityManager.refresh(order, LockModeType.PESSIMISTIC_WRITE);
+            if (List.of("CANCELLED", "COMPLETED", "RETURN_PENDING", "RETURNED", "REFUND_PENDING").contains(order.getStatus()))
+                throw conflict("ORDER_CLOSED", "Đơn đang đóng hoặc hoàn hàng, không thể ghi nhận khoản thu mới");
+            if ("BANK_TRANSFER".equals(method) && (reference == null || reference.isBlank()))
+                throw conflict("REFERENCE_REQUIRED", "Cần mã giao dịch chuyển khoản đã nhận thực tế");
+        }
         if (booking != null && !List.of("DEPOSIT", "BALANCE").contains(purpose))
             throw conflict("INVALID_PAYMENT_PURPOSE", "Mục đích thu sân không hợp lệ");
         if (!List.of("CASH", "BANK_TRANSFER").contains(method))

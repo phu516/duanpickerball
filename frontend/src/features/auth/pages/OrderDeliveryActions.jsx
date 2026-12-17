@@ -6,6 +6,12 @@ import './OrderDeliveryActions.css';
 
 const titles = {
   'delivery-failed': 'Giao thất bại',
+  receipt: 'Nhận hàng',
+  received: 'Khách đã nhận hàng',
+  confirm: 'Xác nhận đơn',
+  ship: 'Bắt đầu giao hàng',
+  complete: 'Hoàn tất đơn',
+  payment: 'Ghi nhận thanh toán',
   'retry-delivery': 'Giao lại',
   'return-requested': 'Nhận hàng trả về',
   'receive-return': 'Xác nhận hàng trả về',
@@ -15,7 +21,7 @@ const titles = {
   'return-item': 'Kiểm nhận hàng trả về',
 };
 
-export default function OrderDeliveryActions({ order, busy, onAction }) {
+export default function OrderDeliveryActions({ order, busy, onAction, paidAmount = 0, onPayment }) {
   const [action, setAction] = useState(null);
   const [reason, setReason] = useState('');
   const [reference, setReference] = useState('');
@@ -24,6 +30,8 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [refundDue, setRefundDue] = useState(null);
+  const [receiptResult, setReceiptResult] = useState('received');
+  const [paymentMethod, setPaymentMethod] = useState('CASH');
   const dialog = useRef(null);
   const submitting = useRef(false);
 
@@ -36,7 +44,7 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
     function keydown(event) {
       if (event.key === 'Escape' && !submitting.current) setAction(null);
       if (event.key !== 'Tab') return;
-      const controls = [...dialog.current.querySelectorAll('button:not([disabled]), input, textarea')];
+      const controls = [...dialog.current.querySelectorAll('button:not([disabled]), input, textarea, select')];
       const first = controls[0];
       const last = controls[controls.length - 1];
       if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current)) {
@@ -53,9 +61,10 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
     };
   }, [action]);
 
-  if (order.fulfillmentMethod !== 'HOME_DELIVERY') return null;
+  if (!['HOME_DELIVERY', 'STORE_PICKUP'].includes(order.fulfillmentMethod)) return null;
   const available = {
-    SHIPPING: ['delivery-failed'],
+    SHIPPING: ['receipt'],
+    READY_FOR_PICKUP: ['receipt'],
     DELIVERY_FAILED: ['retry-delivery', 'return-requested'],
     RETURN_PENDING: ['receive-return'],
     RETURNED: ['cancel-returned'],
@@ -64,6 +73,7 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
 
   async function open(next) {
     setReason(''); setReference(''); setError(''); setQuantities({});
+    setReceiptResult('received'); setPaymentMethod('CASH');
     setAction(next);
     if (next === 'refund-returned') {
       setRefundDue(null); setLoading(true);
@@ -84,8 +94,14 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
     if (submitting.current) return;
     submitting.current = true; setLoading(true); setError('');
     try {
-      await onAction(order.id, action, {
-        reason: reason.trim(), reference: reference.trim(),
+      if (action === 'payment') {
+        await api('/admin/payments/manual', { method: 'POST', body: {
+          orderId: order.id, purpose: 'ORDER', amount: Math.max(0, order.totalAmount - paidAmount),
+          method: paymentMethod, reference: reference.trim(),
+        } });
+        await onPayment();
+      } else await onAction(order.id, action === 'receipt' ? receiptResult : action, {
+        reason: reason.trim() || 'Admin xác nhận khách đã nhận hàng', reference: reference.trim(),
         sellableQuantities: action === 'receive-return' ? quantities : undefined,
       });
       setAction(null);
@@ -96,6 +112,9 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
   return <>
     {available.map(value => <button key={value} type="button" className="order-action order-action-cancel"
       disabled={busy} onClick={() => open(value)}>{titles[value]}</button>)}
+    {['CONFIRMED', 'PREPARING', 'SHIPPING', 'READY_FOR_PICKUP', 'RECEIVED'].includes(order.status)
+      && paidAmount < Number(order.totalAmount) && <button type="button" className="order-action order-action-primary"
+        disabled={busy} onClick={() => open('payment')}>Ghi nhận thanh toán</button>}
     <button type="button" className="order-action order-action-primary" onClick={() => open('history')}>Lịch sử giao hàng</button>
     {action && createPortal(<div className="order-delivery-overlay" onClick={event => {
       if (event.target === event.currentTarget && !loading) setAction(null);
@@ -114,6 +133,18 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
             <p>{entry.reason}</p><small>{entry.username || 'Hệ thống'} · {localTime(entry.createdAt)}</small>
           </div>)}
         </div> : <form className="form-stack" onSubmit={submit}>
+          {action === 'receipt' && <label>Kết quả giao hàng<select value={receiptResult} onChange={event => setReceiptResult(event.target.value)}>
+            <option value="received">Khách đã nhận hàng</option>
+            {order.fulfillmentMethod === 'HOME_DELIVERY' && <option value="delivery-failed">Khách không nhận hàng</option>}
+          </select></label>}
+          {action === 'payment' && <>
+            <p>Ghi nhận khoản đã thu thực tế {money(Math.max(0, order.totalAmount - paidAmount))}</p>
+            <label>Phương thức<select value={paymentMethod} onChange={event => setPaymentMethod(event.target.value)}>
+              <option value="CASH">Tiền mặt</option><option value="BANK_TRANSFER">Chuyển khoản</option>
+            </select></label>
+            <label>Mã giao dịch / chứng từ<input required={paymentMethod === 'BANK_TRANSFER'} maxLength={200}
+              value={reference} onChange={event => setReference(event.target.value)}/></label>
+          </>}
           {action === 'receive-return' && <>
             <p>Chỉ xác nhận khi đã nhận đủ hàng về. Nhập số lượng còn đủ điều kiện bán cho từng sản phẩm. Phần còn lại được ghi nhận là hàng hỏng.</p>
             {order.items.map(item => <label key={item.sku}>{item.productName} · {item.sku} · Đã nhận về {item.quantity}
@@ -129,9 +160,11 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
             <label>Mã giao dịch / chứng từ hoàn tiền<input required maxLength={200}
               value={reference} onChange={event => setReference(event.target.value)}/></label>
           </>}
-          <label>Lý do và ghi chú<textarea required maxLength={250} value={reason}
+          {action !== 'payment' && <label>Lý do và ghi chú<textarea required={action !== 'receipt' || receiptResult === 'delivery-failed'} maxLength={250} value={reason}
             onChange={event => setReason(event.target.value)} placeholder="Ghi rõ lý do và kết quả liên hệ khách"/></label>
-          <div className="button-row"><button className="btn primary" disabled={loading || !reason.trim()
+          }
+          <div className="button-row"><button className="btn primary" disabled={loading
+            || (action !== 'payment' && !(action === 'receipt' && receiptResult === 'received') && !reason.trim())
             || (action === 'refund-returned' && (!reference.trim() || refundDue === null))}>{loading ? 'Đang lưu…' : 'Xác nhận'}</button>
             <button className="btn outline" type="button" disabled={loading} onClick={() => setAction(null)}>Đóng</button></div>
         </form>}

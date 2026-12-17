@@ -16,7 +16,7 @@ public class AdminOrderDeliveryController {
         this.delivery = delivery;
     }
 
-    @PostMapping("/{id}/{action:delivery-failed|retry-delivery|return-requested|receive-return|cancel-returned|refund-returned}")
+    @PostMapping("/{id}/{action:received|delivery-failed|retry-delivery|return-requested|receive-return|cancel-returned|refund-returned}")
     public OrderResponse action(@PathVariable Long id, @PathVariable String action,
                                @Valid @RequestBody OrderDeliveryService.Request request) {
         return delivery.act(id, action, request);

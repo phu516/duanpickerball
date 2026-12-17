@@ -29,10 +29,12 @@ public class OrderDeliveryService {
     private final PaymentLinkLifecycleService paymentLinks;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
+    private final OrderSettlementService settlement;
 
     public OrderDeliveryService(OrderRepository orders, OrderItemRepository items,
             InventoryService inventory, PaymentRepository payments, RefundRepository refunds,
-            PaymentLinkLifecycleService paymentLinks, AuditService audit, JdbcTemplate jdbc) {
+            PaymentLinkLifecycleService paymentLinks, AuditService audit, JdbcTemplate jdbc,
+            OrderSettlementService settlement) {
         this.orders = orders;
         this.items = items;
         this.inventory = inventory;
@@ -41,6 +43,7 @@ public class OrderDeliveryService {
         this.paymentLinks = paymentLinks;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.settlement = settlement;
     }
 
     @Transactional
@@ -49,11 +52,13 @@ public class OrderDeliveryService {
                 || request.reason().length() > 250) throw conflict("Cần lý do từ 1 đến 250 ký tự");
         var order = orders.findLockedById(id).orElseThrow(() ->
                 new BusinessException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng"));
-        if (!"HOME_DELIVERY".equals(order.getFulfillmentMethod())) {
+        if (!"HOME_DELIVERY".equals(order.getFulfillmentMethod())
+                && !("received".equals(action) && "STORE_PICKUP".equals(order.getFulfillmentMethod()))) {
             throw conflict("Chỉ áp dụng cho đơn giao tận nhà");
         }
         String current = order.getStatus();
         String next = switch (action) {
+            case "received" -> List.of("SHIPPING", "READY_FOR_PICKUP").contains(current) ? "RECEIVED" : null;
             case "delivery-failed" -> current.equals("SHIPPING") ? "DELIVERY_FAILED" : null;
             case "retry-delivery" -> current.equals("DELIVERY_FAILED") ? "SHIPPING" : null;
             case "return-requested" -> current.equals("DELIVERY_FAILED") ? "RETURN_PENDING" : null;
@@ -66,6 +71,7 @@ public class OrderDeliveryService {
         if (next == null) throw conflict("Trạng thái đơn đã thay đổi hoặc thao tác không hợp lệ");
         var lines = items.findByOrderId(id);
         String reason = request.reason().trim();
+        if ("delivery-failed".equals(action)) order.recordDeliveryFailure(reason);
         if ("receive-return".equals(action)) {
             Map<String, Integer> sellable = request.sellableQuantities();
             if (sellable == null || sellable.size() != lines.size()
@@ -121,7 +127,7 @@ public class OrderDeliveryService {
         order.changeStatus(next);
         audit.record("ORDER_" + action.toUpperCase(java.util.Locale.ROOT).replace('-', '_'),
                 "ORDER", id, reason);
-        return OrderResponse.from(order, lines, null);
+        return OrderResponse.from(order, lines, null, settlement.paid(id));
     }
 
     @Transactional(readOnly = true)

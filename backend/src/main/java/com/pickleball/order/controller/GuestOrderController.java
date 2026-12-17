@@ -15,7 +15,9 @@ public class GuestOrderController {
     private final OrderService orders;
     private final OrderCheckoutService checkout;
 
-    public GuestOrderController(OrderService orders, OrderCheckoutService checkout) { this.orders = orders; this.checkout = checkout; }
+    public GuestOrderController(OrderService orders, OrderCheckoutService checkout) {
+        this.orders = orders; this.checkout = checkout;
+    }
 
     @PostMapping("/order-checkout-context")
     public OrderCheckoutService.Context context(
@@ -58,9 +60,12 @@ public class GuestOrderController {
 
     @GetMapping("/orders/{code}")
     public OrderResponse detail(@PathVariable("code") String code,
-                                @RequestHeader("X-Guest-Access-Token") String token) {
+                                @RequestHeader("X-Guest-Access-Token") String token,
+                                jakarta.servlet.http.HttpServletResponse response) {
+        response.setHeader("Cache-Control", "no-store");
         return orders.guestDetail(code, token);
     }
+
 
     @PostMapping("/orders/{code}/cancel")
     public OrderResponse cancel(@PathVariable("code") String code,

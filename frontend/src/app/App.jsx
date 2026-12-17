@@ -11,6 +11,7 @@ import CourtsPage from '../features/courts/pages/CourtsPage';
 import CartPage from '../features/cart/pages/CartPage';
 import CheckoutPage from '../features/orders/pages/CheckoutPage';
 import OrderDetailPage from '../features/orders/pages/OrderDetailPage';
+import OrderTrackingPage from '../features/orders/pages/OrderTrackingPage';
 import BookingDetailPage from '../features/bookings/pages/BookingDetailPage';
 import CustomerBookingsPage from '../features/bookings/pages/CustomerBookingsPage';
 import CustomerBookingTicketPage from '../features/bookings/pages/CustomerBookingTicketPage';
@@ -97,7 +98,8 @@ export default function App() {
   else if (route.startsWith('/my-bookings/')) page = <CustomerBookingTicketPage key={user?.username} code={route.split('/')[2]}/>;
   else if (route.startsWith('/booking-payments/')) page = <BookingPaymentPage code={route.split('/')[2]}/>;
   else if (route.startsWith('/bookings/')) page = <BookingDetailPage code={route.split('/')[2]}/>;
-  else if (route.startsWith('/orders/')) page = <OrderDetailPage code={route.split('/')[2]}/>;
+  else if (route === '/order-tracking') page = <OrderTrackingPage/>;
+  else if (route.startsWith('/orders/')) page = <OrderDetailPage key={route} code={route.split('/')[2]}/>;
   else if (route === '/elo') page = <EloPage/>;
   else if (route === '/profile') page = <PlayerProfilePage/>;
   else if (route === '/login') page = <PlayerAuthPage key={routeWithQuery} mode="login"/>;

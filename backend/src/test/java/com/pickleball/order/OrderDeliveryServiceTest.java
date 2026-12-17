@@ -32,7 +32,8 @@ class OrderDeliveryServiceTest {
     PaymentLinkLifecycleService links = mock(PaymentLinkLifecycleService.class);
     AuditService audit = mock(AuditService.class);
     OrderDeliveryService service = new OrderDeliveryService(orders, items, inventory, payments,
-            refunds, links, audit, mock(JdbcTemplate.class));
+            refunds, links, audit, mock(JdbcTemplate.class),
+            mock(com.pickleball.order.service.OrderSettlementService.class));
     StoreOrder order;
 
     @BeforeEach
@@ -58,6 +59,16 @@ class OrderDeliveryServiceTest {
         assertEquals("SHIPPING", order.getStatus());
         verifyNoInteractions(inventory);
         verify(audit).record("ORDER_DELIVERY_FAILED", "ORDER", 1L, reason().reason());
+    }
+
+    @Test
+    void receiptIsAnExplicitStepAndDoesNotDeductStock() {
+        var result = service.act(1L, "received",
+                new OrderDeliveryService.Request("Khách đã nhận đủ hàng", null, null));
+        assertEquals("RECEIVED", result.status());
+        assertNotNull(result.tracking().receivedAt());
+        verifyNoInteractions(inventory);
+        assertThrows(BusinessException.class, () -> service.act(1L, "received", reason()));
     }
 
     @Test

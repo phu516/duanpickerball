@@ -170,6 +170,7 @@ export default function AdminPage() {
       setOrders(current => current.map(item => item.id === updated.id ? updated : item));
       setMessage(`Đã cập nhật đơn ${updated.orderCode}.`);
       notifyProductsChanged();
+      api('/admin/payments').then(setPayments).catch(() => {});
       api('/admin/products').then(setProducts).catch(() => {});
     } catch (e) {
       setMessage(e.message);
@@ -203,6 +204,8 @@ export default function AdminPage() {
     {tab === 'hero' && <TournamentAdmin onSessionExpired={() => { setAdmin(false); setMessage('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'); }}/>}
     {tab === 'orders' && <div className="table-card"><h2>Đơn hàng</h2><div className="table-scroll"><table><thead><tr><th>Mã</th><th>Khách</th><th>Cách nhận</th><th>Tổng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{orders.map(item => {
       const busy = busyOrderId === item.id;
+      const paidAmount = Number(item.paidAmount ?? payments.filter(payment => payment.orderCode === item.orderCode && payment.status === 'SUCCEEDED')
+        .reduce((sum, payment) => sum + Number(payment.amount), 0));
       return <tr key={item.id}><td>{item.orderCode}</td><td>{item.guestName}</td><td>{fulfillmentLabel(item.fulfillmentMethod)}{item.courtName && ` · ${item.courtName}`}</td><td>{money(item.totalAmount)}</td><td><span className="badge">{orderStatusLabel(item.status)}</span></td><td><div className="orders-actions">
         {item.status === 'NEW' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => runOrderAction(item.id, 'confirm')}>{busy ? 'Đang xử lý…' : 'Xác nhận'}</button>}
         {item.status === 'CONFIRMED' && item.fulfillmentMethod === 'HOME_DELIVERY' && <button type="button" className="order-action order-action-ship" disabled={busy} onClick={() => runOrderAction(item.id, 'ship')}>{busy ? 'Đang xử lý…' : 'Đang giao'}</button>}
@@ -210,8 +213,12 @@ export default function AdminPage() {
         {item.status === 'CONFIRMED' && item.fulfillmentMethod === 'COURT_DELIVERY' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => runOrderAction(item.id, 'prepare')}>{busy ? 'Đang xử lý…' : 'Chuẩn bị'}</button>}
         {item.status === 'PREPARING' && item.fulfillmentMethod === 'HOME_DELIVERY' && <button type="button" className="order-action order-action-ship" disabled={busy} onClick={() => runOrderAction(item.id, 'ship')}>{busy ? 'Đang xử lý…' : 'Đang giao'}</button>}
         {item.status === 'PREPARING' && item.fulfillmentMethod === 'STORE_PICKUP' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => runOrderAction(item.id, 'ready-for-pickup')}>{busy ? 'Đang xử lý…' : 'Sẵn sàng nhận'}</button>}
-        {(item.status === 'SHIPPING' || item.status === 'READY_FOR_PICKUP') && <button type="button" className="order-action order-action-complete" disabled={busy} onClick={() => runOrderAction(item.id, 'complete')}>{busy ? 'Đang xử lý…' : 'Hoàn tất'}</button>}
-        <OrderDeliveryActions order={item} busy={busyOrderId !== null} onAction={runOrderAction}/>
+        {item.status === 'RECEIVED' && <><button type="button" className="order-action order-action-complete"
+          disabled={busy || paidAmount < Number(item.totalAmount)}
+          onClick={() => runOrderAction(item.id, 'complete')}>{busy ? 'Đang xử lý…' : 'Hoàn tất'}</button>
+          {paidAmount < Number(item.totalAmount) && <small>Chờ thanh toán đủ tiền</small>}</>}
+        <OrderDeliveryActions order={item} busy={busyOrderId !== null} paidAmount={paidAmount}
+          onAction={runOrderAction} onPayment={refresh}/>
         {item.fulfillmentMethod === 'COURT_DELIVERY' && item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => { const username = prompt('Tài khoản nhân viên:'); if (username) runOrderAction(item.id, 'assign', { username }); }}>Giao nhân viên</button>}
         {['NEW', 'CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP'].includes(item.status) && <button type="button" className="order-action order-action-cancel" disabled={busy} onClick={() => runOrderAction(item.id, 'cancel')}>Hủy đơn</button>}
       </div></td></tr>;

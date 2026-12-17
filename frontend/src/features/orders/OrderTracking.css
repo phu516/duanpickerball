@@ -1,0 +1,11 @@
+.order-tracking { margin: 24px 0; padding: 24px; background: #f3f9fc; border: 1px solid #d9e8f0; border-radius: 16px; }
+.order-tracking h2 { margin: 0; font-size: 22px; color: #075578; }
+.order-tracking-status { font-weight: 600; color: #075578; }
+.order-tracking-steps { list-style: none; padding: 0; margin: 24px 0; display: grid; gap: 0; }
+.order-tracking-steps li { display: flex; gap: 14px; position: relative; padding-bottom: 24px; color: #586b78; }
+.order-tracking-steps li:last-child { padding-bottom: 0; }
+.order-tracking-steps li:not(:last-child)::before { content: ''; position: absolute; left: 6px; top: 16px; bottom: 0; width: 2px; background: #d3e0e8; }
+.order-tracking-dot { z-index: 1; flex: 0 0 14px; height: 14px; margin-top: 5px; border-radius: 50%; background: #d3e0e8; }
+.order-tracking-steps .is-reached { color: #075578; }
+.order-tracking-steps .is-reached .order-tracking-dot { background: #007ca8; }
+.order-tracking-steps time { display: block; font-size: 13px; margin-top: 4px; color: #586b78; }

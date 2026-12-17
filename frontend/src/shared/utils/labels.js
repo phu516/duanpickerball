@@ -2,7 +2,7 @@ const orderStatuses = {
   NEW: 'Đơn mới', CONFIRMED: 'Đã xác nhận', PREPARING: 'Đang chuẩn bị',
   READY_FOR_PICKUP: 'Sẵn sàng nhận hàng', OUT_FOR_COURT_DELIVERY: 'Đang giao đến sân',
   OUT_FOR_DELIVERY: 'Đang giao hàng', SHIPPING: 'Đang giao hàng', DELIVERED: 'Đã giao hàng', COMPLETED: 'Hoàn tất',
-  DELIVERY_FAILED: 'Giao thất bại', RETURN_PENDING: 'Chờ hoàn hàng',
+  RECEIVED: 'Khách đã nhận hàng', DELIVERY_FAILED: 'Khách không nhận hàng', RETURN_PENDING: 'Chờ hoàn hàng',
   RETURNED: 'Đã nhận hàng trả về', REFUND_PENDING: 'Chờ hoàn tiền',
   CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn',
 };

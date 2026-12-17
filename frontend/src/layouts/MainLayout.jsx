@@ -48,12 +48,12 @@ export default function MainLayout({ children, adminArea = false, adminLogout, a
           </div>
         </details> : <>
           {user && <a href="#/cart"><ShoppingBag size={18}/> Giỏ hàng <b>{count}</b></a>}
-          {user === undefined ? null : user ? <details className="player-account-menu" ref={accountMenu}><summary className="player-nav-name" aria-label="Mở menu tài khoản"><UserRound size={18}/> {user.fullName || user.username}</summary><div className="player-account-dropdown"><a href="#/profile">Hồ sơ của tôi</a><a href="#/my-bookings">Lịch đặt sân của tôi</a><button type="button" className="player-nav-logout" onClick={() => logout().then(() => { setLogoutError(''); navigate('/'); }).catch(error => setLogoutError(error.message))}><LogOut size={17} aria-hidden="true"/> Đăng xuất</button></div></details> : <a href="#/login"><UserRound size={18}/> Đăng nhập</a>}
+          {user === undefined ? null : user ? <details className="player-account-menu" ref={accountMenu}><summary className="player-nav-name" aria-label="Mở menu tài khoản"><UserRound size={18}/> {user.fullName || user.username}</summary><div className="player-account-dropdown"><a href="#/profile">Hồ sơ của tôi</a><a href="#/my-bookings">Lịch đặt sân của tôi</a><a href="#/order-tracking">Theo dõi đơn hàng</a><button type="button" className="player-nav-logout" onClick={() => logout().then(() => { setLogoutError(''); navigate('/'); }).catch(error => setLogoutError(error.message))}><LogOut size={17} aria-hidden="true"/> Đăng xuất</button></div></details> : <a href="#/login"><UserRound size={18}/> Đăng nhập</a>}
         </>}
       </div>
     </div></header>
     {logoutError && <p className="inline-message error container" role="alert">{logoutError}</p>}
     <main>{children}</main>
-    <footer className="site-footer"><div className="container footer-grid"><div><b className="logo">◉ Pickle<span>Zone</span></b><p>Đặt sân, chọn đồ chơi và tiếp năng lượng cho trận đấu.</p></div><div><b>Khám phá</b><a href="#/courts">Lịch sân</a><a href="#/products">Sản phẩm</a><a href="#/booking-lookup">Tra cứu phiếu</a></div><div><b>Hỗ trợ</b><p>06:00–23:00 mỗi ngày</p><p>TP. Hồ Chí Minh</p><a href="#/staff">Nhân viên giao sân</a></div></div></footer>
+    <footer className="site-footer"><div className="container footer-grid"><div><b className="logo">◉ Pickle<span>Zone</span></b><p>Đặt sân, chọn đồ chơi và tiếp năng lượng cho trận đấu.</p></div><div><b>Khám phá</b><a href="#/courts">Lịch sân</a><a href="#/products">Sản phẩm</a><a href="#/booking-lookup">Tra cứu phiếu</a><a href="#/order-tracking">Theo dõi đơn hàng</a></div><div><b>Hỗ trợ</b><p>06:00–23:00 mỗi ngày</p><p>TP. Hồ Chí Minh</p><a href="#/staff">Nhân viên giao sân</a></div></div></footer>
   </>;
 }

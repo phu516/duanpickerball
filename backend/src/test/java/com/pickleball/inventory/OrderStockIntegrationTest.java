@@ -21,6 +21,10 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(properties = {"spring.config.import=", "spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop"})
 @ActiveProfiles("test")
 class OrderStockIntegrationTest {
+    @org.springframework.test.context.bean.override.mockito.MockitoBean
+    com.pickleball.audit.service.AuditService audit;
+    @Autowired com.pickleball.order.service.OrderDeliveryService delivery;
+    @Autowired com.pickleball.payment.service.PaymentService payments;
     @Autowired com.pickleball.inventory.service.InventoryService inventory;
     @Autowired com.pickleball.order.repository.OrderItemRepository orderItems;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
@@ -100,6 +104,41 @@ class OrderStockIntegrationTest {
         assertThrows(BusinessException.class, () -> tx.executeWithoutResult(status ->
                 inventory.receiveReturned(orderItems.findByOrderId(order.id()), java.util.Map.of(variant.getSku(), 2))));
         assertEquals(4, variants.findById(variant.getId()).orElseThrow().getStockOnHand());
+    }
+
+    @Test
+    void completionRequiresReceiptAndFullPaymentAndDeductsStockOnce() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Category category = categories.save(new Category("Giao hàng " + suffix, "delivery-" + suffix, 1));
+        Product product = products.save(new Product(category, "Vợt giao hàng", "PickleZone", "Kiểm thử", "🏓"));
+        ProductVariant variant = variants.save(new ProductVariant(product, "DELIVERY-" + suffix,
+                "Mặc định", BigDecimal.valueOf(100_000), 5));
+        fulfillment.save(new ProductFulfillmentOption(product, "HOME_DELIVERY"));
+        String cart = carts.createOrRestore(null).token();
+        carts.add(cart, variant.getId(), 2);
+        var order = orders.create(cart, new OrderService.CreateOrder("Khách thử", "0901234567", null,
+                "HOME_DELIVERY", "Địa chỉ thử", null, null));
+        assertEquals("NEW", orders.guestDetail(order.orderCode(), order.guestAccessToken()).status());
+        orders.adminAction(order.id(), "confirm");
+        orders.adminAction(order.id(), "ship");
+        assertThrows(BusinessException.class, () -> orders.adminAction(order.id(), "complete"));
+        var received = delivery.act(order.id(), "received",
+                new com.pickleball.order.service.OrderDeliveryService.Request("Đã giao đủ cho khách", null, null));
+        assertNotNull(received.tracking().receivedAt());
+        assertEquals(5, variants.findById(variant.getId()).orElseThrow().getStockOnHand());
+        assertThrows(BusinessException.class, () -> orders.adminAction(order.id(), "complete"));
+        payments.manual(null, order.id(), "ORDER", BigDecimal.valueOf(100000), "CASH", null);
+        assertThrows(BusinessException.class, () -> orders.adminAction(order.id(), "complete"));
+        payments.manual(null, order.id(), "ORDER", BigDecimal.valueOf(100000), "CASH", null);
+        var completed = orders.adminAction(order.id(), "complete");
+        assertEquals("COMPLETED", completed.status());
+        assertNotNull(completed.tracking().completedAt());
+        assertEquals(0, completed.paidAmount().compareTo(BigDecimal.valueOf(200000)));
+        assertEquals(3, variants.findById(variant.getId()).orElseThrow().getStockOnHand());
+        assertEquals(0, variants.findById(variant.getId()).orElseThrow().getStockReserved());
+        assertThrows(BusinessException.class, () -> orders.adminAction(order.id(), "complete"));
+        assertEquals(3, variants.findById(variant.getId()).orElseThrow().getStockOnHand());
+        assertEquals("COMPLETED", orders.guestDetail(order.orderCode(), order.guestAccessToken()).status());
     }
 
     private boolean place(String cart, CountDownLatch ready, CountDownLatch go) throws Exception {

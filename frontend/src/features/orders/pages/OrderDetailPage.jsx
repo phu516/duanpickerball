@@ -6,6 +6,7 @@ import PaymentPanel from '../../payments/PaymentPanel';
 import { money, orderTokenKey } from '../../../shared/utils/format';
 import { getOrderCheckout, clearOrderCheckout } from '../orderCheckout';
 import { mobileBankCheckoutOs } from '../../payments/mobileBank';
+import OrderTracking from '../OrderTracking';
 
 export default function OrderDetailPage({ code }) {
   const phoneCheckout = Boolean(mobileBankCheckoutOs());
@@ -18,6 +19,30 @@ export default function OrderDetailPage({ code }) {
   const [paymentOpen, setPaymentOpen] = useState(!!initial?.payment);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const startingPayment = useRef(false);
+
+  useEffect(() => {
+    if (!token) return undefined;
+    let active = true;
+    let checking = false;
+    async function refreshOrder() {
+      if (checking || document.hidden) return;
+      checking = true;
+      try {
+        const updated = await orderApi.detail(code, token);
+        if (active) setOrder(updated);
+      } catch (error) { if (active) setMessage(error.message); }
+      finally { checking = false; }
+    }
+    const timer = window.setInterval(refreshOrder, 3000);
+    window.addEventListener('focus', refreshOrder);
+    document.addEventListener('visibilitychange', refreshOrder);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshOrder);
+      document.removeEventListener('visibilitychange', refreshOrder);
+    };
+  }, [code, token]);
 
   useEffect(() => {
     if (!token) return;
@@ -95,14 +120,19 @@ export default function OrderDetailPage({ code }) {
 
   return <section className="container section narrow">
     <span className="eyebrow">ĐƠN HÀNG</span><h1>{code}</h1>
+    <a href="#/order-tracking">Xem các đơn hàng đã đặt</a>
     {message && <p className="inline-message">{message}</p>}
     {order && <div className="detail-card">
       <div className="detail-top"><h2>{order.guestName}</h2><span className="badge">{orderStatusLabel(order.status)}</span></div>
+      <OrderTracking order={order}/>
       <p>{order.fulfillmentMethod === 'COURT_DELIVERY' ? `Giao tới ${order.courtName}` : order.fulfillmentMethod === 'HOME_DELIVERY' ? 'Giao tận nơi' : 'Nhận tại cửa hàng'}</p>
       {order.deliveryAddress && <p><b>{order.fulfillmentMethod === 'COURT_DELIVERY' ? 'Ghi chú điểm giao:' : 'Địa chỉ nhận hàng:'}</b> {order.deliveryAddress}</p>}
       {order.items.map((item, index) => <div key={index} className="detail-row"><span>{item.productName} × {item.quantity}</span><b>{money(item.unitPrice * item.quantity)}</b></div>)}
       <div className="detail-row total"><span>Tổng cộng</span><b>{money(order.totalAmount)}</b></div>
-      {order.status === 'NEW' && <div className="button-row">{payment?.status !== 'SUCCEEDED' && <button className="btn primary" disabled={paymentBusy} onClick={startPayment}>{paymentBusy ? 'Đang chuẩn bị thanh toán…' : payment?.status === 'PENDING' ? 'Tiếp tục thanh toán' : phoneCheckout ? 'Chọn ngân hàng' : 'Thanh toán QR'}</button>}<button className="btn outline" disabled={paymentBusy} onClick={cancel}>Hủy đơn</button></div>}
+      {['NEW', 'CONFIRMED', 'PREPARING', 'SHIPPING', 'READY_FOR_PICKUP', 'RECEIVED'].includes(order.status)
+        && <div className="button-row">{Number(order.paidAmount || 0) < Number(order.totalAmount) && payment?.status !== 'SUCCEEDED'
+          && <button className="btn primary" disabled={paymentBusy} onClick={startPayment}>{paymentBusy ? 'Đang chuẩn bị thanh toán…' : payment?.status === 'PENDING' ? 'Tiếp tục thanh toán' : 'Thanh toán QR'}</button>}
+          {order.status === 'NEW' && <button className="btn outline" disabled={paymentBusy} onClick={cancel}>Hủy đơn</button>}</div>}
       <PaymentPanel payment={payment} token={token} onSandboxComplete={completeSandbox} modal isOpen={paymentOpen} onClose={() => setPaymentOpen(false)}/>
     </div>}
   </section>;

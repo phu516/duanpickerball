@@ -29,6 +29,11 @@ public class StoreOrder {
     @Column(nullable = false) private LocalDateTime createdAt;
     @Column(nullable = false) private LocalDateTime updatedAt;
     private LocalDateTime deliveredAt;
+    private LocalDateTime confirmedAt;
+    private LocalDateTime shippedAt;
+    private LocalDateTime receivedAt;
+    private LocalDateTime completedAt;
+    @Column(length = 250) private String deliveryFailureReason;
 
     protected StoreOrder() {}
 
@@ -64,12 +69,22 @@ public class StoreOrder {
     public BigDecimal getDeliveryFee() { return deliveryFee; }
     public BigDecimal getTotalAmount() { return totalAmount; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public LocalDateTime getConfirmedAt() { return confirmedAt; }
+    public LocalDateTime getShippedAt() { return shippedAt; }
+    public LocalDateTime getReceivedAt() { return receivedAt; }
+    public LocalDateTime getCompletedAt() { return completedAt; }
+    public String getDeliveryFailureReason() { return deliveryFailureReason; }
+    public void recordDeliveryFailure(String reason) { deliveryFailureReason = reason; }
 
     public void assign(UserAccount staff) { assignedStaff = staff; updatedAt = LocalDateTime.now(java.time.ZoneOffset.UTC); }
     public void markOnsiteSale() { salesChannel = "ONSITE"; }
     public void changeStatus(String next) {
         status = next;
         updatedAt = LocalDateTime.now(java.time.ZoneOffset.UTC);
+        if (next.equals("CONFIRMED") && confirmedAt == null) confirmedAt = updatedAt;
+        if (next.equals("SHIPPING")) { shippedAt = updatedAt; deliveryFailureReason = null; }
+        if (next.equals("RECEIVED")) receivedAt = updatedAt;
+        if (next.equals("COMPLETED")) completedAt = updatedAt;
         if (next.equals("DELIVERED") || next.equals("COMPLETED")) deliveredAt = updatedAt;
     }
 }

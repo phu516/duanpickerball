@@ -38,12 +38,15 @@ public class OrderService {
     private final UserAccountRepository users;
     private final IdempotencyService idempotency;
     private final PaymentLinkLifecycleService paymentLinks;
+    private final OrderSettlementService settlement;
+    private final com.pickleball.audit.service.AuditService audit;
 
     public OrderService(OrderRepository orders, OrderItemRepository orderItems, CartService carts,
                         InventoryService inventory, ProductFulfillmentRepository fulfillment,
                         BookingService bookings, GuestAccessService guestAccess,
                         UserAccountRepository users, IdempotencyService idempotency,
-                        PaymentLinkLifecycleService paymentLinks) {
+                        PaymentLinkLifecycleService paymentLinks, OrderSettlementService settlement,
+                        com.pickleball.audit.service.AuditService audit) {
         this.orders = orders;
         this.orderItems = orderItems;
         this.carts = carts;
@@ -54,6 +57,8 @@ public class OrderService {
         this.users = users;
         this.idempotency = idempotency;
         this.paymentLinks = paymentLinks;
+        this.settlement = settlement;
+        this.audit = audit;
     }
 
     @Transactional(readOnly = true)
@@ -164,7 +169,8 @@ public class OrderService {
         Map<Long, List<OrderItem>> byOrder = orderItems.findByOrderIdIn(ids).stream()
                 .collect(java.util.stream.Collectors.groupingBy(item -> item.getOrder().getId()));
         return all.stream()
-                .map(order -> OrderResponse.from(order, byOrder.getOrDefault(order.getId(), List.of()), null))
+                .map(order -> OrderResponse.from(order, byOrder.getOrDefault(order.getId(), List.of()), null,
+                        settlement.paid(order.getId())))
                 .toList();
     }
 
@@ -179,21 +185,26 @@ public class OrderService {
         String next = switch (action) {
             case "confirm" -> current.equals("NEW") ? "CONFIRMED" : null;
             case "prepare" -> current.equals("CONFIRMED") ? "PREPARING" : null;
-            case "ready-for-pickup" -> current.equals("PREPARING")
+            case "ready-for-pickup" -> List.of("CONFIRMED", "PREPARING").contains(current)
                     && order.getFulfillmentMethod().equals("STORE_PICKUP") ? "READY_FOR_PICKUP" : null;
             case "ship" -> List.of("CONFIRMED", "PREPARING").contains(current)
                     && order.getFulfillmentMethod().equals("HOME_DELIVERY") ? "SHIPPING" : null;
-            case "complete" -> List.of("READY_FOR_PICKUP", "SHIPPING").contains(current)
+            case "complete" -> current.equals("RECEIVED")
                     ? "COMPLETED" : null;
             case "cancel" -> List.of("NEW", "CONFIRMED", "PREPARING", "READY_FOR_PICKUP")
                     .contains(current) ? "CANCELLED" : null;
             default -> null;
         };
         if (next == null) throw conflict("INVALID_ORDER_TRANSITION", "Không thể đổi trạng thái đơn theo thao tác này");
+        if (next.equals("COMPLETED") && settlement.paid(id).compareTo(order.getTotalAmount()) < 0) {
+            throw conflict("ORDER_PAYMENT_REQUIRED", "Chỉ hoàn tất khi khách đã nhận hàng và đơn đã được thanh toán đủ");
+        }
         if (next.equals("CANCELLED")) inventory.release(orderItems.findByOrderId(id));
         if (next.equals("CANCELLED")) paymentLinks.cancelForOrder(id);
         if (next.equals("COMPLETED")) inventory.fulfill(orderItems.findByOrderId(id));
         order.changeStatus(next);
+        audit.record("ORDER_" + action.toUpperCase(java.util.Locale.ROOT).replace('-', '_'),
+                "ORDER", id, "Trạng thái " + current + " → " + next);
         return map(order, null);
     }
 
@@ -304,7 +315,7 @@ public class OrderService {
     }
 
     private OrderResponse map(StoreOrder order, String token) {
-        return OrderResponse.from(order, orderItems.findByOrderId(order.getId()), token);
+        return OrderResponse.from(order, orderItems.findByOrderId(order.getId()), token, settlement.paid(order.getId()));
     }
 
     private BusinessException bad(String code, String message) {
