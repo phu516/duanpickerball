@@ -13,6 +13,7 @@ import AdminAnalytics from './AdminAnalytics';
 import LoanAccessoriesAdmin from './LoanAccessoriesAdmin';
 import TournamentAdmin from './TournamentAdmin';
 import EloAdmin from '../../elo/EloAdmin';
+import OrderDeliveryActions from './OrderDeliveryActions';
 import './AdminPage.css';
 
 export default function AdminPage() {
@@ -172,6 +173,7 @@ export default function AdminPage() {
       api('/admin/products').then(setProducts).catch(() => {});
     } catch (e) {
       setMessage(e.message);
+      if (body?.reason) throw e;
     } finally {
       setBusyOrderId(null);
     }
@@ -209,6 +211,7 @@ export default function AdminPage() {
         {item.status === 'PREPARING' && item.fulfillmentMethod === 'HOME_DELIVERY' && <button type="button" className="order-action order-action-ship" disabled={busy} onClick={() => runOrderAction(item.id, 'ship')}>{busy ? 'Đang xử lý…' : 'Đang giao'}</button>}
         {item.status === 'PREPARING' && item.fulfillmentMethod === 'STORE_PICKUP' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => runOrderAction(item.id, 'ready-for-pickup')}>{busy ? 'Đang xử lý…' : 'Sẵn sàng nhận'}</button>}
         {(item.status === 'SHIPPING' || item.status === 'READY_FOR_PICKUP') && <button type="button" className="order-action order-action-complete" disabled={busy} onClick={() => runOrderAction(item.id, 'complete')}>{busy ? 'Đang xử lý…' : 'Hoàn tất'}</button>}
+        <OrderDeliveryActions order={item} busy={busyOrderId !== null} onAction={runOrderAction}/>
         {item.fulfillmentMethod === 'COURT_DELIVERY' && item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => { const username = prompt('Tài khoản nhân viên:'); if (username) runOrderAction(item.id, 'assign', { username }); }}>Giao nhân viên</button>}
         {['NEW', 'CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP'].includes(item.status) && <button type="button" className="order-action order-action-cancel" disabled={busy} onClick={() => runOrderAction(item.id, 'cancel')}>Hủy đơn</button>}
       </div></td></tr>;

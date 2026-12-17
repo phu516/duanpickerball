@@ -173,7 +173,8 @@ public class OrderService {
 
     @Transactional
     public OrderResponse adminAction(Long id, String action) {
-        StoreOrder order = byId(id);
+        StoreOrder order = orders.findLockedById(id).orElseThrow(() ->
+                new BusinessException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng"));
         String current = order.getStatus();
         String next = switch (action) {
             case "confirm" -> current.equals("NEW") ? "CONFIRMED" : null;

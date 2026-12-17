@@ -1,0 +1,22 @@
+.order-delivery-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgb(10 37 54 / 55%);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.order-delivery-dialog {
+  width: min(100%, 620px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: white;
+  border-radius: 18px;
+  padding: 24px;
+  box-shadow: 0 20px 60px rgb(0 35 55 / 20%);
+}
+.order-delivery-dialog h2 { font-size: 24px; margin: 0; }
+.order-delivery-event { padding: 16px 0; border-bottom: 1px solid #dce7ee; }
+.order-delivery-event p { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.order-delivery-event small { color: #526b7a; }

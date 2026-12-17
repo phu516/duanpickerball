@@ -150,7 +150,7 @@ public class PaymentService {
         StoreOrder order = orders.byCode(code);
         access.require(token, "ORDER", order.getId());
         entityManager.lock(order, LockModeType.PESSIMISTIC_WRITE);
-        if (List.of("CANCELLED", "COMPLETED").contains(order.getStatus()))
+        if (List.of("CANCELLED", "COMPLETED", "RETURN_PENDING", "RETURNED", "REFUND_PENDING").contains(order.getStatus()))
             throw conflict("ORDER_CLOSED", "Đơn đã đóng");
         BigDecimal amount = order.getTotalAmount().subtract(succeededTotal(payments.findByOrderId(order.getId())));
         if (amount.signum() <= 0) throw conflict("ALREADY_PAID", "Đơn đã được thanh toán");

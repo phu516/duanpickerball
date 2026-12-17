@@ -70,6 +70,26 @@ public class InventoryService {
         }
     }
 
+    public void receiveReturned(List<OrderItem> items, java.util.Map<String, Integer> sellable) {
+        // Shipped orders still hold their reservations until completion in the current model.
+        var held = forItems(items);
+        if (held.size() != items.size() || held.stream().anyMatch(r -> !"HELD".equals(r.getStatus()))) {
+            throw new BusinessException(HttpStatus.CONFLICT, "RETURN_STOCK_CHANGED",
+                    "Lượng hàng giữ cho đơn đã thay đổi, cần kiểm tra kho trước khi nhận trả");
+        }
+        for (OrderItem item : items.stream().sorted(java.util.Comparator.comparing(i -> i.getVariant().getId())).toList()) {
+            ProductVariant variant = lockVariant(item.getVariant().getId());
+            int damaged = item.getQuantity() - sellable.get(item.getSku());
+            variant.release(item.getQuantity());
+            if (damaged > 0) {
+                variant.adjust(-damaged);
+                movements.save(new InventoryMovement(variant, -damaged,
+                        "Hàng trả về không đủ điều kiện bán, đơn " + item.getOrder().getOrderCode(), null));
+            }
+        }
+        held.forEach(InventoryReservation::release);
+    }
+
     public void deductDirectly(ProductVariant variant, int quantity, String reason) {
         if (!variant.isActive() || !variant.getProduct().isActive() || quantity <= 0 || quantity > variant.available()) {
             throw new BusinessException(HttpStatus.CONFLICT, "INSUFFICIENT_STOCK",

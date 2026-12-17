@@ -21,6 +21,9 @@ import static org.junit.jupiter.api.Assertions.*;
 @SpringBootTest(properties = {"spring.config.import=", "spring.flyway.enabled=false", "spring.jpa.hibernate.ddl-auto=create-drop"})
 @ActiveProfiles("test")
 class OrderStockIntegrationTest {
+    @Autowired com.pickleball.inventory.service.InventoryService inventory;
+    @Autowired com.pickleball.order.repository.OrderItemRepository orderItems;
+    @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
     @Autowired CategoryRepository categories;
     @Autowired ProductRepository products;
     @Autowired ProductVariantRepository variants;
@@ -73,6 +76,30 @@ class OrderStockIntegrationTest {
         var retry = orders.create(cart, request, key);
         assertEquals(first.id(), retry.id());
         assertEquals(1, variants.findById(variant.getId()).orElseThrow().getStockReserved());
+    }
+
+    @Test
+    void returnedGoodsReleaseOnlySellableStockAndCannotBeReceivedTwice() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Category category = categories.save(new Category("Trả hàng " + suffix, "return-" + suffix, 1));
+        Product product = products.save(new Product(category, "Vợt trả về", "PickleZone", "Kiểm thử", "🏓"));
+        ProductVariant variant = variants.save(new ProductVariant(product, "RETURN-" + suffix,
+                "Mặc định", BigDecimal.valueOf(100_000), 5));
+        fulfillment.save(new ProductFulfillmentOption(product, "STORE_PICKUP"));
+        String cart = carts.createOrRestore(null).token();
+        carts.add(cart, variant.getId(), 3);
+        var order = orders.create(cart, new OrderService.CreateOrder("Khách thử", "0901234567", null,
+                "STORE_PICKUP", null, null, null));
+        var tx = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        tx.executeWithoutResult(status -> inventory.receiveReturned(orderItems.findByOrderId(order.id()),
+                java.util.Map.of(variant.getSku(), 2)));
+        ProductVariant returned = variants.findById(variant.getId()).orElseThrow();
+        assertEquals(4, returned.getStockOnHand());
+        assertEquals(0, returned.getStockReserved());
+        assertEquals(4, returned.available());
+        assertThrows(BusinessException.class, () -> tx.executeWithoutResult(status ->
+                inventory.receiveReturned(orderItems.findByOrderId(order.id()), java.util.Map.of(variant.getSku(), 2))));
+        assertEquals(4, variants.findById(variant.getId()).orElseThrow().getStockOnHand());
     }
 
     private boolean place(String cart, CountDownLatch ready, CountDownLatch go) throws Exception {
