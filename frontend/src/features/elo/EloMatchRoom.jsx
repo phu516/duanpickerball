@@ -1,21 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MessageCircle, Phone, Send, UserRound, X } from 'lucide-react';
 import { api, apiUrl } from '../../shared/api/apiClient';
+import { mergeChatMessages as merge, chatDisplayMessages, createChatOutbox } from './chatMessages';
 import './EloMatchRoom.css';
 
-const merge = (current, incoming) => [...new Map([...current, ...incoming].map(item => [item.id, item])).values()].sort((a, b) => a.id - b.id);
 const time = value => new Date(value).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
 
 export default function EloMatchRoom({ matchId }) {
   const [room, setRoom] = useState(null);
   const [open, setOpen] = useState(false);
   const [live, setLive] = useState(false);
-  const [pending, setPending] = useState(null);
+  const [outbox, setOutbox] = useState([]);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
-  const [sendError, setSendError] = useState('');
-  const [sending, setSending] = useState(false);
   const [older, setOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [profileId, setProfileId] = useState(null);
@@ -27,8 +25,8 @@ export default function EloMatchRoom({ matchId }) {
   const chat = useRef(null);
   const lastId = useRef(0);
   const scroll = useRef('bottom');
-  const retry = useRef(null);
-  const sendingRef = useRef(false);
+  const sender = useRef(null);
+  const selfPlayer = useRef(null);
   const alive = useRef(true);
   const olderRequest = useRef(null);
   const [refresh, setRefresh] = useState(0);
@@ -42,6 +40,7 @@ export default function EloMatchRoom({ matchId }) {
       else setUnread(true);
     }
     lastId.current = Math.max(lastId.current, ...items.map(item => item.id));
+    sender.current?.confirm(items.filter(item => item.playerId === selfPlayer.current).map(item => item.clientMessageId));
     setMessages(current => merge(current, items));
   }
 
@@ -49,6 +48,23 @@ export default function EloMatchRoom({ matchId }) {
     alive.current = true;
     return () => { alive.current = false; olderRequest.current?.abort(); };
   }, []);
+
+  useEffect(() => {
+    const queue = createChatOutbox({
+      send: body => api(`${path}/messages`, { method: 'POST', body }),
+      onChange: entries => { if (alive.current) setOutbox(entries); },
+      onDelivered: message => {
+        if (!alive.current) return;
+        if (atBottom.current) scroll.current = 'bottom';
+        setMessages(current => merge(current, [message]));
+      },
+      onError: err => {
+        if (alive.current && ['MATCH_CHAT_CLOSED', 'MATCH_ROOM_FORBIDDEN', 'LOGIN_REQUIRED'].includes(err.code)) setRefresh(value => value + 1);
+      },
+    });
+    sender.current = queue;
+    return () => queue.dispose();
+  }, [path]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -76,6 +92,7 @@ export default function EloMatchRoom({ matchId }) {
         const result = await api(`${path}/room?afterId=${lastId.current}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
         const initial = lastId.current === 0;
+        selfPlayer.current = result.playerId;
         setRoom(result);
         if (initial) setOlder(result.hasMore);
         receive(result.messages);
@@ -150,7 +167,7 @@ export default function EloMatchRoom({ matchId }) {
     if (scroll.current === 'bottom') element.scrollTop = element.scrollHeight;
     else if (scroll.current) element.scrollTop = scroll.current.top + element.scrollHeight - scroll.current.height;
     scroll.current = null;
-  }, [messages, pending, open]);
+  }, [messages, outbox, open]);
 
   useEffect(() => {
     if (profileId === null) return;
@@ -176,36 +193,22 @@ export default function EloMatchRoom({ matchId }) {
     finally { if (alive.current) setLoadingOlder(false); }
   }
 
-  async function send(event) {
+  function send(event) {
     event?.preventDefault();
     const content = draft.trim();
-    if (!content || sendingRef.current || room?.readOnly) return;
-    sendingRef.current = true;
-    setSending(true); setSendError('');
-    if (retry.current?.content !== content) retry.current = { clientMessageId: crypto.randomUUID(), content };
+    if (!content || !room || room.readOnly) return;
+    const member = room.members.find(item => item.playerId === room.playerId);
     scroll.current = 'bottom';
-    setPending({ ...retry.current, failed: false });
-    try {
-      const message = await api(`${path}/messages`, { method: 'POST', body: retry.current });
-      if (!alive.current) return;
-      scroll.current = 'bottom';
-      // Poll from the previous cursor: a concurrent message may precede this one.
-      setMessages(current => merge(current, [message]));
-      setUnread(false); setDraft(''); setPending(null); retry.current = null;
-    } catch (err) {
-      if (alive.current) {
-        setSendError(err.message);
-        setPending(current => current ? { ...current, failed: true } : null);
-        if (err.code === 'MATCH_CHAT_CLOSED') setRefresh(value => value + 1);
-      }
-    } finally {
-      sendingRef.current = false;
-      if (alive.current) setSending(false);
-    }
+    atBottom.current = true;
+    sender.current?.enqueue({ clientMessageId: crypto.randomUUID(), content,
+      playerId: room.playerId, fullName: member?.fullName || 'Bạn', team: member?.team,
+      createdAt: new Date().toISOString() });
+    setUnread(false); setDraft('');
   }
 
   const selected = room?.members.find(member => member.playerId === profileId);
   const phone = selected?.phone?.trim();
+  const displayed = chatDisplayMessages(messages, outbox);
   function closeChat() { profile.current?.close(); chat.current?.close(); }
   return <section className="elo-room-entry" aria-label="Phòng trò chuyện trận đấu">
     <div className="elo-room-launcher"><span className="elo-room-launch-icon"><MessageCircle size={25}/></span><div><h3>Liên lạc cùng người chơi</h3><p>Phòng trận #{matchId}{room ? ` · ${room.members.length} thành viên` : ''}</p></div><button type="button" className="btn primary" aria-haspopup="dialog" onClick={() => { scroll.current = 'bottom'; atBottom.current = true; setOpen(true); }}>Chat{unread && <span className="elo-room-unread-dot" aria-label="Có tin mới"/>}</button></div>
@@ -218,13 +221,16 @@ export default function EloMatchRoom({ matchId }) {
       <div className="elo-room-members" aria-label="Thành viên và thông tin liên hệ">{room.members.map(member => <button key={member.playerId} type="button" onClick={() => setProfileId(member.playerId)}><UserRound size={17}/><span>{member.fullName}<small>Đội {member.team}{member.playerId === room.playerId ? ' · Bạn' : ''}</small></span><Phone size={14}/></button>)}</div>
       <div className="elo-room-messages" ref={list} role="log" aria-label="Tin nhắn trong trận" aria-live="polite" aria-relevant="additions" onScroll={() => { const el = list.current; atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 70; if (atBottom.current) setUnread(false); }}>
         {older && <button type="button" className="elo-room-older" disabled={loadingOlder} onClick={loadOlder}>{loadingOlder ? 'Đang tải…' : 'Xem tin nhắn trước'}</button>}
-        {!messages.length && <div className="elo-room-empty"><MessageCircle size={28}/><b>Cùng hẹn một trận hay</b><p>Gửi lời chào và thống nhất thời gian, sân chơi với mọi người.</p></div>}
-        {messages.map(message => <article key={message.id} className={`elo-room-message${message.playerId === room.playerId ? ' is-mine' : ''}`}><button type="button" onClick={() => setProfileId(message.playerId)}>{message.fullName}<span> · Đội {message.team}</span></button><p>{message.content}</p><time dateTime={message.createdAt}>{time(message.createdAt)}</time></article>)}
-        {pending && !messages.some(message => message.clientMessageId === pending.clientMessageId) && <article className={`elo-room-message is-mine is-pending${pending.failed ? ' is-failed' : ''}`}><p>{pending.content}</p><span role="status">{pending.failed ? 'Chưa gửi được · Bấm Gửi để thử lại' : 'Đang gửi…'}</span></article>}
+        {!displayed.length && <div className="elo-room-empty"><MessageCircle size={28}/><b>Cùng hẹn một trận hay</b><p>Gửi lời chào và thống nhất thời gian, sân chơi với mọi người.</p></div>}
+        {displayed.map(message => <article key={`${message.playerId}:${message.clientMessageId || message.id}`} className={`elo-room-message${message.playerId === room.playerId ? ' is-mine' : ''}${message.followup ? ' is-followup' : ''}${message.delivery !== 'sent' ? ' is-pending' : ''}${message.delivery === 'failed' ? ' is-failed' : ''}`}>
+          {!message.followup && <button type="button" onClick={() => setProfileId(message.playerId)}>{message.fullName}<span> · Đội {message.team}</span></button>}
+          <p>{message.content}</p>
+          <div className="elo-message-meta">{message.delivery === 'sent' ? <time dateTime={message.createdAt}>{time(message.createdAt)}</time> : <span role="status">{message.delivery === 'failed' ? 'Chưa gửi được' : message.delivery === 'queued' ? 'Đang chờ gửi…' : 'Đang gửi…'}</span>}</div>
+          {message.delivery === 'failed' && <div className="elo-message-retry"><span>{message.error}</span><button type="button" onClick={() => sender.current.retry(message.clientMessageId)}>Gửi lại</button><button type="button" onClick={() => sender.current.discard(message.clientMessageId)}>Bỏ tin</button></div>}
+        </article>)}
       </div>
       {unread && <button type="button" className="elo-room-new" onClick={() => { list.current.scrollTop = list.current.scrollHeight; setUnread(false); }}>Có tin mới ↓</button>}
-      {room.readOnly ? <p className="elo-room-closed" role="status">Trận đã kết thúc. Bạn có thể xem lại cuộc trò chuyện.</p> : <form className="elo-room-compose" onSubmit={send}><label htmlFor={`match-draft-${matchId}`} className="sr-only">Tin nhắn</label><textarea id={`match-draft-${matchId}`} value={draft} maxLength={2000} rows={2} placeholder="Nhắn với những người cùng trận…" disabled={sending} onChange={event => { setDraft(event.target.value); retry.current = null; setPending(null); setSendError(''); }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); void send(); } }}/><div><small>{draft.length}/2000 · Shift + Enter để xuống dòng</small><button type="submit" className="btn primary" disabled={sending || !draft.trim()}><Send size={16}/>{sending ? 'Đang gửi…' : 'Gửi'}</button></div></form>}
-      {sendError && <p className="elo-room-error" role="alert">{sendError} Nội dung được giữ lại để bạn thử gửi lại.</p>}
+      {room.readOnly ? <p className="elo-room-closed" role="status">Trận đã kết thúc. Bạn có thể xem lại cuộc trò chuyện.</p> : <form className="elo-room-compose" onSubmit={send}><label htmlFor={`match-draft-${matchId}`} className="sr-only">Tin nhắn</label><textarea id={`match-draft-${matchId}`} value={draft} maxLength={2000} rows={2} placeholder="Nhắn với những người cùng trận…" onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); send(); } }}/><div><small>{draft.length}/2000 · Shift + Enter để xuống dòng</small><button type="submit" className="btn primary" disabled={!draft.trim()}><Send size={16}/>Gửi</button></div></form>}
     </>}
     </div>
     </dialog>

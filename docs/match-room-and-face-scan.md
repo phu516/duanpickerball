@@ -7,7 +7,8 @@
 - Tin nhắn lưu trong cơ sở dữ liệu. Phòng tải 50 tin gần nhất, có nút tải tin cũ. SSE báo ngay sau khi lưu để giao diện lấy tin mới; tin đang gửi xuất hiện tức thì, chưa được coi là đã gửi cho đến khi có xác nhận máy chủ.
 - Khi cửa sổ chat mở, kết nối SSE tự nối lại khi bị ngắt. Tải dự phòng mỗi 1 giây nếu không có SSE và kiểm tra bổ sung mỗi 10 giây khi SSE hoạt động. Đóng cửa sổ hoặc ẩn tab dừng kết nối và tải định kỳ; mở lại đồng bộ từ tin cuối cùng đã nhận.
 - Backend dùng một truy vấn kiểm tra các phòng đang có người kết nối mỗi 500 ms để phát hiện tin từ backend khác hoặc thay đổi trạng thái trận. Không có người kết nối thì không truy vấn. Gửi tin chỉ khóa dòng trận tương ứng, không phải chờ khóa chung của hàng tìm trận.
-- Khi mất mạng, nội dung chưa gửi được giữ lại. Gửi lại cùng nội dung dùng cùng mã gửi để tránh nhân đôi nếu máy chủ đã lưu nhưng phản hồi bị mất.
+- Bong bóng co theo nội dung; các tin liên tiếp cùng người trong 2 phút dùng chung một dòng tên. Khi chuyển từ đang gửi sang đã gửi, giữ khóa hiển thị của tin và chiều cao dòng trạng thái để tránh giật bố cục.
+- Có thể tiếp tục nhập và gửi nhiều tin khi máy chủ chưa trả lời. Hàng đợi gửi lần lượt theo thứ tự, giữ bản nháp đang nhập khi nhận xác nhận của tin trước. Tin lỗi hiển thị nút Gửi lại hoặc Bỏ tin ngay bên dưới; gửi lại giữ nguyên mã gửi để tránh nhân đôi. Nếu SSE đã xác nhận tin được lưu nhưng phản hồi POST bị mất, không đánh dấu nhầm là gửi thất bại.
 - Trận hoàn tất hoặc bị hủy chỉ cho xem lại. Người ngoài trận không được đọc tin, xem liên hệ hoặc gửi tin bằng API.
 - Tải lại trang khôi phục phòng từ lượt tìm trận lưu trong phiên của tab. Bấm Tìm trận mới bỏ lượt cũ trên giao diện; chưa có danh sách lịch sử phòng chat riêng.
 
