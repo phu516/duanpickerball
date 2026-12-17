@@ -20,6 +20,10 @@
 
 Cần cập nhật cả backend, frontend và face-service. Backend tự chạy migration Flyway V39 để tạo bảng elo_match_messages khi khởi động. Không chỉ cập nhật frontend vì phòng trận cần API mới. Không cần WebSocket hoặc dịch vụ chat ngoài.
 
+### Khắc phục lỗi 500 khi mở phòng trên TiDB
+
+Kiểm tra thành viên dùng liên kết hồ sơ Elo hoặc lượt tìm trận của tài khoản. Điều kiện `EXISTS` phải nằm trong `WHERE`, tránh truy vấn con trong `JOIN ... ON` mà TiDB chưa hỗ trợ. Bản sửa này chỉ cần cập nhật backend, không cần migration mới và không cần tạo lại trận. Nếu vẫn lỗi, xem log backend tại yêu cầu `GET /api/v1/elo/matches/{id}/room`; kiểm tra migration V39 đã áp dụng và bảng `elo_match_messages` tồn tại. Không bỏ kiểm tra thành viên để xử lý lỗi kết nối.
+
 ## Kiểm tra thực tế trước khi sử dụng
 
 - [ ] Hai tài khoản ghép đánh đơn: cả hai thấy cùng phòng, gửi và nhận tin qua lại.

@@ -75,6 +75,52 @@ class MatchRoomServiceTest {
         assertNull(rooms.room(id,"user1",0,null).members().get(1).phone());
     }
 
+    @Test void membershipCanComeFromLinkedProfileOrOriginalQueueButNeverAnotherMatch() {
+        long id=match(2);
+        // The original queue owner can still enter after their optional profile link is absent.
+        jdbc.update("update users set elo_player_id=null where id=1");
+        assertEquals(1,rooms.room(id,"user1",0,null).playerId());
+        assertEquals("Chào đối thủ",rooms.send(id,"user1",message("Chào đối thủ")).content());
+        // A linked participant can enter even if old queue records have been removed.
+        jdbc.update("delete from elo_queue where account_id=2");
+        assertEquals(2,rooms.room(id,"user2",0,null).playerId());
+        // Queueing in a different match does not grant access to this room.
+        var third=matchmaking.join(3,3,"SINGLES");
+        var fourth=matchmaking.join(4,4,"SINGLES");
+        var proposed=matchmaking.poll(third.ticketId(),3);
+        matchmaking.accept(third.ticketId(),3,proposed.groupId());
+        var other=matchmaking.accept(fourth.ticketId(),4,proposed.groupId());
+        jdbc.update("update users set elo_player_id=null where id=3");
+        assertEquals(3,rooms.room(other.matchId(),"user3",0,null).playerId());
+        assertThrows(BusinessException.class,()->rooms.room(id,"user3",0,null));
+        assertThrows(BusinessException.class,()->rooms.send(id,"user3",message("Không thuộc trận")));
+        jdbc.update("update users set role='ADMIN' where id=1");
+        assertThrows(BusinessException.class,()->rooms.room(id,"user1",0,null));
+    }
+
+    @Test void roomHttpEndpointOpensSendsAndPollsMessagesForAnAuthorizedMember() throws Exception {
+        long id=match(2);
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(new MatchRoomController(rooms))
+                .setControllerAdvice(new com.pickleball.common.exception.GlobalExceptionHandler()).build();
+        var owner=new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("user1","",List.of());
+        var outsider=new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("user3","",List.of());
+        String path="/api/v1/elo/matches/"+id;
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path+"/room").principal(owner))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("Cache-Control","no-store"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.members.length()").value(2))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.messages.length()").value(0));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post(path+"/messages").principal(owner)
+                        .contentType("application/json").content("{\"clientMessageId\":\""+UUID.randomUUID()+"\",\"content\":\"Hẹn bạn lúc 18h\"}"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.content").value("Hẹn bạn lúc 18h"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path+"/room?afterId=0").principal(owner))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.messages.length()").value(1));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path+"/room").principal(outsider))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+    }
+
     @Test void retryIsIdempotentAndClosedMatchesAreReadOnly() throws Exception {
         long id=match(2);
         var request=message("  Hẹn lúc 18h  ");

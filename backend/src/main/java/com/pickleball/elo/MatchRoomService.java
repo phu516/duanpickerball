@@ -101,17 +101,18 @@ public class MatchRoomService {
     private Membership member(long matchId, String username) {
         if (username == null || username.isBlank())
             throw error(HttpStatus.UNAUTHORIZED, "LOGIN_REQUIRED", "Vui lòng đăng nhập để mở phòng trận.");
+        // TiDB rejects subqueries inside JOIN ... ON. Keep the ownership EXISTS in WHERE.
         var viewers = jdbc.query("""
                 select u.id,mp.player_id,m.mode,m.status
-                from users u join elo_match_players mp on
-                    (mp.player_id=u.elo_player_id or exists
-                     (select 1 from elo_queue q where q.match_id=mp.match_id
-                      and q.player_id=mp.player_id and q.account_id=u.id))
+                from users u join elo_match_players mp on mp.match_id=?
                 join elo_matches m on m.id=mp.match_id
                 join elo_players p on p.id=mp.player_id and p.deleted_at is null
-                where u.username=? and u.role='PLAYER' and u.enabled=true and mp.match_id=?
+                where u.username=? and u.role='PLAYER' and u.enabled=true
+                  and (mp.player_id=u.elo_player_id or exists
+                       (select 1 from elo_queue q where q.match_id=mp.match_id
+                        and q.player_id=mp.player_id and q.account_id=u.id))
                 """, (rs, row) -> new Membership(rs.getLong(1), rs.getLong(2), rs.getString(3), rs.getString(4)),
-                username, matchId);
+                matchId, username);
         if (viewers.size() != 1)
             throw error(HttpStatus.FORBIDDEN, "MATCH_ROOM_FORBIDDEN", "Bạn không thuộc trận đấu này.");
         return viewers.getFirst();
