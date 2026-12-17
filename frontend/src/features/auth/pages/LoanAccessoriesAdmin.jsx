@@ -19,12 +19,12 @@ const emptyDraft = {
   totalStock: '20',
 };
 
-export default function LoanAccessoriesAdmin({ onChanged }) {
+export default function LoanAccessoriesAdmin({ onChanged, receiptRequest=0, unreadCount=0, onReceiptsViewed }) {
   const [data, setData] = useState({ accessories: [], activeLoans: [] });
   const [drafts, setDrafts] = useState({});
   const [search, setSearch] = useState('');
   const [loanSearch, setLoanSearch] = useState('');
-  const [section, setSection] = useState('products');
+  const [section, setSection] = useState(receiptRequest>0?'loans':'products');
   const sectionId = useId();
   const editedStock = useRef({});
   const [busyId, setBusyId] = useState(null);
@@ -59,6 +59,7 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
       .catch(e => setError(e.message || 'Không tải được dữ liệu phụ kiện mượn.'));
   }, []);
 
+  useEffect(()=>{if(receiptRequest>0){setSection('loans');load();}},[receiptRequest,load]);
   useEffect(() => {
     load();
     const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') load(); }, 5000);
@@ -223,7 +224,7 @@ export default function LoanAccessoriesAdmin({ onChanged }) {
 
     <div className="loan-section-tabs" role="tablist" aria-label="Quản lý phụ kiện cho mượn" onKeyDown={switchSectionWithKeyboard}>
       <button type="button" role="tab" id={`${sectionId}-products-tab`} aria-controls={`${sectionId}-products-panel`} aria-selected={section === 'products'} tabIndex={section === 'products' ? 0 : -1} onClick={() => setSection('products')}><Package size={17}/>Sản phẩm cho mượn<span>{data.accessories.length}</span></button>
-      <button type="button" role="tab" id={`${sectionId}-loans-tab`} aria-controls={`${sectionId}-loans-panel`} aria-selected={section === 'loans'} tabIndex={section === 'loans' ? 0 : -1} onClick={() => setSection('loans')}><ClipboardList size={17}/>Phiếu mượn của khách hàng<span>{data.activeLoans.length}</span></button>
+      <button type="button" role="tab" id={`${sectionId}-loans-tab`} aria-controls={`${sectionId}-loans-panel`} aria-selected={section === 'loans'} tabIndex={section === 'loans' ? 0 : -1} onClick={() => {setSection('loans');if(unreadCount>0)onReceiptsViewed?.();}}><ClipboardList size={17}/>Phiếu mượn của khách hàng<span>{data.activeLoans.length}</span>{unreadCount>0 && <b className="admin-new-badge">{unreadCount} mới</b>}</button>
     </div>
 
     <div className="table-card loan-section-panel" role="tabpanel" id={`${sectionId}-products-panel`} aria-labelledby={`${sectionId}-products-tab`} hidden={section !== 'products'}>

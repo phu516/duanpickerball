@@ -15,12 +15,17 @@ import TournamentAdmin from './TournamentAdmin';
 import EloAdmin from '../../elo/EloAdmin';
 import OrderDeliveryActions from './OrderDeliveryActions';
 import './AdminPage.css';
+import useAdminNotifications from '../useAdminNotifications';
+import { noticeLabels, noticeCounts } from '../adminNotifications';
+import { Bell, X } from 'lucide-react';
 
 export default function AdminPage() {
   const [admin, setAdmin] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [credentials, setCredentials] = useState({ username: '', password: '' });
   const [tab, setTab] = useState('bookings');
+  const notices=useAdminNotifications(admin);
+  const [loanReceiptRequest,setLoanReceiptRequest]=useState(0);
   const [courts, setCourts] = useState([]);
   const [bookings, setBookings] = useState([]);
   const bookingSync = useRef(createBookingSync()).current;
@@ -130,6 +135,25 @@ export default function AdminPage() {
     };
   }, [admin, tab]);
 
+  async function openNotices(kind) {
+    const displayed=notices.items.filter(item=>item.kind===kind);
+    setTab(kind);
+    if(kind==='orders') setOrderFilter('all');
+    if(kind==='loans') setLoanReceiptRequest(value=>value+1);
+    try {
+      if(kind==='bookings') {
+        await bookingSync.load(()=>api('/admin/bookings'),setBookings);
+        if(displayed.some(item=>bookingSync.isPending(item.groupId))) return;
+      } else if(kind==='orders') setOrders(await api('/admin/orders'));
+      else if(kind==='loans') await api('/admin/loan-accessories');
+      if(displayed.length) await notices.markRead(displayed);
+    }catch(error){setMessage(error.message);}
+  }
+  function selectTab(key) {
+    if(notices.counts[key]>0) {void openNotices(key);return;}
+    setTab(key);
+  }
+
   async function refresh() {
     prefetchApi('/admin/courts/price-rules', 30_000);
     try {
@@ -202,12 +226,15 @@ export default function AdminPage() {
   if (!admin) return <MainLayout adminArea><section className="container section narrow"><span className="eyebrow">KHU VỰC QUẢN LÝ</span><h1>Đăng nhập admin</h1><p>Đăng nhập bằng tài khoản quản trị để quản lý sân và đơn hàng.</p>{message && <p className="inline-message error">{message}</p>}<form className="detail-card form-stack" onSubmit={login}><label>Tài khoản<input autoComplete="username" value={credentials.username} onChange={e => setCredentials({ ...credentials, username: e.target.value })}/></label><label>Mật khẩu<input type="password" autoComplete="current-password" value={credentials.password} onChange={e => setCredentials({ ...credentials, password: e.target.value })}/></label><button className="btn primary">Đăng nhập</button></form></section></MainLayout>;
   return <MainLayout adminArea adminLogout={logoutAdmin} adminLoggingOut={loggingOut}><section className="container section admin"><div className="section-heading"><div><span className="eyebrow">PICKLEZONE MANAGER</span><h1>Quản lý cửa hàng & sân</h1></div></div>{message && <p className="inline-message">{message}</p>}
     <div className="stats"><div><b>{courts.length}</b><span>Sân</span></div><div><b>{bookings.length}</b><span>Phiếu</span></div><div><b>{orders.length}</b><span>Đơn</span></div><div><b>{products.length}</b><span>Sản phẩm</span></div></div>
-    <div className="tabs">{[['bookings','Phiếu sân'],['courts','Sân & giá'],['orders','Đơn hàng'],['products','Sản phẩm'],['analytics','Thống kê'],['loans','Phụ kiện khách hàng mượn'],['payments','Thanh toán'],['hero','Giải đấu'],['elo','Elo']].map(([key, label]) => <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>)}</div>
+    {notices.items.length>0 && <aside className="admin-notice-banner" aria-label="Thông báo yêu cầu mới"><Bell size={23}/><div><strong>Có yêu cầu chưa xem</strong><p>Khách hàng vừa đặt sân, đặt hàng hoặc đăng ký mượn phụ kiện. Chọn mục bên dưới để kiểm tra.</p><div className="admin-notice-links">{Object.entries(notices.counts).filter(([,count])=>count>0).map(([kind,count])=><button type="button" key={kind} onClick={()=>openNotices(kind)}>{noticeLabels[kind]} <b>{count}</b><span aria-hidden="true">→</span></button>)}</div></div></aside>}
+    {notices.error && <p className="inline-message error" role="status">Chưa cập nhật được thông báo: {notices.error} <button type="button" className="btn text" onClick={notices.refresh}>Thử lại</button></p>}
+    {notices.toast && <aside className="admin-notice-toast" role="status"><Bell size={21}/><div><strong>Có yêu cầu mới</strong><p>{Object.entries(noticeCounts(notices.toast.items)).filter(([,count])=>count>0).map(([kind,count])=>`${count} ${noticeLabels[kind].toLowerCase()}`).join(' · ')}</p><button type="button" onClick={()=>openNotices(notices.toast.items[0].kind)}>Xem ngay →</button></div><button type="button" className="admin-notice-dismiss" aria-label="Đóng thông báo" onClick={notices.dismissToast}><X size={17}/></button></aside>}
+    <div className="tabs">{[['bookings','Phiếu sân'],['courts','Sân & giá'],['orders','Đơn hàng'],['products','Sản phẩm'],['analytics','Thống kê'],['loans','Phụ kiện khách hàng mượn'],['payments','Thanh toán'],['hero','Giải đấu'],['elo','Elo']].map(([key, label]) => <button key={key} className={`${tab === key ? 'active' : ''}${notices.counts[key]>0?' has-new-notices':''}`} onClick={() => selectTab(key)}>{label}{notices.counts[key]>0 && <span className="admin-new-badge" aria-label={`${notices.counts[key]} mới`}>{notices.counts[key]>99?'99+':notices.counts[key]}</span>}</button>)}</div>
     {tab === 'analytics' && <AdminAnalytics/>}
     {tab === 'elo' && <EloAdmin/>}
     {tab === 'bookings' && <BookingOperationsPanel bookings={bookings} onAction={runBookingAction} onCancel={(booking, reason) => runBookingAction(booking.id, 'cancel', { reason })} isAdmin/>}
     {tab === 'courts' && <CourtManagementPanel courts={courts} onChanged={refresh}/>}
-    {tab === 'loans' && <LoanAccessoriesAdmin categories={categories} onChanged={refresh}/>}
+    {tab === 'loans' && <LoanAccessoriesAdmin categories={categories} onChanged={refresh} receiptRequest={loanReceiptRequest} unreadCount={notices.counts.loans} onReceiptsViewed={()=>openNotices('loans')}/>}
     {tab === 'hero' && <TournamentAdmin onSessionExpired={() => { setAdmin(false); setMessage('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'); }}/>}
     {tab === 'orders' && <div className="table-card">
       <div className="admin-order-heading"><h2>Đơn hàng</h2>
