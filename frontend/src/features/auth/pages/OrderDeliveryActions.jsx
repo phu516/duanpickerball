@@ -8,7 +8,6 @@ const titles = {
   'delivery-failed': 'Giao thất bại',
   receipt: 'Nhận hàng',
   received: 'Khách đã nhận hàng',
-  'retry-delivery': 'Giao lại',
   'return-requested': 'Nhận hàng trả về',
   'receive-return': 'Xác nhận hàng trả về',
   'refund-returned': 'Xác nhận đã hoàn tiền',
@@ -57,7 +56,7 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
   const available = {
     SHIPPING: ['receipt'],
     READY_FOR_PICKUP: ['receipt'],
-    DELIVERY_FAILED: ['retry-delivery', 'return-requested'],
+    DELIVERY_FAILED: ['return-requested'],
     RETURN_PENDING: ['receive-return'],
     REFUND_PENDING: ['refund-returned'],
   }[order.status] || [];

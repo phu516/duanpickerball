@@ -63,7 +63,6 @@ public class OrderDeliveryService {
         String next = switch (action) {
             case "received" -> List.of("SHIPPING", "READY_FOR_PICKUP").contains(current) ? "RECEIVED" : null;
             case "delivery-failed" -> current.equals("SHIPPING") ? "DELIVERY_FAILED" : null;
-            case "retry-delivery" -> current.equals("DELIVERY_FAILED") ? "SHIPPING" : null;
             case "return-requested" -> current.equals("DELIVERY_FAILED") ? "RETURN_PENDING" : null;
             case "receive-return" -> current.equals("RETURN_PENDING") ? "RETURNED" : null;
             case "cancel-returned" -> List.of("RETURNED", "REFUND_PENDING").contains(current)

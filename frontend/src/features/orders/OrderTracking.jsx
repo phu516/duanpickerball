@@ -9,7 +9,7 @@ const descriptions = {
   SHIPPING: 'Đơn hàng đang được giao đến bạn.',
   RECEIVED: 'Đã ghi nhận nhận hàng, cửa hàng đang hoàn tất đơn.',
   COMPLETED: 'Cảm ơn bạn đã mua hàng tại PickleZone.',
-  DELIVERY_FAILED: 'Cửa hàng sẽ liên hệ bạn để hỗ trợ giao lại hoặc nhận hàng trả về.',
+  DELIVERY_FAILED: 'Cửa hàng sẽ liên hệ bạn để xử lý đơn và nhận hàng trả về.',
   RETURN_PENDING: 'Sản phẩm đang được chuyển về cửa hàng.',
   RETURNED: 'Cửa hàng đã nhận lại sản phẩm.',
   REFUND_PENDING: 'Cửa hàng đang xử lý khoản tiền cần hoàn cho bạn.',

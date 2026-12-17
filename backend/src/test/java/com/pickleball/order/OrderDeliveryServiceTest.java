@@ -51,12 +51,12 @@ class OrderDeliveryServiceTest {
     }
 
     @Test
-    void failureAndRetryKeepInventoryReservedAndRecordReasons() {
+    void failedDeliveryKeepsInventoryReservedAndRejectsRetry() {
         service.act(1L, "delivery-failed", reason());
         assertEquals("DELIVERY_FAILED", order.getStatus());
         assertThrows(BusinessException.class, () -> service.act(1L, "delivery-failed", reason()));
-        service.act(1L, "retry-delivery", reason());
-        assertEquals("SHIPPING", order.getStatus());
+        assertThrows(BusinessException.class, () -> service.act(1L, "retry-delivery", reason()));
+        assertEquals("DELIVERY_FAILED", order.getStatus());
         verifyNoInteractions(inventory);
         verify(audit).record("ORDER_DELIVERY_FAILED", "ORDER", 1L, reason().reason());
     }
