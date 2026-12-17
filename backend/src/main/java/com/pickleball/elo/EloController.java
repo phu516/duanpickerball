@@ -305,7 +305,7 @@ public class EloController {
 
     private QueueState queueState(MatchmakingService.State state) {
         var opponent = state.mode().equals("SINGLES") ? state.members().stream().filter(m -> m.playerId()!=state.playerId()).findFirst().orElse(null) : null;
-        return new QueueState(state.ticketId(),state.playerId(),opponent==null?null:player(opponent.playerId()),state.accepted(),opponent!=null&&opponent.accepted(),state.deadline(),state.matchId(),state.mode(),state.status(),state.members(),state.groupId());
+        return new QueueState(state.ticketId(),state.playerId(),opponent==null?null:player(opponent.playerId()),state.accepted(),opponent!=null&&opponent.accepted(),state.deadline(),state.matchId(),state.mode(),state.status(),state.members(),state.groupId(),state.searchRange(),state.waitedSeconds());
     }
 
     private long accountId(Authentication authentication) {
@@ -396,5 +396,5 @@ public class EloController {
     public record QueueRequest(String verificationToken,String mode){ public QueueRequest(String verificationToken){this(verificationToken,"SINGLES");} }
     public record Verification(Player player,String token){}
     public record Acceptance(String groupId){}
-    public record QueueState(String ticketId,long playerId,Player opponent,boolean accepted,boolean opponentAccepted,long deadline,Long matchId,String mode,String status,List<MatchmakingService.Member> members,String groupId){}
+    public record QueueState(String ticketId,long playerId,Player opponent,boolean accepted,boolean opponentAccepted,long deadline,Long matchId,String mode,String status,List<MatchmakingService.Member> members,String groupId,Integer searchRange,long waitedSeconds){}
 }

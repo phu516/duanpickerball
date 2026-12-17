@@ -7,6 +7,7 @@ import './EloPage.css';
 import FaceScan from './FaceScan';
 import TournamentPromotion from '../tournament/TournamentPromotion';
 import MatchTeams from './MatchTeams';
+import MatchSearchStatus from './MatchSearchStatus';
 import EloMatchRoom from './EloMatchRoom';
 import { ArrowRight, Check, CheckCircle2, Clock3, Crosshair, ScanFace, ShieldCheck, Swords, Trophy, UserRound, UsersRound } from 'lucide-react';
 
@@ -148,7 +149,7 @@ export default function EloPage() {
           {ticket && <div className={`elo-ticket-state elo-ticket-${ticket.status.toLowerCase()}`}>
             <span className="elo-ticket-mode"><UsersRound size={15}/>{doubles ? 'Đánh đôi · 2 vs 2' : 'Đánh đơn · 1 vs 1'}</span>
             {ticket.members?.length > 0 && <MatchTeams members={ticket.members} playerId={ticket.playerId} showAcceptance={ticket.status === 'PROPOSED'}/>}
-            {ticket.status === 'WAITING' && <div className="elo-search-state"><span className="elo-search-orbit"><Crosshair size={32}/></span><h3>Đang tìm bạn cùng sân…</h3><p role="status">{doubles ? 'Đang tìm đủ 4 người có Elo chênh lệch tối đa 100 điểm.' : 'Đang tìm đối thủ trong khoảng 100 Elo.'}</p><span className="elo-waiting-label"><i/> Đang ghép trận</span></div>}
+            {ticket.status === 'WAITING' && <MatchSearchStatus ticket={ticket}/>}
             {ticket.status === 'PROPOSED' && <div className="elo-confirmation"><p role="status"><CheckCircle2 size={17}/> {ticket.members.filter(member => member.accepted).length}/{ticket.members.length} đã xác nhận <span><Clock3 size={15}/>{Math.max(0, Math.ceil((ticket.deadline - now) / 1000))} giây</span></p><div className="elo-countdown-track" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, (ticket.deadline - now) / 300))}%` }}/></div><button className="btn primary" disabled={busy || ticket.accepted || now >= ticket.deadline} onClick={accept}>{ticket.accepted ? 'Đang chờ người chơi xác nhận' : 'Chấp nhận đội hình'}<Check size={16}/></button></div>}
             {ticket.status === 'READY' && <div className="elo-match-result"><CheckCircle2 size={32}/><h3>Đội hình đã sẵn sàng!</h3><p role="status">Mã trận <strong>#{ticket.matchId}</strong>. Hãy báo mã trận cho admin để ghi kết quả.</p></div>}
             {ticket.matchId && <EloMatchRoom key={ticket.matchId} matchId={ticket.matchId}/>}
@@ -161,7 +162,7 @@ export default function EloPage() {
       </div>
       <aside className="elo-match-aside">
         <div className="elo-court-card"><span className="elo-court-label"><span/> YOUR NEXT MATCH</span><CourtPreview doubles={doubles}/><div className="elo-court-caption"><span>{doubles ? 'KẾT NỐI ĐỒNG ĐỘI' : 'THỬ THÁCH BẢN THÂN'}</span><h2>{doubles ? 'Đúng cạ. Đẹp trận.' : 'Cân tài. Cân sức.'}</h2><p>{doubles ? 'Bốn người chơi, hai đội cân bằng. Cùng nhau tạo nên những pha bóng hay.' : 'Một đối thủ cùng trình độ. Tự tin thể hiện và tiến bộ qua từng trận đấu.'}</p></div><div className="elo-court-facts"><span><UsersRound size={15}/>{doubles ? '4 người chơi' : '2 người chơi'}</span><span><Crosshair size={15}/>Ghép theo Elo</span></div></div>
-        <div className="elo-match-guide"><h3>Một trận hay bắt đầu từ sự cân bằng</h3><div><span><Crosshair size={18}/></span><p><b>Gặp người cùng trình</b>Ghép trong khoảng chênh lệch 100 Elo.</p></div><div><span><Clock3 size={18}/></span><p><b>Xác nhận trong 30 giây</b>Trận được tạo khi tất cả cùng sẵn sàng.</p></div><div><span><Trophy size={18}/></span><p><b>Mỗi trận, một bước tiến</b>Elo đơn và đôi được tính riêng biệt.</p></div></div>
+        <div className="elo-match-guide"><h3>Một trận hay bắt đầu từ sự cân bằng</h3><div><span><Crosshair size={18}/></span><p><b>Ưu tiên người gần Elo</b>Mở rộng từ 100 lên 200, 300 Elo và không giới hạn sau 2 phút chờ.</p></div><div><span><Clock3 size={18}/></span><p><b>Xác nhận trong 30 giây</b>Trận được tạo khi tất cả cùng sẵn sàng.</p></div><div><span><Trophy size={18}/></span><p><b>Mỗi trận, một bước tiến</b>Elo đơn và đôi được tính riêng biệt.</p></div></div>
       </aside>
     </div>
   </section>;

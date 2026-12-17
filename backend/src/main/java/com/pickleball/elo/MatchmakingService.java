@@ -6,6 +6,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.*;
 import java.util.function.Supplier;
+import java.util.function.LongSupplier;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -17,9 +19,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class MatchmakingService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private final LongSupplier clock;
+    @Autowired
     public MatchmakingService(JdbcTemplate jdbc, PlatformTransactionManager manager) {
+        this(jdbc, manager, System::currentTimeMillis);
+    }
+
+    MatchmakingService(JdbcTemplate jdbc, PlatformTransactionManager manager, LongSupplier clock) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(manager);
+        this.clock = clock;
     }
 
     // A database lock coordinates all application instances, including score and erasure operations.
@@ -47,7 +56,7 @@ public class MatchmakingService {
             if (mode.equals("DOUBLES")) jdbc.update("update elo_players set doubles_rating=rating where id=? and doubles_rating is null", playerId);
             String id = UUID.randomUUID().toString();
             jdbc.update("insert into elo_queue(id,player_id,account_id,active_player_id,mode,status,created_ms) values(?,?,?,?,?,'WAITING',?)",
-                    id, playerId, accountId, playerId, mode, System.currentTimeMillis());
+                    id, playerId, accountId, playerId, mode, clock.getAsLong());
             propose();
             return state(id, accountId);
         });
@@ -116,7 +125,7 @@ public class MatchmakingService {
     }
 
     private void cleanup() {
-        long now = System.currentTimeMillis();
+        long now = clock.getAsLong();
         var expiredGroups = jdbc.queryForList("select distinct group_id from elo_queue where status='PROPOSED' and deadline_ms<=?", String.class, now);
         for (String group : expiredGroups) release(group, true);
         jdbc.update("update elo_queue set status='EXPIRED',active_player_id=null where status='WAITING' and created_ms<=?", now - 600_000);
@@ -135,6 +144,7 @@ public class MatchmakingService {
     }
 
     private void propose() {
+        long now = clock.getAsLong();
         for (String mode : List.of("SINGLES", "DOUBLES")) {
             var waiting = new ArrayList<>(entries("select q.* from elo_queue q join elo_players p on p.id=q.player_id where q.status='WAITING' and q.mode=? and p.deleted_at is null order by q.created_ms,q.id", mode));
             Map<Long, Integer> ratings = new HashMap<>();
@@ -142,18 +152,15 @@ public class MatchmakingService {
             int size = mode.equals("DOUBLES") ? 4 : 2;
             while (waiting.size() >= size) {
                 List<Entry> selected = null;
-                // For the oldest eligible player, consider each possible 100-point rating window containing them.
+                // Oldest eligible player first, then the narrowest available Elo group.
+                // Every member must have waited long enough for the group's rating spread.
                 for (Entry anchor : waiting) {
-                    int rating = ratings.get(anchor.playerId);
-                    for (int lower : waiting.stream().map(e -> ratings.get(e.playerId)).filter(r -> r <= rating && rating-r <= 100).distinct().sorted().toList()) {
-                        var candidates = waiting.stream().filter(e -> !e.id.equals(anchor.id) && ratings.get(e.playerId)>=lower && ratings.get(e.playerId)<=lower+100).limit(size-1).toList();
-                        if (candidates.size() == size-1) { selected = new ArrayList<>(); selected.add(anchor); selected.addAll(candidates); break; }
-                    }
+                    selected = closestGroup(waiting, ratings, anchor, size, now);
                     if (selected != null) break;
                 }
                 if (selected == null) break;
                 String groupId = UUID.randomUUID().toString();
-                long deadline = System.currentTimeMillis()+30_000;
+                long deadline = now+30_000;
                 Set<String> teamA = new HashSet<>(); teamA.add(selected.getFirst().id);
                 if (size == 4) {
                     int best = Integer.MAX_VALUE, partner = 1;
@@ -170,6 +177,55 @@ public class MatchmakingService {
         }
     }
 
+    static int searchRange(long waitedMs) {
+        if (waitedMs < 30_000) return 100;
+        if (waitedMs < 60_000) return 200;
+        if (waitedMs < 120_000) return 300;
+        return Integer.MAX_VALUE;
+    }
+
+    private List<Entry> closestGroup(List<Entry> waiting, Map<Long, Integer> ratings, Entry anchor, int size, long now) {
+        int anchorRating = ratings.get(anchor.playerId);
+        int allowed = searchRange(now-anchor.createdMs);
+        List<Entry> best = null;
+        long bestSpread = Long.MAX_VALUE, bestDistance = Long.MAX_VALUE;
+        for (int range : new int[]{100, 200, 300, Integer.MAX_VALUE}) {
+            if (range > allowed) break;
+            var eligible = waiting.stream().filter(e -> searchRange(now-e.createdMs) >= range).toList();
+            // A valid group's minimum is always one of the queued ratings.
+            for (int lower : eligible.stream().map(e -> ratings.get(e.playerId))
+                    .filter(r -> r <= anchorRating && (long)anchorRating-r <= range).distinct().sorted().toList()) {
+                var candidates = eligible.stream().filter(e -> !e.id.equals(anchor.id)
+                                && ratings.get(e.playerId) >= lower && (long)ratings.get(e.playerId)-lower <= range)
+                        .sorted(Comparator.comparingLong((Entry e) -> Math.abs((long)ratings.get(e.playerId)-anchorRating))
+                                .thenComparingLong(Entry::createdMs).thenComparing(Entry::id))
+                        .limit(size-1).toList();
+                if (candidates.size() != size-1) continue;
+                var group = new ArrayList<Entry>(); group.add(anchor); group.addAll(candidates);
+                long min = group.stream().mapToInt(e -> ratings.get(e.playerId)).min().orElseThrow();
+                long max = group.stream().mapToInt(e -> ratings.get(e.playerId)).max().orElseThrow();
+                long distance = candidates.stream().mapToLong(e -> Math.abs((long)ratings.get(e.playerId)-anchorRating)).sum();
+                if (max-min < bestSpread || max-min == bestSpread && (distance < bestDistance
+                        || distance == bestDistance && olderGroup(group, best))) {
+                    best=group; bestSpread=max-min; bestDistance=distance;
+                }
+            }
+        }
+        return best;
+    }
+
+    private boolean olderGroup(List<Entry> candidate, List<Entry> current) {
+        if (current == null) return true;
+        var order = Comparator.comparingLong(Entry::createdMs).thenComparing(Entry::id);
+        var a = candidate.stream().skip(1).sorted(order).toList();
+        var b = current.stream().skip(1).sorted(order).toList();
+        for (int i=0; i<a.size(); i++) {
+            int comparison = order.compare(a.get(i),b.get(i));
+            if (comparison != 0) return comparison < 0;
+        }
+        return false;
+    }
+
     private Entry owned(String id, long accountId) {
         var entries = entries("select * from elo_queue where id=?", id);
         if (entries.isEmpty()) throw new BusinessException(HttpStatus.NOT_FOUND,"QUEUE_EXPIRED","Lượt tìm trận đã hết hạn.");
@@ -179,15 +235,18 @@ public class MatchmakingService {
     }
     private List<Entry> group(String id) { return entries("select * from elo_queue where group_id=? order by team,created_ms,id", id); }
     private List<Entry> entries(String sql, Object... args) {
-        return jdbc.query(sql, (rs,n) -> new Entry(rs.getString("id"),rs.getLong("player_id"),rs.getLong("account_id"),rs.getString("mode"),rs.getString("status"),rs.getString("group_id"),rs.getString("team"),rs.getBoolean("accepted"),rs.getLong("deadline_ms"),(Long)rs.getObject("match_id")), args);
+        return jdbc.query(sql, (rs,n) -> new Entry(rs.getString("id"),rs.getLong("player_id"),rs.getLong("account_id"),rs.getString("mode"),rs.getString("status"),rs.getString("group_id"),rs.getString("team"),rs.getBoolean("accepted"),rs.getLong("deadline_ms"),(Long)rs.getObject("match_id"),rs.getLong("created_ms")), args);
     }
     private State state(String id, long accountId) {
         Entry entry = owned(id, accountId);
         List<Member> members = entry.groupId == null ? List.of() : group(entry.groupId).stream().map(e -> jdbc.queryForObject("select full_name,rating,coalesce(doubles_rating,rating) from elo_players where id=?", (rs,n) -> new Member(e.playerId, rs.getString(1), entry.mode.equals("DOUBLES")?rs.getInt(3):rs.getInt(2),e.team,e.accepted), e.playerId)).toList();
-        return new State(entry.id,entry.playerId,entry.mode,entry.status,members,entry.accepted,entry.deadline,entry.matchId,entry.groupId);
+        long waitedMs = Math.max(0,clock.getAsLong()-entry.createdMs);
+        int range = searchRange(waitedMs);
+        return new State(entry.id,entry.playerId,entry.mode,entry.status,members,entry.accepted,entry.deadline,entry.matchId,entry.groupId,
+                range == Integer.MAX_VALUE ? null : range,waitedMs/1000);
     }
     private BusinessException error(String code, String message) { return new BusinessException(HttpStatus.CONFLICT,code,message); }
-    private record Entry(String id,long playerId,long accountId,String mode,String status,String groupId,String team,boolean accepted,long deadline,Long matchId) {}
+    private record Entry(String id,long playerId,long accountId,String mode,String status,String groupId,String team,boolean accepted,long deadline,Long matchId,long createdMs) {}
     public record Member(long playerId,String fullName,int rating,String team,boolean accepted) {}
-    public record State(String ticketId,long playerId,String mode,String status,List<Member> members,boolean accepted,long deadline,Long matchId,String groupId) {}
+    public record State(String ticketId,long playerId,String mode,String status,List<Member> members,boolean accepted,long deadline,Long matchId,String groupId,Integer searchRange,long waitedSeconds) {}
 }

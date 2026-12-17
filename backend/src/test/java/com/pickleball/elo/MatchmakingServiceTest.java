@@ -4,6 +4,7 @@ import com.pickleball.audit.service.AuditService;
 import com.pickleball.common.exception.BusinessException;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
@@ -18,6 +19,7 @@ class MatchmakingServiceTest {
     private JdbcTemplate jdbc;
     private MatchmakingService service;
     private EloController controller;
+    private AtomicLong clock;
 
     @BeforeEach
     void setup() {
@@ -33,7 +35,8 @@ class MatchmakingServiceTest {
         // Exercise the production migration, including backfilling old singles.
         jdbc.update("insert into elo_matches(player_a_id,player_b_id,status,score_a,score_b,created_at) values(7,8,'COMPLETED',11,9,current_timestamp)");
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/V36__doubles_matchmaking.sql")).execute(source);
-        service = new MatchmakingService(jdbc,new DataSourceTransactionManager(source));
+        clock = new AtomicLong(System.currentTimeMillis());
+        service = new MatchmakingService(jdbc,new DataSourceTransactionManager(source),clock::get);
         controller = new EloController(jdbc,mock(LiveFaceVerifier.class),mock(AuditService.class),service);
     }
 
@@ -64,7 +67,7 @@ class MatchmakingServiceTest {
         for(var ticket:tickets) assertEquals(ready.matchId(),service.poll(ticket.ticketId(),ticket.playerId()).matchId());
     }
 
-    @Test void neverMixesModesOrMatchesMoreThanOneHundredRatingPointsApart() {
+    @Test void neverMixesModesOrExpandsBeforeThirtySeconds() {
         service.join(1,1,"SINGLES");
         service.join(2,2,"DOUBLES"); service.join(3,3,"DOUBLES");
         jdbc.update("update elo_players set rating=901 where id=4");
@@ -73,6 +76,108 @@ class MatchmakingServiceTest {
         assertEquals("WAITING",last.status());
         assertEquals(0,jdbc.queryForObject("select count(*) from elo_queue where status='PROPOSED'",Integer.class));
         assertThrows(BusinessException.class,()->service.join(1,1,"DOUBLES"));
+    }
+
+    @Test void expansionThresholdsAreExact() {
+        assertEquals(100,MatchmakingService.searchRange(0));
+        assertEquals(100,MatchmakingService.searchRange(29_999));
+        assertEquals(200,MatchmakingService.searchRange(30_000));
+        assertEquals(200,MatchmakingService.searchRange(59_999));
+        assertEquals(300,MatchmakingService.searchRange(60_000));
+        assertEquals(300,MatchmakingService.searchRange(119_999));
+        assertEquals(Integer.MAX_VALUE,MatchmakingService.searchRange(120_000));
+    }
+
+    @Test void singlesExpandsAtEachBoundaryIncludingTheReported102PointGap() {
+        for (long[] example : List.of(new long[]{102,30_000},new long[]{200,30_000},new long[]{201,60_000},new long[]{300,60_000},new long[]{301,120_000},new long[]{2000,120_000})) {
+            setup();
+            jdbc.update("update elo_players set rating=924 where id=1");
+            jdbc.update("update elo_players set rating=? where id=2",924+example[0]);
+            var first=service.join(1,1,"SINGLES");
+            assertEquals("WAITING",service.join(2,2,"SINGLES").status());
+            clock.addAndGet(example[1]-1);
+            assertEquals("WAITING",service.poll(first.ticketId(),1).status());
+            clock.incrementAndGet();
+            var proposed=service.poll(first.ticketId(),1);
+            assertEquals("PROPOSED",proposed.status());
+            assertNull(proposed.matchId());
+            assertEquals(example[1]/1000,proposed.waitedSeconds());
+            assertEquals(example[1]==120_000?null:example[1]==60_000?300:200,proposed.searchRange());
+        }
+    }
+
+    @Test void cannotForceANewArrivalIntoAnOlderPlayersExpandedRange() {
+        jdbc.update("update elo_players set rating=1400 where id=2");
+        var first=service.join(1,1,"SINGLES");
+        clock.addAndGet(120_000);
+        var second=service.join(2,2,"SINGLES");
+        assertEquals("WAITING",second.status());
+        assertNull(service.poll(first.ticketId(),1).searchRange());
+        assertEquals(100,second.searchRange());
+        clock.addAndGet(119_999);
+        assertEquals("WAITING",service.poll(second.ticketId(),2).status());
+        clock.incrementAndGet();
+        assertEquals("PROPOSED",service.poll(second.ticketId(),2).status());
+    }
+
+    @Test void choosesNearestOpponentForOldestEligiblePlayerAfterExpansion() {
+        int[] ratings={1000,1600,1200};
+        for(int i=0;i<ratings.length;i++) {
+            jdbc.update("update elo_players set rating=? where id=?",ratings[i],i+1);
+            service.join(i+1,i+1,"SINGLES");
+            clock.incrementAndGet();
+        }
+        clock.addAndGet(120_000);
+        String first=jdbc.queryForObject("select id from elo_queue where player_id=1",String.class);
+        var proposal=service.poll(first,1);
+        assertEquals(Set.of(1L,3L),new HashSet<>(proposal.members().stream().map(MatchmakingService.Member::playerId).toList()));
+        assertEquals("WAITING",jdbc.queryForObject("select status from elo_queue where player_id=2",String.class));
+    }
+
+    @Test void doublesExpandsUsingDoublesRatingsAndStillRequiresFourAcceptances() {
+        int[] ratings={800,1000,1200,1400};
+        var tickets=new ArrayList<MatchmakingService.State>();
+        for(int i=0;i<4;i++) {
+            jdbc.update("update elo_players set doubles_rating=? where id=?",ratings[i],i+1);
+            tickets.add(service.join(i+1,i+1,"DOUBLES"));
+        }
+        clock.addAndGet(119_999);
+        assertEquals("WAITING",service.poll(tickets.getFirst().ticketId(),1).status());
+        clock.incrementAndGet();
+        var proposal=service.poll(tickets.getFirst().ticketId(),1);
+        assertEquals("PROPOSED",proposal.status());
+        assertEquals(2200,proposal.members().stream().filter(m->m.team().equals("A")).mapToInt(MatchmakingService.Member::rating).sum());
+        assertEquals(2200,proposal.members().stream().filter(m->m.team().equals("B")).mapToInt(MatchmakingService.Member::rating).sum());
+        for(int i=0;i<3;i++) assertNull(accept(service.poll(tickets.get(i).ticketId(),i+1)).matchId());
+        assertNotNull(accept(service.poll(tickets.get(3).ticketId(),4)).matchId());
+    }
+
+    @Test void equalRatingDistancePrefersTheEarlierOpponentAcrossWindows() {
+        for(int i=1;i<=3;i++) {
+            jdbc.update("update elo_players set rating=? where id=?",1000+(i-1)*400,i);
+            service.join(i,i,"SINGLES");
+            clock.incrementAndGet();
+        }
+        jdbc.update("update elo_players set rating=1100 where id=2");
+        jdbc.update("update elo_players set rating=900 where id=3");
+        String ticket=jdbc.queryForObject("select id from elo_queue where player_id=1",String.class);
+        assertEquals(Set.of(1L,2L),new HashSet<>(service.poll(ticket,1).members().stream().map(MatchmakingService.Member::playerId).toList()));
+    }
+
+    @Test void expandedProposalsStillExpireAndKeepAcceptedPlayersWaitingTime() {
+        jdbc.update("update elo_players set rating=1001 where id=2");
+        var first=service.join(1,1,"SINGLES");
+        var second=service.join(2,2,"SINGLES");
+        clock.addAndGet(60_000);
+        var proposal=service.poll(first.ticketId(),1);
+        accept(proposal);
+        clock.addAndGet(30_000);
+        var returned=service.poll(first.ticketId(),1);
+        assertEquals("WAITING",returned.status());
+        assertEquals(90,returned.waitedSeconds());
+        assertEquals(300,returned.searchRange());
+        assertEquals("EXPIRED",service.poll(second.ticketId(),2).status());
+        assertEquals(0,jdbc.queryForObject("select count(*) from elo_matches where status='READY'",Integer.class));
     }
 
     @Test void timeoutKeepsAcceptedPlayersAndRejectsLateOrStaleConfirmations() {
@@ -179,6 +284,8 @@ class MatchmakingServiceTest {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/v1/elo/queue/"+tickets.getFirst().ticketId()).principal(owner))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk())
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.mode").value("DOUBLES"))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.searchRange").value(100))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.waitedSeconds").value(0))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.members.length()").value(4));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/elo/queue/"+tickets.getFirst().ticketId()+"/accept")
                         .principal(other).contentType("application/json").content("{\"groupId\":\""+tickets.getFirst().groupId()+"\"}"))
