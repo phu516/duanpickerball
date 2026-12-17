@@ -7,6 +7,7 @@ import './EloPage.css';
 import FaceScan from './FaceScan';
 import TournamentPromotion from '../tournament/TournamentPromotion';
 import MatchTeams from './MatchTeams';
+import EloMatchRoom from './EloMatchRoom';
 import { ArrowRight, Check, CheckCircle2, Clock3, Crosshair, ScanFace, ShieldCheck, Swords, Trophy, UserRound, UsersRound } from 'lucide-react';
 
 const matchModes = [
@@ -150,6 +151,7 @@ export default function EloPage() {
             {ticket.status === 'WAITING' && <div className="elo-search-state"><span className="elo-search-orbit"><Crosshair size={32}/></span><h3>Đang tìm bạn cùng sân…</h3><p role="status">{doubles ? 'Đang tìm đủ 4 người có Elo chênh lệch tối đa 100 điểm.' : 'Đang tìm đối thủ trong khoảng 100 Elo.'}</p><span className="elo-waiting-label"><i/> Đang ghép trận</span></div>}
             {ticket.status === 'PROPOSED' && <div className="elo-confirmation"><p role="status"><CheckCircle2 size={17}/> {ticket.members.filter(member => member.accepted).length}/{ticket.members.length} đã xác nhận <span><Clock3 size={15}/>{Math.max(0, Math.ceil((ticket.deadline - now) / 1000))} giây</span></p><div className="elo-countdown-track" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, (ticket.deadline - now) / 300))}%` }}/></div><button className="btn primary" disabled={busy || ticket.accepted || now >= ticket.deadline} onClick={accept}>{ticket.accepted ? 'Đang chờ người chơi xác nhận' : 'Chấp nhận đội hình'}<Check size={16}/></button></div>}
             {ticket.status === 'READY' && <div className="elo-match-result"><CheckCircle2 size={32}/><h3>Đội hình đã sẵn sàng!</h3><p role="status">Mã trận <strong>#{ticket.matchId}</strong>. Hãy báo mã trận cho admin để ghi kết quả.</p></div>}
+            {ticket.matchId && <EloMatchRoom key={ticket.matchId} matchId={ticket.matchId}/>}
             {ticket.status === 'COMPLETED' && <div className="elo-match-result"><Trophy size={32}/><h3>Một trận đấu, thêm trải nghiệm</h3><p role="status">Trận #{ticket.matchId} đã ghi nhận kết quả và cập nhật Elo.</p><button className="btn primary" onClick={reset}>Tìm trận mới <ArrowRight size={16}/></button></div>}
             {['WAITING', 'PROPOSED'].includes(ticket.status) && <button className="btn text elo-cancel-search" disabled={busy} onClick={cancel}>Hủy tìm trận</button>}
             {['EXPIRED', 'CANCELLED'].includes(ticket.status) && <div className="elo-match-result"><Clock3 size={30}/><h3>{ticket.status === 'EXPIRED' ? 'Hẹn bạn ở trận tiếp theo' : 'Lượt tìm trận đã kết thúc'}</h3><p role="status">{ticket.status === 'EXPIRED' ? 'Lượt tìm trận đã hết hạn. Hãy quét mặt để tìm lại.' : 'Lượt tìm trận đã kết thúc hoặc trận đã bị hủy.'}</p><button className="btn primary" onClick={reset}>Tìm trận mới <ArrowRight size={16}/></button></div>}

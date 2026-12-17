@@ -1,0 +1,50 @@
+.elo-room { margin-top: 28px; border: 1px solid #d9e7ef; border-radius: 16px; background: white; overflow: hidden; text-align: left; }
+.elo-room-heading { display: flex; align-items: center; gap: 10px; padding: 18px; border-bottom: 1px solid #e8eff4; color: #006194; }
+.elo-room-heading h3 { margin: 0; font-size: 17px; color: #153d53; }
+.elo-room-heading p { margin: 4px 0 0; font-size: 12px; color: #627e8e; }
+.elo-room-heading > span { margin-left: auto; font-size: 11px; white-space: nowrap; }
+.elo-room-members { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; padding: 12px; background: #f5f9fc; }
+.elo-room-members button { display: flex; gap: 8px; align-items: center; text-align: left; border: 1px solid #dae7ef; border-radius: 9px; background: white; color: #135371; padding: 10px; cursor: pointer; min-width: 0; font: inherit; font-size: 12px; }
+.elo-room-members button:hover { border-color: #0075a5; background: #eef8ff; }
+.elo-room-members button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.elo-room-members small { display: block; margin-top: 3px; color: #617d8d; font-size: 10px; }
+.elo-room-members svg { flex-shrink: 0; }
+.elo-room-messages { height: 340px; overflow-y: auto; padding: 16px; overscroll-behavior: contain; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.elo-room-message { max-width: 88%; flex-shrink: 0; }
+.elo-room-message.is-mine { align-self: flex-end; }
+.elo-room-message > button { background: none; border: 0; padding: 0 0 5px; text-align: left; color: #305b72; font: inherit; font-size: 11px; cursor: pointer; }
+.elo-room-message > button span { color: #6e8797; }
+.elo-room-message > p { background: #eef3f7; border-radius: 0 12px 12px; padding: 10px 13px; margin: 0; font-size: 13px; color: #193e53; white-space: pre-wrap; overflow-wrap: anywhere; }
+.elo-room-message.is-mine > p { background: #006a99; color: white; border-radius: 12px 0 12px 12px; }
+.elo-room-message time { display: block; color: #6a8090; font-size: 10px; padding-top: 4px; }
+.elo-room-message.is-mine time { text-align: right; }
+.elo-room-empty { margin: auto; text-align: center; color: #6c8594; font-size: 12px; max-width: 280px; }
+.elo-room-empty svg { color: #0075a5; display: block; margin: 0 auto 10px; }
+.elo-room-empty b { color: #315d75; }
+.elo-room-compose { border-top: 1px solid #e3edf3; padding: 12px; }
+.elo-room-compose textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; min-height: 65px; max-height: 160px; font: inherit; font-size: 13px; padding: 11px; border: 1px solid #ccdee9; border-radius: 9px; }
+.elo-room-compose > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.elo-room-compose small { color: #6c8594; font-size: 10px; }
+.elo-room-compose .btn { padding: 9px 15px; min-height: 38px; font-size: 12px; }
+.elo-room-error { color: #aa2635; font-size: 12px; padding: 12px; margin: 0; background: #fff4f4; }
+.elo-room-error button, .elo-room-older, .elo-room-new { border: 0; background: #edf7ff; color: #006194; cursor: pointer; font: inherit; font-size: 12px; padding: 8px 12px; border-radius: 8px; }
+.elo-room-older { align-self: center; flex-shrink: 0; }
+.elo-room-new { display: block; margin: 0 auto 8px; }
+.elo-room-closed { padding: 14px; margin: 0; border-top: 1px solid #e0eaf2; color: #597889; font-size: 12px; }
+.elo-contact { border: 1px solid #dce8f0; border-radius: 20px; padding: 0; width: min(420px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); color: #173c51; }
+.elo-contact::backdrop { background: #0b243c88; }
+.elo-contact-body { padding: 30px 24px 20px; position: relative; text-align: center; }
+.elo-contact-close { position: absolute; right: 12px; top: 12px; border: 0; border-radius: 50%; background: #eef6fb; color: #315b74; width: 32px; height: 32px; display: grid; place-items: center; cursor: pointer; }
+.elo-contact-avatar { display: grid; place-items: center; margin: auto; width: 64px; height: 64px; border-radius: 50%; background: #e6f4fc; color: #006194; }
+.elo-contact-team { font-size: 12px; color: #0073a4; margin: 12px 0 5px; }
+.elo-contact h3 { font-size: 23px; margin: 6px 0 20px; overflow-wrap: anywhere; }
+.elo-contact-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 16px 0; border-block: 1px solid #e4edf3; font-size: 11px; color: #617b8d; }
+.elo-contact-stats b { display: block; font-size: 24px; color: #006194; margin-bottom: 4px; }
+.elo-contact-phone { padding: 22px 0 8px; }
+.elo-contact-phone > span { display: block; color: #607e90; font-size: 12px; }
+.elo-contact-phone strong { display: block; font-size: 19px; margin: 10px 0 18px; user-select: text; }
+.elo-contact-phone > div { display: flex; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.elo-contact .btn { font-size: 13px; padding: 10px 16px; }
+.elo-contact-note, .elo-contact [role=status] { color: #6d8392; font-size: 11px; }
+.elo-room button:focus-visible, .elo-contact button:focus-visible { outline: 2px solid #0086bc; outline-offset: 3px; }
+@media (max-width: 480px) { .elo-room-heading { padding: 14px 12px; gap: 7px; } .elo-room-heading h3 { font-size: 15px; } .elo-room-heading > span { font-size: 10px; } .elo-room-messages { height: 300px; padding: 12px; } .elo-room-compose > div { align-items: flex-end; } .elo-room-compose small { max-width: 160px; } }

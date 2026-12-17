@@ -1,0 +1,114 @@
+package com.pickleball.elo;
+
+import com.pickleball.common.exception.BusinessException;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import static org.junit.jupiter.api.Assertions.*;
+
+class MatchRoomServiceTest {
+    private JdbcTemplate jdbc;
+    private MatchmakingService matchmaking;
+    private MatchRoomService rooms;
+
+    @BeforeEach void setup() {
+        var source = new DriverManagerDataSource("jdbc:h2:mem:chat-"+UUID.randomUUID()+";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
+        jdbc = new JdbcTemplate(source);
+        jdbc.execute("create table users(id bigint primary key,username varchar(80),role varchar(20),enabled boolean,elo_player_id bigint unique,phone varchar(20))");
+        jdbc.execute("create table elo_players(id bigint primary key,full_name varchar(120),phone varchar(20),rating int,games_played int,deleted_at timestamp)");
+        jdbc.execute("create table elo_matches(id bigint auto_increment primary key,player_a_id bigint,player_b_id bigint,status varchar(20),score_a int,score_b int,created_at timestamp,confirmed_at timestamp)");
+        for (int i=1;i<=6;i++) {
+            jdbc.update("insert into users values(?,?,'PLAYER',true,?,?)",i,"user"+i,i,"090000000"+i);
+            jdbc.update("insert into elo_players values(?,?,?,800,0,null)",i,"Khách "+i,"080000000"+i);
+        }
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V36__doubles_matchmaking.sql"),
+                new ClassPathResource("db/migration/V39__elo_match_chat.sql")).execute(source);
+        matchmaking = new MatchmakingService(jdbc,new DataSourceTransactionManager(source));
+        rooms = new MatchRoomService(jdbc,matchmaking);
+    }
+
+    private long match(int count) {
+        var tickets = new ArrayList<MatchmakingService.State>();
+        for(long i=1;i<=count;i++) tickets.add(matchmaking.join(i,i,count==4?"DOUBLES":"SINGLES"));
+        Long matchId = null;
+        for(var ticket:tickets) {
+            var proposed=matchmaking.poll(ticket.ticketId(),ticket.playerId());
+            matchId=matchmaking.accept(proposed.ticketId(),proposed.playerId(),proposed.groupId()).matchId();
+        }
+        return matchId;
+    }
+    private MatchRoomService.SendMessage message(String text) { return new MatchRoomService.SendMessage(UUID.randomUUID().toString(),text); }
+
+    @Test void singlesMembersCanReadContactAndMessagesButOutsidersCannot() {
+        long id=match(2);
+        var room=rooms.room(id,"user1",0,null);
+        assertEquals(2,room.members().size());
+        assertEquals("0900000002",room.members().get(1).phone());
+        assertFalse(room.readOnly());
+        var sent=rooms.send(id,"user1",message("Xin chào, hẹn sân lúc 18h!"));
+        assertEquals(sent,rooms.room(id,"user2",0,null).messages().getFirst());
+        assertThrows(BusinessException.class,()->rooms.room(id,"user3",0,null));
+        assertThrows(BusinessException.class,()->rooms.send(id,"user3",message("outsider")));
+        assertThrows(BusinessException.class,()->rooms.room(id,null,0,null));
+        jdbc.update("update users set enabled=false where id=1");
+        assertThrows(BusinessException.class,()->rooms.room(id,"user1",0,null));
+    }
+
+    @Test void doublesSharesOneRoomAmongExactlyFourPlayersAndSupportsQueueAccount() {
+        long id=match(4);
+        jdbc.update("update users set elo_player_id=null where id=1");
+        for(int i=1;i<=4;i++) {
+            assertEquals(4,rooms.room(id,"user"+i,0,null).members().size());
+            rooms.send(id,"user"+i,message("Chào từ "+i));
+        }
+        assertEquals(4,rooms.room(id,"user1",0,null).messages().size());
+        assertThrows(BusinessException.class,()->rooms.room(id,"user5",0,null));
+        jdbc.update("update users set phone='' where id=2");
+        assertEquals("0800000002",rooms.room(id,"user1",0,null).members().get(1).phone());
+        jdbc.update("update elo_players set deleted_at=current_timestamp where id=2");
+        assertNull(rooms.room(id,"user1",0,null).members().get(1).phone());
+    }
+
+    @Test void retryIsIdempotentAndClosedMatchesAreReadOnly() throws Exception {
+        long id=match(2);
+        var request=message("  Hẹn lúc 18h  ");
+        try(var pool=Executors.newFixedThreadPool(2)) {
+            var first=pool.submit(()->rooms.send(id,"user1",request));
+            var second=pool.submit(()->rooms.send(id,"user1",request));
+            assertEquals(first.get(10,TimeUnit.SECONDS).id(),second.get(10,TimeUnit.SECONDS).id());
+        }
+        assertEquals(1,rooms.room(id,"user2",0,null).messages().size());
+        assertThrows(BusinessException.class,()->rooms.send(id,"user1",new MatchRoomService.SendMessage(request.clientMessageId(),"khác")));
+        for(String status:List.of("COMPLETED","CANCELLED")) {
+            jdbc.update("update elo_matches set status=? where id=?",status,id);
+            assertTrue(rooms.room(id,"user2",0,null).readOnly());
+            assertEquals("Hẹn lúc 18h",rooms.send(id,"user1",request).content());
+            assertThrows(BusinessException.class,()->rooms.send(id,"user2",message("tin mới")));
+        }
+    }
+
+    @Test void paginatesWithoutGapsAndValidatesContentAndCursors() {
+        long id=match(2);
+        for(int i=0;i<105;i++) rooms.send(id,"user1",message("Tin "+i));
+        var recent=rooms.room(id,"user2",0,null);
+        assertEquals(50,recent.messages().size()); assertTrue(recent.hasMore());
+        assertEquals("Tin 55",recent.messages().getFirst().content());
+        var older=rooms.room(id,"user2",0,recent.messages().getFirst().id());
+        assertEquals("Tin 5",older.messages().getFirst().content()); assertTrue(older.hasMore());
+        var oldest=rooms.room(id,"user2",0,older.messages().getFirst().id());
+        assertEquals(5,oldest.messages().size()); assertFalse(oldest.hasMore());
+        var updates=rooms.room(id,"user2",oldest.messages().getLast().id(),null);
+        assertEquals("Tin 5",updates.messages().getFirst().content()); assertTrue(updates.hasMore());
+        assertTrue(rooms.room(id,"user1",recent.messages().getLast().id(),null).messages().isEmpty());
+        for(String invalid:List.of(" ","a".repeat(2001),"a\0")) assertThrows(BusinessException.class,()->rooms.send(id,"user1",message(invalid)));
+        assertThrows(BusinessException.class,()->rooms.room(id,"user1",-1,null));
+        assertThrows(BusinessException.class,()->rooms.room(id,"user1",1,1L));
+        assertThrows(BusinessException.class,()->rooms.send(id,"user1",new MatchRoomService.SendMessage(null,"hello")));
+    }
+}

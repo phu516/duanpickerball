@@ -64,7 +64,10 @@
 .elo-scan-steps > div { display: flex; align-items: center; gap: 6px; padding-top: 10px; border-top: 3px solid #e1ebf2; color: #8b9eab; }
 .elo-scan-steps > div > span { width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; background: #edf2f6; font-size: 10px; flex-shrink: 0; }
 .elo-scan-steps b { font-size: 11px; font-weight: 600; }
-.elo-scan-steps .is-complete, .elo-scan-steps .is-current { border-top-color: #006194; color: #006194; }
+.elo-scan-steps .is-complete { border-top-color: #006194; color: #006194; }
+.elo-scan-steps .is-current { border-top-style: dashed; border-top-color: #a9cde0; color: #006194; }
+.elo-scan-steps small { display: block; font-size: 10px; margin-top: 3px; }
+.elo-page .btn.elo-scan-button:hover:not(:disabled), .elo-page .btn.elo-scan-button:focus-visible { color: #fff; background: #006194; border-color: #006194; }
 .elo-scan-steps .is-current > span, .elo-scan-steps .is-complete > span { background: #e0f0fa; color: #006194; }
 .elo-scan-success { display: inline-flex; align-items: center; width: fit-content; padding: 10px 15px; border-radius: 10px; background: #e7f7ee; color: #176b3a !important; font-size: 16px; font-weight: 800; box-shadow: inset 0 0 0 1px #b6e6c8; }
 .elo-player-filters { display: flex; flex-wrap: wrap; gap: 14px; margin: 18px 0; }

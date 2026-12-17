@@ -1,6 +1,6 @@
 import io
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
 
 import cv2
 import numpy as np
@@ -75,3 +75,30 @@ class ChallengeTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(HTTPException):
                 await app.advance(self.key, UploadFile(io.BytesIO(self.frame)))
         self.assertNotIn(self.key, app.sessions)
+
+    async def test_progress_requires_two_correct_consecutive_frames(self):
+        self.assertEqual((await self.send("front"))["completed"], 0)
+        with patch.object(app, "observe", return_value=None):
+            await app.advance(self.key, UploadFile(io.BytesIO(self.frame)))
+        self.assertEqual((await self.send("front"))["completed"], 0)
+        step = await self.send("front")
+        self.assertEqual(step["completed"], 1)
+        self.assertEqual((await self.send(step["pose"]))["completed"], 1)
+        self.assertEqual((await self.send(None))["completed"], 1)
+        self.assertEqual((await self.send(step["pose"]))["completed"], 1)
+        self.assertEqual((await self.send(step["pose"]))["completed"], 2)
+
+    def test_light_turn_threshold_and_direction(self):
+        for value, expected in [(0, "front"), (.12, "front"), (.14, None), (.17, "left"), (-.17, "right")]:
+            self.assertEqual(app.classify_pose(value), expected)
+
+    def test_wrong_pose_skips_embedding_and_tilt_is_not_a_turn(self):
+        detector, recognizer = Mock(), Mock()
+        face = np.zeros(15, dtype=np.float32)
+        # Eye line tilted by 45 degrees; nose centered along that eye line.
+        face[4:8] = [80, 80, 120, 120]
+        face[8:10] = [90, 110]
+        detector.detect.return_value = (None, np.array([face]))
+        with patch.object(app, "models", return_value=(detector, recognizer)):
+            self.assertEqual(app.observe(np.zeros((240, 320, 3), np.uint8), target="right"), ("front", None))
+        recognizer.feature.assert_not_called()

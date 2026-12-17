@@ -75,7 +75,11 @@ def models():
         raise HTTPException(503, "Không thể tải mô hình ONNX. Hãy kiểm tra phiên bản OpenCV và hai tệp trong face-service/models.") from error
 
 
-def observe(frame):
+def classify_pose(displacement):
+    return "front" if abs(displacement) <= .12 else "left" if displacement >= .16 else "right" if displacement <= -.16 else None
+
+
+def observe(frame, target=None):
     detector, recognizer = models()
     try:
         detector.setInputSize((frame.shape[1], frame.shape[0]))
@@ -93,7 +97,11 @@ def observe(frame):
         return None
     # Project onto the eye line so tilting the image cannot substitute for yaw.
     displacement = np.dot(face[8:10] - eyes.mean(axis=0), axis) / span**2
-    pose = "front" if abs(displacement) <= .12 else "left" if displacement >= .20 else "right" if displacement <= -.20 else None
+    pose = classify_pose(displacement)
+    # Identity is checked on every accepted frame; skip costly embedding work
+    # on frames that cannot advance the requested pose.
+    if target is not None and pose != target:
+        return pose, None
     try:
         vector = recognizer.feature(recognizer.alignCrop(frame, face))[0]
     except cv2.error as error:
@@ -114,9 +122,10 @@ async def advance(key: str, image: UploadFile = File(...)):
     frame = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     if frame is None:
         raise HTTPException(400, "Không đọc được khung hình.")
-    observation = observe(frame)
     target = state["steps"][state["index"]]
+    observation = observe(frame, target=target)
     if observation is None:
+        state["hits"] = 0
         state["misses"] += 1
         if state["reference"] is None:
             state["hits"] = 0
@@ -130,10 +139,6 @@ async def advance(key: str, image: UploadFile = File(...)):
     reference = state["reference"]
     # Side views can be much less similar to a frontal image of the same person.
     # The frontal image remains the identity sample used for Elo matching.
-    minimum_similarity = .45 if pose == "front" else .20
-    if reference is not None and np.dot(vector, reference) < minimum_similarity:
-        del sessions[key]
-        raise HTTPException(422, "Khuôn mặt đã thay đổi. Vui lòng quét lại.")
     if pose in ("left", "right") and target in ("left", "right") and pose != target:
         state["hits"] = 0
         direction = "trái" if target == "left" else "phải"
@@ -144,6 +149,13 @@ async def advance(key: str, image: UploadFile = File(...)):
         state["hits"] = 0
         direction = "trái" if target == "left" else "phải"
         return {"pose": target, "completed": state["index"], "hint": f"Hãy quay đầu sang {direction} của bạn."}
+    if pose != target:
+        state["hits"] = 0
+        return {"pose": target, "completed": state["index"], "hint": "Xoay nhẹ theo hướng nhắc và giữ ổn định trong chốc lát."}
+    minimum_similarity = .45 if pose == "front" else .20
+    if reference is not None and np.dot(vector, reference) < minimum_similarity:
+        del sessions[key]
+        raise HTTPException(422, "Khuôn mặt đã thay đổi. Vui lòng quét lại.")
     if pose == target and reference is None:
         state["reference"] = vector
     state["hits"] = state["hits"] + 1 if pose == target else 0

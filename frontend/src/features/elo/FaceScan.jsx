@@ -15,7 +15,7 @@ export function ScanGuidance({ pose, prompt, error, completed, poses }) {
   const Icon = error ? TriangleAlert : pose === 'left' ? ArrowLeft : pose === 'right' ? ArrowRight : ScanFace;
   return <>
     <div className="elo-scan-steps" role="progressbar" aria-label="Tiến độ quét khuôn mặt" aria-valuemin="0" aria-valuemax="3" aria-valuenow={completed} aria-valuetext={`${completed}/3 bước hoàn tất`}>
-      {poses.map((item, index) => <div key={index} className={`${index < completed ? 'is-complete' : ''}${index === completed ? ' is-current' : ''}`}><span>{index < completed ? <Check size={12}/> : index + 1}</span><b>{poseLabels[item] || `Bước ${index + 1}`}</b></div>)}
+      {poses.map((item, index) => <div key={index} className={`${index < completed ? 'is-complete' : ''}${index === completed ? ' is-current' : ''}`}><span>{index < completed ? <Check size={12}/> : index + 1}</span><div><b>{poseLabels[item] || `Bước ${index + 1}`}</b><small>{index < completed ? 'Đã hoàn tất' : index === completed ? 'Đang thực hiện' : 'Chưa thực hiện'}</small></div></div>)}
     </div>
     <div className={`elo-scan-prompt${error ? ' elo-scan-prompt-error' : ''}`} role="status" aria-live="polite" aria-atomic="true">
       <Icon size={25} aria-hidden="true"/><div><strong>{error ? 'Chưa thể hoàn tất quét' : pose === 'left' ? 'XOAY NHẸ SANG TRÁI' : pose === 'right' ? 'XOAY NHẸ SANG PHẢI' : pose === 'front' ? 'NHÌN THẲNG VÀO CAMERA' : prompt}</strong>
@@ -85,7 +85,7 @@ export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
       canvas.width = Math.min(480, preview.videoWidth);
       canvas.height = Math.round(preview.videoHeight * canvas.width / preview.videoWidth);
       while (!signal.aborted) {
-        await new Promise(resolve => setTimeout(resolve, 250));
+        await new Promise(resolve => setTimeout(resolve, 80));
         if (signal.aborted) return;
         canvas.getContext('2d').drawImage(preview, 0, 0, canvas.width, canvas.height);
         const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .72));
@@ -115,7 +115,7 @@ export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
   }
 
   return <>
-    <button type="button" className="btn outline" disabled={disabled} onClick={scan}>Quét khuôn mặt</button>
+    <button type="button" className="btn outline elo-scan-button" disabled={disabled} onClick={scan}>Quét khuôn mặt</button>
     <dialog ref={dialog} className="elo-scan" onClose={stop}>
       <div className="elo-camera-dialog">
         <div className="elo-camera-heading"><h2>Quét khuôn mặt</h2><button type="button" className="elo-camera-close" aria-label="Đóng camera" onClick={() => dialog.current.close()}>×</button></div>
