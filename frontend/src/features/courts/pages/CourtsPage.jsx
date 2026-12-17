@@ -99,15 +99,34 @@ export default function CourtsPage() {
 
   useEffect(() => {
     let active = true;
-    cachedApi('/courts', {
-      force: true,
-      onUpdate: data => { if (active) setCourts(data); },
-    }).then(data => {
-      if (active) setCourts(data);
-    }).catch(e => {
-      if (active) setError(e.message);
-    });
-    return () => { active = false; };
+    async function refreshCourts() {
+      if (document.hidden) return;
+      try {
+        const data = await cachedApi('/courts', { force: true });
+        if (active) {
+          setCourts(data);
+          setError('');
+        }
+      } catch (e) {
+        if (active) setError(e.message);
+      }
+    }
+    function refreshWhenVisible() {
+      if (document.hidden) return;
+      refreshCourts();
+      invalidateCache('/court-availability');
+      setAvailabilityRefresh(value => value + 1);
+    }
+    refreshCourts();
+    const timer = window.setInterval(refreshCourts, 15_000);
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
   }, []);
 
   useEffect(() => {
@@ -150,16 +169,6 @@ export default function CourtsPage() {
     });
     return () => { active = false; };
   }, [availabilityRefresh]);
-
-  useEffect(() => {
-    function refreshWhenFocused() {
-      cachedApi('/courts', { force: true }).then(setCourts).catch(e => setError(e.message));
-      invalidateCache('/court-availability');
-      setAvailabilityRefresh(value => value + 1);
-    }
-    window.addEventListener('focus', refreshWhenFocused);
-    return () => window.removeEventListener('focus', refreshWhenFocused);
-  }, []);
 
   function changeFrom(value) {
     setFrom(value);

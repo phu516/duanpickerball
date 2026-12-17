@@ -27,9 +27,6 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [quoteResult, setQuoteResult] = useState(null);
-  const quoteKey = `${court.id}|${date}|${from}|${to}`;
-  const quote = quoteResult?.key === quoteKey ? quoteResult.data : null;
-  const setQuote = data => setQuoteResult(data ? { key: quoteKey, data } : null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState('');
   const inputRefs = useRef({});
@@ -62,9 +59,12 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
     return courtQuote(court, date, from, to);
   }, [court, date, from, to]);
 
+  // Refresh an open form when the selected slot's price changes, not on every court refresh.
+  const quoteKey = JSON.stringify([court.id, date, from, to, instantQuote]);
+  const quote = quoteResult?.key === quoteKey ? quoteResult.data : null;
   useEffect(() => {
     if (!date || !from || !to) {
-      setQuote(null);
+      setQuoteResult(null);
       setQuoteError('');
       setQuoteLoading(false);
       return undefined;
@@ -72,7 +72,7 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
     const start = new Date(offsetDate(date, from)).getTime();
     const end = new Date(offsetDate(date, to)).getTime();
     if (!Number.isFinite(start) || !Number.isFinite(end) || start <= Date.now() || end - start < 60 * 60 * 1000) {
-      setQuote(null);
+      setQuoteResult(null);
       setQuoteError('');
       setQuoteLoading(false);
       return undefined;
@@ -85,17 +85,17 @@ export default function BookingFormPage({ court, initialDate, initialFrom, initi
       startAt: offsetDate(date, from),
       endAt: offsetDate(date, to),
     }).then(data => {
-      if (active) setQuote(data);
+      if (active) setQuoteResult({ key: quoteKey, data });
     }).catch(e => {
       if (active) {
-        setQuote(null);
+        setQuoteResult(null);
         setQuoteError(e.message);
       }
     }).finally(() => {
       if (active) setQuoteLoading(false);
     });
     return () => { active = false; };
-  }, [court.id, date, from, to]);
+  }, [court.id, date, from, to, quoteKey]);
 
   function clearErrors(...fields) {
     setFieldErrors(current => {
