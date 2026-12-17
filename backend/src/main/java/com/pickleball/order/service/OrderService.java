@@ -203,9 +203,6 @@ public class OrderService {
                 && settlement.paid(id).compareTo(order.getTotalAmount()) < 0) {
             throw conflict("ORDER_PREPAYMENT_REQUIRED", "Khách cần thanh toán đủ bằng QR trước khi xác nhận và giao đơn");
         }
-        if (next.equals("COMPLETED") && settlement.paid(id).compareTo(order.getTotalAmount()) < 0) {
-            throw conflict("ORDER_PAYMENT_REQUIRED", "Chỉ hoàn tất khi khách đã nhận hàng và đơn đã được thanh toán đủ");
-        }
         if (next.equals("CANCELLED")) inventory.release(orderItems.findByOrderId(id));
         if (next.equals("CANCELLED")) paymentLinks.cancelForOrder(id);
         if (next.equals("COMPLETED")) inventory.fulfill(orderItems.findByOrderId(id));

@@ -120,7 +120,7 @@ class OrderStockIntegrationTest {
     }
 
     @Test
-    void completionRequiresReceiptAndFullPaymentAndDeductsStockOnce() {
+    void dispatchRequiresPrepaymentAndCompletionRequiresReceiptAndDeductsStockOnce() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         Category category = categories.save(new Category("Giao hàng " + suffix, "delivery-" + suffix, 1));
         Product product = products.save(new Product(category, "Vợt giao hàng", "PickleZone", "Kiểm thử", "🏓"));
@@ -216,6 +216,30 @@ class OrderStockIntegrationTest {
         var receipt = paymentRecords.findById(payment.getId()).orElseThrow();
         assertEquals("SUCCEEDED", receipt.getStatus());
         assertEquals(0, receipt.getAmount().compareTo(BigDecimal.valueOf(100000)));
+    }
+
+    @Test
+    void legacyReceivedOrderCanCompleteWithoutAnotherPaymentAndDeductsStockOnce() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Category category = categories.save(new Category("Đơn cũ " + suffix, "legacy-received-" + suffix, 1));
+        Product product = products.save(new Product(category, "Vợt thử", "PickleZone", "Kiểm thử", "🏓"));
+        ProductVariant variant = variants.save(new ProductVariant(product, "LEGACY-" + suffix,
+                "Mặc định", BigDecimal.valueOf(100_000), 3));
+        fulfillment.save(new ProductFulfillmentOption(product, "HOME_DELIVERY"));
+        String cart = carts.createOrRestore(null).token();
+        carts.add(cart, variant.getId(), 1);
+        var order = orders.create(cart, new OrderService.CreateOrder("Khách cũ", "0901234567", null,
+                "HOME_DELIVERY", "Địa chỉ thử", null, null));
+        var legacy = orderRecords.findById(order.id()).orElseThrow();
+        legacy.changeStatus("RECEIVED");
+        orderRecords.save(legacy);
+        var completed = orders.adminAction(order.id(), "complete");
+        assertEquals("COMPLETED", completed.status());
+        assertEquals(0, completed.paidAmount().signum());
+        assertEquals(2, variants.findById(variant.getId()).orElseThrow().getStockOnHand());
+        assertEquals(0, variants.findById(variant.getId()).orElseThrow().getStockReserved());
+        assertThrows(BusinessException.class, () -> orders.adminAction(order.id(), "complete"));
+        assertEquals(2, variants.findById(variant.getId()).orElseThrow().getStockOnHand());
     }
 
     private boolean place(String cart, CountDownLatch ready, CountDownLatch go) throws Exception {
