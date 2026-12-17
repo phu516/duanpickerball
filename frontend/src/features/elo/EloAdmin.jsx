@@ -3,7 +3,7 @@ import { CheckCircle2, Trash2 } from 'lucide-react';
 import FaceScan from './FaceScan';
 import { api } from '../../shared/api/apiClient';
 import EloRankBadge from './EloRankBadge';
-import MatchTeams from './MatchTeams';
+import EloMatchesAdmin from './EloMatchesAdmin';
 import './EloPage.css';
 
 const emptyForm = { fullName: '', phone: '', experience: '', pickleballMonths: '', otherSport: '' };
@@ -32,6 +32,9 @@ export default function EloAdmin() {
   const [players, setPlayers] = useState([]);
   const [matches, setMatches] = useState([]);
   const [matchMode, setMatchMode] = useState('ALL');
+  const [matchStatus, setMatchStatus] = useState('ALL');
+  const [matchSearch, setMatchSearch] = useState('');
+  const [loadingMatches, setLoadingMatches] = useState(true);
   const [scores, setScores] = useState({});
   const [faceDuplicates, setFaceDuplicates] = useState([]);
   const [message, setMessage] = useState('');
@@ -119,12 +122,14 @@ export default function EloAdmin() {
   }
 
   async function load() {
+    setLoadingMatches(true);
     try {
       const [playerList, duplicates, matchList] = await Promise.all([api('/admin/elo/players'), api('/admin/elo/face-duplicates'), api('/admin/elo/matches')]);
       setPlayers(playerList);
       setFaceDuplicates(duplicates);
       setMatches(matchList);
     } catch (err) { setMessage(err.message); }
+    finally { setLoadingMatches(false); }
   }
   async function saveScore(event, match) {
     event.preventDefault();
@@ -145,19 +150,10 @@ export default function EloAdmin() {
       {sections.map(([key, label]) => <button key={key} type="button" aria-current={section === key ? 'page' : undefined} className={section === key ? 'active' : ''} onClick={() => changeSection(key)}>{label}</button>)}
     </nav>
     {message && <p className="inline-message" role="status">{message}</p>}
-    {section === 'matches' && <div className="elo-admin-matches">
-      <div className="elo-entry-actions"><label>Chế độ<select value={matchMode} onChange={event => setMatchMode(event.target.value)}><option value="ALL">Tất cả</option><option value="SINGLES">Đánh đơn</option><option value="DOUBLES">Đánh đôi</option></select></label><button className="btn outline" disabled={busy} onClick={load}>Làm mới</button></div>
-      {matches.filter(match => matchMode === 'ALL' || match.mode === matchMode).map(match => <article className="table-card" key={match.id}>
-        <h2>Trận #{match.id} · {match.mode === 'DOUBLES' ? 'Đánh đôi 2 vs 2' : 'Đánh đơn 1 vs 1'}</h2>
-        <p>{match.status === 'READY' ? 'Chờ kết quả' : match.status === 'COMPLETED' ? `Đã kết thúc · ${match.scoreA} – ${match.scoreB}` : 'Đã hủy'}</p>
-        <MatchTeams members={match.members}/>
-        {match.status === 'READY' && <form className="elo-score-form" onSubmit={event => saveScore(event, match)}>
-          {['a', 'b'].map(team => <label key={team}>Điểm đội {team.toUpperCase()}<input type="number" min="0" max="999" step="1" required disabled={busy} value={scores[match.id]?.[team] ?? ''} onChange={event => setScores(current => ({ ...current, [match.id]: { ...current[match.id], [team]: event.target.value } }))}/></label>)}
-          <button className="btn primary" disabled={busy}>Lưu kết quả</button>
-        </form>}
-      </article>)}
-      {!matches.some(match => matchMode === 'ALL' || match.mode === matchMode) && <p>Chưa có trận đấu.</p>}
-    </div>}
+    {section === 'matches' && <EloMatchesAdmin matches={matches} mode={matchMode} onModeChange={setMatchMode}
+      status={matchStatus} onStatusChange={setMatchStatus} search={matchSearch} onSearchChange={setMatchSearch}
+      scores={scores} onScoreChange={(id,team,value)=>setScores(current=>({...current,[id]:{...current[id],[team]:value}}))}
+      onSave={saveScore} onRefresh={load} busy={busy} loading={loadingMatches}/>}
     {section === 'registration' && createdPlayer && <div className="table-card elo-created-card" role="status">
       <CheckCircle2 className="elo-created-icon" size={56} aria-hidden="true"/>
       <h2>Đã tạo hồ sơ thành công!</h2>

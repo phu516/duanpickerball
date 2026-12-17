@@ -1,0 +1,78 @@
+.elo-results-admin { color: #24495f; }
+.elo-results-header { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin: 30px 0 24px; }
+.elo-results-eyebrow { display: inline-flex; align-items: center; gap: 7px; color: #0073a4; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.elo-results-header h2 { margin: 8px 0; font-size: clamp(25px,3vw,34px); color: #123c54; letter-spacing: -.04em; }
+.elo-results-header p { font-size: 13px; color: #6a8291; margin: 0; }
+.elo-results-header .btn { font-size: 12px; white-space: nowrap; padding: 11px 15px; }
+.elo-results-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; margin-bottom: 24px; }
+.elo-results-summary > div { display: flex; align-items: center; gap: 13px; padding: 18px 20px; background: white; border: 1px solid #dae6ee; border-radius: 13px; }
+.elo-results-stat-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; background: #eaf5fc; color: #006194; flex-shrink: 0; }
+.elo-results-stat-icon.is-waiting { background: #fff6e6; color: #a36a12; }
+.elo-results-summary p { display: grid; gap: 4px; margin: 0; }
+.elo-results-summary b { font-size: 26px; line-height: 1.1; color: #163d55; font-variant-numeric: tabular-nums; }
+.elo-results-summary p span { font-size: 11px; color: #6b8494; }
+.elo-results-toolbar { display: flex; gap: 14px; align-items: flex-end; padding: 18px; background: white; border: 1px solid #dbe7ef; border-radius: 13px; }
+.elo-results-search { position: relative; flex: 1; display: block; min-width: 0; }
+.elo-results-search > svg { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: #7896a8; pointer-events: none; }
+.elo-results-search input { padding-left: 39px; min-height: 44px; background: #f8fbfd; font-size: 12px; }
+.elo-results-toolbar > label:not(.elo-results-search) { width: 210px; }
+.elo-results-toolbar select { min-height: 44px; font-size: 12px; background: #f8fbfd; }
+.elo-results-statuses { display: flex; flex-wrap: wrap; gap: 5px; margin: 18px 0 10px; }
+.elo-results-statuses button { display: flex; align-items: center; gap: 7px; border: 1px solid transparent; border-radius: 8px; padding: 9px 12px; background: transparent; color: #647e90; font: inherit; font-size: 12px; font-weight: 600; }
+.elo-results-statuses button > span { padding: 2px 6px; border-radius: 5px; background: #eaf0f5; color: #617b8c; font-size: 10px; font-variant-numeric: tabular-nums; }
+.elo-results-statuses button.is-active { background: #006194; color: white; border-color: #006194; }
+.elo-results-statuses button.is-active > span { background: #ffffff24; color: white; }
+.elo-results-count { margin: 0 0 16px; color: #8094a2; font-size: 11px; }
+.elo-results-list { display: grid; gap: 18px; }
+.elo-result-card { overflow: hidden; background: white; border: 1px solid #d9e6ee; border-radius: 15px; box-shadow: 0 4px 14px #163f5a04; }
+.elo-result-card > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 15px 22px; border-bottom: 1px solid #e9eff4; }
+.elo-result-card > header > div { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.elo-result-code { font-size: 10px; color: #8096a5; letter-spacing: .06em; white-space: nowrap; }
+.elo-result-code b { font-size: 15px; color: #244e69; letter-spacing: 0; margin-left: 4px; }
+.elo-result-mode { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #6c8597; }
+.elo-result-state { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; border-radius: 6px; background: #f0f3f6; color: #758492; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.elo-result-state i { width: 5px; height: 5px; background: currentColor; border-radius: 50%; }
+.elo-result-state.is-ready { background: #fff5e3; color: #9a690f; }
+.elo-result-state.is-completed { background: #eaf6f1; color: #238060; }
+.elo-result-body { display: grid; grid-template-columns: minmax(0,1fr) 190px minmax(0,1fr); gap: 24px; align-items: center; padding: 24px 28px; }
+.elo-result-team { min-width: 0; }
+.elo-result-team-heading { display: flex; align-items: center; gap: 9px; min-height: 24px; margin-bottom: 10px; }
+.elo-result-team-heading > span { color: #6f8da0; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.elo-result-team-heading > b { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: #006194; background: #edf6fd; border-radius: 5px; padding: 4px 6px; }
+.elo-result-team ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.elo-result-team li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.elo-result-avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: #edf3f7; color: #4d7189; flex-shrink: 0; }
+.elo-result-team.is-winner .elo-result-avatar { background: #e1f1fc; color: #006194; }
+.elo-result-team li > div { min-width: 0; }
+.elo-result-team li strong { display: block; color: #24495f; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.elo-result-team li small { display: block; color: #7892a3; font-size: 11px; margin-top: 2px; }
+.elo-result-average { display: inline-block; margin-top: 15px; color: #3d6c89; font-size: 11px; font-weight: 700; }
+.elo-result-average > span { color: #91a2af; font-size: 10px; font-weight: 400; margin-left: 4px; }
+.elo-result-missing { font-size: 12px; color: #869caa; }
+.elo-result-score { text-align: center; padding: 8px 0; }
+.elo-result-score > span { color: #8a9eac; font-size: 9px; font-weight: 700; letter-spacing: .13em; }
+.elo-result-score > div { display: flex; justify-content: center; align-items: center; gap: 10px; margin: 10px 0 8px; }
+.elo-result-score label { display: block; min-width: 0; }
+.elo-score-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.elo-result-score input { width: 65px; height: 61px; padding: 4px; text-align: center; font-size: 27px; font-weight: 800; font-variant-numeric: tabular-nums; border-color: #bfd7e6; background: #f6fbff; color: #006194; border-radius: 10px; appearance: textfield; -moz-appearance: textfield; }
+.elo-result-score input::-webkit-inner-spin-button, .elo-result-score input::-webkit-outer-spin-button { appearance: none; margin: 0; }
+.elo-result-score strong { min-width: 54px; font-size: 39px; line-height: 1.25; font-weight: 800; color: #006194; font-variant-numeric: tabular-nums; }
+.elo-result-score > div > b { color: #b2c3ce; font-size: 23px; font-weight: 500; }
+.elo-result-score > small { font-size: 10px; color: #748c9d; }
+.elo-result-score > small span { color: #b7c5ce; margin: 0 7px; }
+.elo-result-card footer { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 14px 22px; background: #f9fbfd; border-top: 1px solid #edf2f6; }
+.elo-result-card footer p { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 11px; line-height: 1.5; color: #7c94a5; }
+.elo-result-card footer p.is-error { color: #b03145; }
+.elo-result-card footer .btn { font-size: 12px; padding: 10px 16px; min-width: 140px; }
+.elo-result-winner { display: inline-flex; align-items: center; gap: 5px; color: #006194; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.elo-results-empty { padding: 45px 20px; text-align: center; border: 1px dashed #c7dce9; border-radius: 15px; background: white; color: #6e8b9d; }
+.elo-results-empty > svg { color: #006194; }
+.elo-results-empty h3 { color: #2e566e; font-size: 18px; }
+.elo-results-empty p { font-size: 13px; line-height: 1.6; }
+.elo-results-empty .btn { margin-top: 10px; }
+.elo-results-admin button:focus-visible { outline: 3px solid #91c9e8; outline-offset: 3px; }
+@keyframes elo-results-spin { to { transform: rotate(360deg); } }
+.elo-results-spin { animation: elo-results-spin 1s linear infinite; }
+@media(prefers-reduced-motion:reduce) { .elo-results-spin { animation: none; } }
+@media(max-width:760px) { .elo-result-body { grid-template-columns: minmax(0,1fr) 150px minmax(0,1fr); gap: 12px; padding: 20px; } .elo-result-avatar { display: none; } .elo-results-summary > div { padding: 14px; gap: 9px; } }
+@media(max-width:520px) { .elo-results-header { align-items: flex-start; gap: 10px; } .elo-results-header h2 { font-size: 23px; } .elo-results-eyebrow { font-size: 8px; letter-spacing: .08em; } .elo-results-header p { font-size: 11px; line-height: 1.6; } .elo-results-header .btn { padding: 9px; font-size: 10px; } .elo-results-header .btn svg { width: 13px; } .elo-results-summary { gap: 7px; margin-bottom: 16px; } .elo-results-summary > div { padding: 14px 10px; } .elo-results-stat-icon { display: none; } .elo-results-summary b { font-size: 23px; } .elo-results-summary p span { font-size: 10px; } .elo-results-toolbar { flex-direction: column; align-items: stretch; padding: 13px; gap: 12px; } .elo-results-toolbar > label:not(.elo-results-search) { width: 100%; } .elo-results-statuses { gap: 3px; } .elo-results-statuses button { padding: 7px 8px; font-size: 10px; gap: 5px; } .elo-result-card > header { padding: 13px 15px; } .elo-result-card > header > div { gap: 6px; } .elo-result-code { font-size: 9px; } .elo-result-code b { font-size: 13px; } .elo-result-mode { font-size: 10px; } .elo-result-state { font-size: 9px; padding: 5px 6px; } .elo-result-body { grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 20px; padding: 18px 16px; align-items: start; } .elo-result-score { grid-column: 1/-1; grid-row: 2; padding: 12px 0 0; border-top: 1px solid #e7eff5; } .elo-result-team li strong { font-size: 12px; } .elo-result-average { font-size: 11px; } .elo-result-average > span { display: block; margin: 4px 0 0; font-size: 9px; } .elo-result-team-heading { gap: 5px; } .elo-result-team-heading > b { font-size: 9px; } .elo-result-team-heading > span { font-size: 9px; } .elo-result-card footer { padding: 13px 15px; flex-wrap: wrap; } .elo-result-card footer .btn { width: 100%; } .elo-result-card footer p { font-size: 10px; } .elo-result-winner { font-size: 10px; } }
