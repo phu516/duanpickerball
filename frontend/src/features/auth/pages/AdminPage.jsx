@@ -7,6 +7,7 @@ import { createBookingSync } from '../../bookings/bookingSync';
 import BookingOperationsPanel from '../../bookings/BookingOperationsPanel';
 import { notifyProductsChanged, productApi, subscribeProductsChanged } from '../../products/api/productApi';
 import { localTime, money } from '../../../shared/utils/format';
+import { matchesRecordSearch } from '../../../shared/utils/recordSearch';
 import CourtManagementPanel from './CourtManagementPanel';
 import ProductManager from './ProductManager';
 import AdminAnalytics from './AdminAnalytics';
@@ -30,7 +31,9 @@ export default function AdminPage() {
 
   const [orders, setOrders] = useState([]);
   const [orderFilter, setOrderFilter] = useState('all');
+  const [orderSearch, setOrderSearch] = useState('');
   const filteredOrders = orders.filter(order => {
+    if (!matchesRecordSearch(order, orderSearch)) return false;
     if (orderFilter === 'completed') return order.status === 'COMPLETED';
     if (orderFilter === 'cancelled') return order.status === 'CANCELLED';
     if (orderFilter === 'active') return !['COMPLETED', 'CANCELLED', 'EXPIRED'].includes(order.status);
@@ -234,13 +237,15 @@ export default function AdminPage() {
     {tab === 'hero' && <TournamentAdmin onSessionExpired={() => { setAdmin(false); setMessage('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.'); }}/>}
     {tab === 'orders' && <div className="table-card">
       <div className="admin-order-heading"><h2>Đơn hàng</h2>
-        <label>Lọc trạng thái<select value={orderFilter} onChange={event => setOrderFilter(event.target.value)}>
+        <label className="admin-order-search">Tìm kiếm đơn hàng<input type="search" value={orderSearch} onChange={event => setOrderSearch(event.target.value)} placeholder="Mã đơn, tên hoặc số điện thoại khách…"/></label>
+        <label>Lọc trạng thái<select aria-label="Lọc trạng thái" value={orderFilter} onChange={event => setOrderFilter(event.target.value)}>
           <option value="all">Tất cả ({orders.length})</option>
           <option value="active">Đang xử lý ({orders.filter(order => !['COMPLETED', 'CANCELLED', 'EXPIRED'].includes(order.status)).length})</option>
           <option value="completed">Hoàn tất ({orders.filter(order => order.status === 'COMPLETED').length})</option>
           <option value="cancelled">Đã hủy ({orders.filter(order => order.status === 'CANCELLED').length})</option>
         </select></label>
       </div>
+      <p className="admin-order-count" role="status">Hiển thị <b>{filteredOrders.length}</b> / {orders.length} đơn hàng</p>
       <div className="table-scroll"><table><thead><tr><th>Mã</th><th>Khách</th><th>Cách nhận</th><th>Tổng</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{filteredOrders.map(item => {
       const busy = busyOrderId === item.id;
       const paidAmount = Number(item.paidAmount ?? payments.filter(payment => payment.orderCode === item.orderCode && payment.status === 'SUCCEEDED')
@@ -259,7 +264,7 @@ export default function AdminPage() {
         {item.fulfillmentMethod === 'COURT_DELIVERY' && item.status !== 'COMPLETED' && item.status !== 'CANCELLED' && <button type="button" className="order-action order-action-primary" disabled={busy} onClick={() => { const username = prompt('Tài khoản nhân viên:'); if (username) runOrderAction(item.id, 'assign', { username }); }}>Giao nhân viên</button>}
         {['NEW', 'CONFIRMED', 'PREPARING', 'READY_FOR_PICKUP'].includes(item.status) && <button type="button" className="order-action order-action-cancel" disabled={busy} onClick={() => runOrderAction(item.id, 'cancel')}>Hủy đơn</button>}
       </div></td></tr>;
-    })}{!filteredOrders.length && <tr><td colSpan={6}>Không có đơn hàng trong trạng thái đã chọn.</td></tr>}</tbody></table></div></div>}
+    })}{!filteredOrders.length && <tr><td colSpan={6}>{orderSearch.trim() ? 'Không tìm thấy đơn hàng phù hợp trong trạng thái đã chọn.' : 'Không có đơn hàng trong trạng thái đã chọn.'}</td></tr>}</tbody></table></div></div>}
     {tab === 'products' && <ProductManager products={products} categories={categories} onChanged={async () => setProducts(await api('/admin/products'))}/>}
     {tab === 'payments' && <div className="table-card"><h2>Giao dịch</h2><div className="table-scroll"><table><thead><tr><th>ID</th><th>Tạo lúc</th><th>Phiếu / đơn</th><th>Mục đích</th><th>Kênh</th><th>Số tiền</th><th>Trạng thái</th><th>Nhận tiền</th><th>Tham chiếu</th></tr></thead><tbody>{newestPayments.map(item => <tr key={item.paymentId}><td>#{item.paymentId}</td><td>{localTime(item.createdAt)}</td><td>{item.bookingCode || item.orderCode || '—'}</td><td>{paymentPurposeLabel(item.purpose)}</td><td>{paymentProviderLabel(item.provider)}</td><td>{money(item.amount)}</td><td><span className="badge">{paymentStatusLabel(item.status)}</span></td><td>{item.paidAt ? localTime(item.paidAt) : '—'}</td><td>{item.providerReference || '—'}</td></tr>)}</tbody></table></div></div>}
   </section></MainLayout>;

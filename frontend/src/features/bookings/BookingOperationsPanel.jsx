@@ -4,6 +4,7 @@ import { api } from '../../shared/api/apiClient';
 import { localTime, money } from '../../shared/utils/format';
 import { bookingGroups, bookingStatusLabel, lifecycleClock, needsLifecycleReason, bookingStartTime, reschedulePreview } from './bookingLifecycle';
 import { bookingActions } from './bookingActions';
+import { matchesRecordSearch } from '../../shared/utils/recordSearch';
 import './BookingOperationsPanel.css';
 
 const actionLabels = { details: 'Chi tiết phiếu', cancel: 'Hủy phiếu đặt sân', reschedule: 'Đổi giờ đặt sân', restore: 'Khôi phục phiếu chưa nhận sân', checkIn: 'Bàn giao / nhận sân', complete: 'Trả sân / hoàn tất', noShow: 'Đánh dấu không đến', history: 'Lịch sử phiếu' };
@@ -13,6 +14,7 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
   const headingRef = useRef(null);
   const [notice, setNotice] = useState('');
   const [group, setGroup] = useState('active');
+  const [search, setSearch] = useState('');
   const [dialog, setDialog] = useState(null);
   const [actual, setActual] = useState('');
   const [endTime, setEndTime] = useState('');
@@ -127,18 +129,18 @@ export default function BookingOperationsPanel({ bookings, onAction, onCancel, i
     finally { submitting.current = false; setBusy(false); }
   }
   const selected = bookingGroups.find(item => item[0] === group)?.[2];
-  const rows = selected ? bookings.filter(booking => selected.includes(booking.status)) : bookings;
+  const rows = bookings.filter(booking => (!selected || selected.includes(booking.status)) && matchesRecordSearch(booking, search));
   const requiredReason = dialog && (reasonRequested || dialog.action === 'cancel' || needsLifecycleReason(currentBooking, dialog.action, null, now));
   return <div className="table-card booking-operations">
     <h2 ref={headingRef} tabIndex={-1}>Phiếu đặt sân</h2>
-    <BookingGroupFilter bookings={bookings} value={group} onChange={setGroup}/>
+    <BookingGroupFilter bookings={bookings} value={group} onChange={setGroup} search={search} onSearchChange={setSearch} visibleCount={rows.length}/>
     <p className="booking-table-hint">Bấm vào sân hoặc lịch đặt để xem chi tiết và thao tác.</p>
     <div className="table-scroll"><table className="bookings-table booking-overview"><thead><tr><th>Phiếu / Khách</th><th>Sân / Lịch đặt</th><th>Trạng thái</th><th>Giờ thực tế</th></tr></thead><tbody>{rows.map(booking => <tr key={booking.id}>
       <td data-label="Phiếu / Khách"><b>{booking.bookingCode}</b><div>{booking.guestName}</div><small>{booking.guestPhone}</small></td>
       <td data-label="Sân / Lịch đặt" className="booking-schedule-cell"><button type="button" className="booking-schedule-button" aria-haspopup="dialog" aria-label={`Mở chi tiết phiếu ${booking.bookingCode}, ${booking.courtName}`} onClick={() => open(booking)}><b>{booking.courtName}</b><span>{scheduleText(booking)}</span><small>{Number(booking.itemsAmount) > 0 ? `Tổng bill: ${money(booking.totalAmount)} (Sân ${money(booking.courtAmount)} + Đồ ${money(booking.itemsAmount)})` : `Tiền sân: ${money(booking.totalAmount)}`}</small>{booking.items?.some(i => i.itemKind !== 'LOAN') && <span className="booking-addons-pill">🥤 {booking.items.filter(i => i.itemKind !== 'LOAN').map(i => `${i.productName} × ${i.quantity}`).join(', ')}</span>}{booking.items?.some(i => i.itemKind === 'LOAN') && <span className="booking-addons-pill is-loan">🏓 Mượn: {booking.items.filter(i => i.itemKind === 'LOAN').map(i => `${i.productName} × ${i.quantity}`).join(', ')}</span>}<span className="booking-open-hint">Xem chi tiết <span aria-hidden="true">↗</span></span></button></td>
       <td data-label="Trạng thái"><span className="badge" data-status={booking.status}>{bookingStatusLabel(booking.status)}</span>{booking.noShowReviewRequired && <p className="booking-operation-warning">Phí cần quản lý đối soát.</p>}</td>
       <td data-label="Giờ thực tế"><BookingTimes booking={booking}/></td>
-    </tr>)}</tbody></table></div>{!rows.length && <p>Không có phiếu trong nhóm này.</p>}
+    </tr>)}</tbody></table></div>{!rows.length && <p role="status">{search.trim() ? 'Không tìm thấy phiếu phù hợp trong nhóm đã chọn.' : 'Không có phiếu trong nhóm này.'}</p>}
     {dialog && createPortal(<div className="booking-operation-backdrop" onMouseDown={event => { if (event.target === event.currentTarget && !submitting.current) setDialog(null); }}><section ref={dialogRef} className="booking-operation-dialog" role="dialog" aria-modal="true" aria-labelledby="booking-operation-title" aria-busy={busy}>
       <header className="booking-dialog-header"><div><span className="eyebrow">PHIẾU ĐẶT SÂN · {currentBooking.bookingCode}</span><h2 id="booking-operation-title" tabIndex={-1}>{actionLabels[dialog.action]}</h2></div><button type="button" className="booking-operation-close" aria-label="Đóng chi tiết phiếu" disabled={busy} onClick={() => setDialog(null)}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header>
       <BookingDialogNavigation action={dialog.action} busy={busy} onSelect={action => open(currentBooking, action)}/>
@@ -255,10 +257,10 @@ export function BookingReasonField({ action, required, reason, busy, onChange })
   return <label>{action === 'cancel' ? 'Lý do hủy phiếu' : action === 'checkIn' ? 'Lý do nhận sân muộn' : 'Lý do'} <span aria-hidden="true">*</span><textarea rows="3" maxLength={action === 'cancel' ? 500 : 400} disabled={busy} required value={reason} placeholder={action === 'checkIn' ? 'Ví dụ: khách đến trễ, nhân viên quên bấm nhận sân…' : ''} onChange={event => onChange(event.target.value)}/></label>;
 }
 
-export function BookingGroupFilter({ bookings, value, onChange }) {
+export function BookingGroupFilter({ bookings, value, onChange, search = '', onSearchChange, visibleCount }) {
   const selected = bookingGroups.find(([key]) => key === value)?.[2];
-  const count = selected ? bookings.filter(booking => selected.includes(booking.status)).length : bookings.length;
-  return <div className="booking-filter-toolbar"><label className="booking-group-filter"><span>Nhóm phiếu</span><select value={value} onChange={event => onChange(event.target.value)}>{bookingGroups.map(([key, label, statuses]) => <option key={key} value={key}>{label} ({statuses ? bookings.filter(booking => statuses.includes(booking.status)).length : bookings.length})</option>)}</select></label><span className="booking-filter-count" role="status">Hiển thị <b>{count}</b> / {bookings.length} phiếu</span></div>;
+  const count = visibleCount ?? (selected ? bookings.filter(booking => selected.includes(booking.status)).length : bookings.length);
+  return <div className="booking-filter-toolbar"><label className="booking-group-filter"><span>Nhóm phiếu</span><select aria-label="Nhóm phiếu" value={value} onChange={event => onChange(event.target.value)}>{bookingGroups.map(([key, label, statuses]) => <option key={key} value={key}>{label} ({statuses ? bookings.filter(booking => statuses.includes(booking.status)).length : bookings.length})</option>)}</select></label>{onSearchChange && <label className="booking-record-search"><span>Tìm kiếm phiếu sân</span><input type="search" value={search} onChange={event => onSearchChange(event.target.value)} placeholder="Mã phiếu, tên, số điện thoại hoặc tên sân…"/></label>}<span className="booking-filter-count" role="status">Hiển thị <b>{count}</b> / {bookings.length} phiếu</span></div>;
 }
 
 export function BookingDialogNavigation({ action, busy, onSelect }) {

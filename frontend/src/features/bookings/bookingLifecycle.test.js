@@ -81,6 +81,7 @@ async function loadPanel() {
     .replace("from '../../shared/utils/format'", `from '${new URL('../../shared/utils/format.js', import.meta.url)}'`)
     .replace("from './bookingLifecycle'", `from '${new URL('./bookingLifecycle.js', import.meta.url)}'`);
   source = source.replace("from './bookingActions'", `from '${new URL('./bookingActions.js', import.meta.url)}'`);
+  source = source.replace("from '../../shared/utils/recordSearch'", `from '${new URL('../../shared/utils/recordSearch.js', import.meta.url)}'`);
   const result = await transformWithEsbuild(source, 'BookingOperationsPanel.jsx', { loader: 'jsx', jsx: 'automatic' });
   const code = result.code.replaceAll('"react/jsx-runtime"', JSON.stringify(import.meta.resolve('react/jsx-runtime')));
   const module = await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`);

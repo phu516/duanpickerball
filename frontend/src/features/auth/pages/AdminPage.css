@@ -386,6 +386,9 @@
 .admin-order-heading h2 { margin: 0; }
 .admin-order-heading label { display: grid; gap: 6px; color: #36596b; font-weight: 600; }
 .admin-order-heading select { min-width: 210px; max-width: 100%; }
+.admin-order-search { flex: 1 1 300px; min-width: 0; max-width: 100%; }
+.admin-order-search input { min-height: 44px; font-size: 13px; }
+.admin-order-count { margin: 0 0 16px; font-size: 12px; color: #718391; }
 
 
 .admin .tabs { padding-top: 9px; overflow: visible; }
