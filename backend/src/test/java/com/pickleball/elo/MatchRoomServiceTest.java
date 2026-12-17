@@ -16,6 +16,7 @@ class MatchRoomServiceTest {
     private JdbcTemplate jdbc;
     private MatchmakingService matchmaking;
     private MatchRoomService rooms;
+    private MatchChatUpdates updates;
 
     @BeforeEach void setup() {
         var source = new DriverManagerDataSource("jdbc:h2:mem:chat-"+UUID.randomUUID()+";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1", "sa", "");
@@ -30,7 +31,8 @@ class MatchRoomServiceTest {
         new ResourceDatabasePopulator(new ClassPathResource("db/migration/V36__doubles_matchmaking.sql"),
                 new ClassPathResource("db/migration/V39__elo_match_chat.sql")).execute(source);
         matchmaking = new MatchmakingService(jdbc,new DataSourceTransactionManager(source));
-        rooms = new MatchRoomService(jdbc,matchmaking);
+        updates = new MatchChatUpdates(jdbc);
+        rooms = new MatchRoomService(jdbc,new DataSourceTransactionManager(source),updates);
     }
 
     private long match(int count) {
@@ -119,6 +121,87 @@ class MatchRoomServiceTest {
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.messages.length()").value(1));
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path+"/room").principal(outsider))
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+    }
+
+    @Test void liveEventsRequireMembershipAndAnnounceOnlyCommittedNewMessages() throws Exception {
+        long id=match(2);
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(new MatchRoomController(rooms))
+                .setControllerAdvice(new com.pickleball.common.exception.GlobalExceptionHandler()).build();
+        var owner=new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("user1","",List.of());
+        var outsider=new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("user3","",List.of());
+        String path="/api/v1/elo/matches/"+id+"/events";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path).principal(outsider))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isForbidden());
+        var stream=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(path).principal(owner))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.request().asyncStarted())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().string("X-Accel-Buffering","no"))
+                .andReturn();
+        assertTrue(stream.getResponse().getContentAsString().contains("event:ready"));
+        var transaction=new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
+        transaction.execute(status -> {
+            rooms.send(id,"user1",message("Không được thông báo khi rollback"));
+            assertFalse(new String(stream.getResponse().getContentAsByteArray(),java.nio.charset.StandardCharsets.UTF_8).contains("messages-changed"));
+            status.setRollbackOnly(); return null;
+        });
+        assertFalse(stream.getResponse().getContentAsString().contains("messages-changed"));
+        assertTrue(rooms.room(id,"user2",0,null).messages().isEmpty());
+        var request=message("Tin đã lưu");
+        rooms.send(id,"user1",request);
+        String announced=stream.getResponse().getContentAsString();
+        assertTrue(announced.contains("event:messages-changed"));
+        assertFalse(announced.contains("Tin đã lưu"));
+        rooms.send(id,"user1",request);
+        assertEquals(announced,stream.getResponse().getContentAsString());
+        stream.getRequest().getAsyncContext().complete();
+    }
+
+    @Test void databaseWatcherCatchesOtherBackendMessagesAndMatchCompletion() throws Exception {
+        long id=match(2);
+        var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(new MatchRoomController(rooms)).build();
+        var owner=new org.springframework.security.authentication.UsernamePasswordAuthenticationToken("user1","",List.of());
+        var stream=mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/v1/elo/matches/"+id+"/events").principal(owner)).andReturn();
+        updates.checkForChanges();
+        String baseline=stream.getResponse().getContentAsString();
+        var otherBackend=new MatchRoomService(jdbc,new DataSourceTransactionManager(jdbc.getDataSource()),new MatchChatUpdates(jdbc));
+        otherBackend.send(id,"user2",message("Tin từ máy chủ khác"));
+        assertEquals(baseline,stream.getResponse().getContentAsString());
+        updates.checkForChanges();
+        String changed=stream.getResponse().getContentAsString();
+        assertTrue(changed.length()>baseline.length());
+        updates.checkForChanges();
+        assertEquals(changed,stream.getResponse().getContentAsString());
+        jdbc.update("update elo_matches set status='COMPLETED' where id=?",id);
+        updates.checkForChanges();
+        assertTrue(stream.getResponse().getContentAsString().length()>changed.length());
+        assertTrue(rooms.room(id,"user1",0,null).readOnly());
+        stream.getRequest().getAsyncContext().complete();
+    }
+
+    @Test void idleLiveChatDoesNotQueryTheDatabase() {
+        var unused=org.mockito.Mockito.mock(JdbcTemplate.class);
+        new MatchChatUpdates(unused).checkForChanges();
+        org.mockito.Mockito.verifyNoInteractions(unused);
+    }
+
+    @Test void sendingChatDoesNotWaitForTheGlobalMatchmakingQueueLock() throws Exception {
+        long id=match(2);
+        var locked=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        try(var executor=Executors.newFixedThreadPool(2)) {
+            var queue=executor.submit(()->matchmaking.locked(()->{
+                locked.countDown();
+                try { if(!release.await(5,TimeUnit.SECONDS)) throw new AssertionError("Timed out waiting to release test lock"); }
+                catch(InterruptedException error) { Thread.currentThread().interrupt();throw new RuntimeException(error); }
+                return true;
+            }));
+            try {
+                assertTrue(locked.await(3,TimeUnit.SECONDS));
+                var sending=executor.submit(()->rooms.send(id,"user1",message("Không đợi hàng chờ tìm trận")));
+                assertEquals("Không đợi hàng chờ tìm trận",sending.get(2,TimeUnit.SECONDS).content());
+            } finally { release.countDown(); }
+            assertTrue(queue.get(3,TimeUnit.SECONDS));
+        }
     }
 
     @Test void retryIsIdempotentAndClosedMatchesAreReadOnly() throws Exception {

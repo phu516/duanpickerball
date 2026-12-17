@@ -2,9 +2,11 @@
 
 ## Cách sử dụng
 
-- Sau khi tất cả chấp nhận ghép trận, phần Tìm trận hiển thị phòng chat theo mã trận: 2 thành viên cho đánh đơn, 4 thành viên cho đánh đôi.
+- Sau khi tất cả chấp nhận ghép trận, phần Tìm trận hiển thị nút Chat theo mã trận: 2 thành viên cho đánh đơn, 4 thành viên cho đánh đôi. Bấm Chat mở cửa sổ nổi; đóng bằng nút ×, Escape hoặc bấm ra ngoài. Đóng rồi mở lại giữ bản nháp và các tin đã tải.
 - Bấm tên thành viên để xem Elo, số trận, số điện thoại, gọi điện hoặc sao chép số. Ưu tiên số trong tài khoản khách hàng; nếu chưa có thì lấy số trong hồ sơ Elo. Hồ sơ đã xóa không trả số điện thoại.
-- Tin nhắn lưu trong cơ sở dữ liệu. Phòng tải 50 tin gần nhất, có nút tải tin cũ; kiểm tra tin mới mỗi 2 giây khi tab đang mở và khi quay lại tab.
+- Tin nhắn lưu trong cơ sở dữ liệu. Phòng tải 50 tin gần nhất, có nút tải tin cũ. SSE báo ngay sau khi lưu để giao diện lấy tin mới; tin đang gửi xuất hiện tức thì, chưa được coi là đã gửi cho đến khi có xác nhận máy chủ.
+- Khi cửa sổ chat mở, kết nối SSE tự nối lại khi bị ngắt. Tải dự phòng mỗi 1 giây nếu không có SSE và kiểm tra bổ sung mỗi 10 giây khi SSE hoạt động. Đóng cửa sổ hoặc ẩn tab dừng kết nối và tải định kỳ; mở lại đồng bộ từ tin cuối cùng đã nhận.
+- Backend dùng một truy vấn kiểm tra các phòng đang có người kết nối mỗi 500 ms để phát hiện tin từ backend khác hoặc thay đổi trạng thái trận. Không có người kết nối thì không truy vấn. Gửi tin chỉ khóa dòng trận tương ứng, không phải chờ khóa chung của hàng tìm trận.
 - Khi mất mạng, nội dung chưa gửi được giữ lại. Gửi lại cùng nội dung dùng cùng mã gửi để tránh nhân đôi nếu máy chủ đã lưu nhưng phản hồi bị mất.
 - Trận hoàn tất hoặc bị hủy chỉ cho xem lại. Người ngoài trận không được đọc tin, xem liên hệ hoặc gửi tin bằng API.
 - Tải lại trang khôi phục phòng từ lượt tìm trận lưu trong phiên của tab. Bấm Tìm trận mới bỏ lượt cũ trên giao diện; chưa có danh sách lịch sử phòng chat riêng.
@@ -19,6 +21,8 @@
 ## Cập nhật môi trường chạy
 
 Cần cập nhật cả backend, frontend và face-service. Backend tự chạy migration Flyway V39 để tạo bảng elo_match_messages khi khởi động. Không chỉ cập nhật frontend vì phòng trận cần API mới. Không cần WebSocket hoặc dịch vụ chat ngoài.
+
+Bản nâng cấp cửa sổ nổi và SSE chỉ cần cập nhật backend + frontend, không có migration mới. Proxy cần cho phép phản hồi `text/event-stream` và không buffer đường dẫn `/api/v1/elo/matches/{id}/events`; backend trả `X-Accel-Buffering: no`. Nếu proxy chưa hỗ trợ SSE, tải dự phòng vẫn nhận được tin. Tốc độ thực tế phụ thuộc mạng và cơ sở dữ liệu; đo trên máy thử không đại diện cho độ trễ website đang chạy.
 
 ### Khắc phục lỗi 500 khi mở phòng trên TiDB
 

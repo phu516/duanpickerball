@@ -14,15 +14,27 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @Service
 public class MatchRoomService {
     private final JdbcTemplate jdbc;
-    private final MatchmakingService matchmaking;
+    private final TransactionTemplate transactions;
+    private final MatchChatUpdates updates;
 
-    public MatchRoomService(JdbcTemplate jdbc, MatchmakingService matchmaking) {
+    public MatchRoomService(JdbcTemplate jdbc, PlatformTransactionManager manager, MatchChatUpdates updates) {
         this.jdbc = jdbc;
-        this.matchmaking = matchmaking;
+        this.transactions = new TransactionTemplate(manager);
+        this.updates = updates;
+    }
+
+    public SseEmitter subscribe(long matchId, String username) {
+        member(matchId, username);
+        return updates.subscribe(matchId);
     }
 
     @Transactional(readOnly = true)
@@ -68,7 +80,12 @@ public class MatchRoomService {
             throw error(HttpStatus.BAD_REQUEST, "INVALID_CHAT_MESSAGE_ID", "Mã gửi tin nhắn không hợp lệ.");
         }
         String content = request.content().strip();
-        return matchmaking.locked(() -> {
+        return transactions.execute(transaction -> {
+            // Serialize only this room, independently of the global matchmaking queue.
+            // Completion/cancellation updates the same row, so a closed match cannot accept new messages.
+            // Take the lock before any snapshot read so concurrent retries see the committed first message.
+            String status = jdbc.query("select status from elo_matches where id=? for update",
+                    rs -> rs.next() ? rs.getString(1) : null, matchId);
             Membership viewer = member(matchId, username);
             var previous = jdbc.query(messageSql()
                     + " and msg.sender_account_id=? and msg.client_message_id=?",
@@ -78,7 +95,7 @@ public class MatchRoomService {
                     throw error(HttpStatus.CONFLICT, "CHAT_MESSAGE_CHANGED", "Mã gửi này đã dùng cho nội dung khác.");
                 return previous.getFirst();
             }
-            if (!"READY".equals(viewer.status()))
+            if (!"READY".equals(status))
                 throw error(HttpStatus.CONFLICT, "MATCH_CHAT_CLOSED", "Trận đã kết thúc. Bạn có thể xem lại tin nhắn.");
             var key = new GeneratedKeyHolder();
             jdbc.update(connection -> {
@@ -94,7 +111,12 @@ public class MatchRoomService {
                 statement.setObject(6, LocalDateTime.now(ZoneOffset.UTC));
                 return statement;
             }, key);
-            return jdbc.queryForObject(messageSql() + " and msg.id=?", this::messageRow, matchId, key.getKey());
+            Message message = jdbc.queryForObject(messageSql() + " and msg.id=?", this::messageRow, matchId, key.getKey());
+            // Never announce a message before its transaction has committed.
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override public void afterCommit() { updates.changed(matchId); }
+            });
+            return message;
         });
     }
 

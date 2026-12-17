@@ -10,6 +10,15 @@ public class MatchRoomController {
 
     public MatchRoomController(MatchRoomService rooms) { this.rooms = rooms; }
 
+    @GetMapping(value = "/events", produces = org.springframework.http.MediaType.TEXT_EVENT_STREAM_VALUE)
+    public org.springframework.http.ResponseEntity<org.springframework.web.servlet.mvc.method.annotation.SseEmitter> events(
+            @PathVariable long matchId, Authentication authentication) {
+        return org.springframework.http.ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .header("X-Accel-Buffering", "no")
+                .body(rooms.subscribe(matchId, authentication == null ? null : authentication.getName()));
+    }
+
     @GetMapping("/room")
     public MatchRoomService.Room room(@PathVariable long matchId, Authentication authentication,
             @RequestParam(defaultValue = "0") long afterId, @RequestParam(required = false) Long beforeId,
