@@ -68,10 +68,8 @@
 .elo-registration-hint { padding: 12px; background: #edf7fd; border: 1px solid #cee4f0; border-radius: 10px; color: #006194; }
 .elo-scan-finished { display: flex; flex: 1; min-height: 130px; flex-direction: column; gap: 12px; align-items: center; justify-content: center; background: #edf7fd; color: #006194; padding: 20px; border-radius: 12px; text-align: center; }
 .elo-scan-finished span { font-size: 13px; color: #56788e; }
-.elo-search-range { display: grid; gap: 6px; padding: 14px 18px; margin: 16px auto; max-width: 360px; border: 1px solid #cde2ee; border-radius: 12px; background: #f0f8fd; color: #006194; }
-.elo-search-range b { font-size: 15px; }
-.elo-search-range span { font-size: 12px; color: #58768a; }
-.elo-search-state .elo-search-next { font-size: 12px; line-height: 1.6; max-width: 390px; margin: 12px auto 18px; color: #617e90; }
+.elo-search-time { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 7px; width: fit-content; max-width: 100%; padding: 11px 16px; margin: 18px auto 2px; border-radius: 10px; background: #f0f8fd; color: #3d708e; font-size: 12px; line-height: 1.6; }
+.elo-search-time svg { flex-shrink: 0; color: #006194; }
 .elo-match-gap { padding: 12px 14px; border: 1px solid #cde2ee; border-radius: 10px; background: #f1f8fc; color: #006194; font-size: 13px; font-weight: 600; line-height: 1.6; }
 .elo-scan-steps > div { display: flex; align-items: center; gap: 6px; padding-top: 10px; border-top: 3px solid #e1ebf2; color: #8b9eab; }
 .elo-scan-steps > div > span { width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50%; background: #edf2f6; font-size: 10px; flex-shrink: 0; }
@@ -203,7 +201,7 @@
 .elo-match-guide b { display: block; margin-bottom: 3px; color: #48687a; font-size: 11px; font-weight: 650; }
 .elo-ticket-state { text-align: center; }
 .elo-ticket-mode { display: inline-flex; align-items: center; gap: 7px; border-radius: 20px; background: #eaf4fa; padding: 7px 11px; color: #317592; font-size: 11px; }
-.elo-search-state { padding: 35px 15px 24px; }
+.elo-search-state { display: flex; flex-direction: column; align-items: center; padding: 30px 15px 20px; text-align: center; }
 .elo-search-orbit { display: grid; place-items: center; width: 80px; height: 80px; border-radius: 50%; border: 1px dashed #61aacd; color: #1482af; margin: 0 auto 25px; background: #eff8fc; box-shadow: 0 0 0 10px #f7fbfd; }
 .elo-search-state h3, .elo-match-result h3 { color: #244b61; font-size: 20px; margin: 14px 0 8px; letter-spacing: -.03em; }
 .elo-page.section .elo-search-state p, .elo-page.section .elo-match-result p { font-size: 12px; color: #7d909e; }

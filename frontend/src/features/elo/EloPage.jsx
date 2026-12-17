@@ -187,7 +187,7 @@ export default function EloPage() {
       </div>
       <aside className="elo-match-aside">
         <div className="elo-court-card"><span className="elo-court-label"><span/> YOUR NEXT MATCH</span><CourtPreview doubles={doubles}/><div className="elo-court-caption"><span>{doubles ? 'KẾT NỐI ĐỒNG ĐỘI' : 'THỬ THÁCH BẢN THÂN'}</span><h2>{doubles ? 'Đúng cạ. Đẹp trận.' : 'Cân tài. Cân sức.'}</h2><p>{doubles ? 'Bốn người chơi, hai đội cân bằng. Cùng nhau tạo nên những pha bóng hay.' : 'Một đối thủ cùng trình độ. Tự tin thể hiện và tiến bộ qua từng trận đấu.'}</p></div><div className="elo-court-facts"><span><UsersRound size={15}/>{doubles ? '4 người chơi' : '2 người chơi'}</span><span><Crosshair size={15}/>Ghép theo Elo</span></div></div>
-        <div className="elo-match-guide"><h3>Một trận hay bắt đầu từ sự cân bằng</h3><div><span><Crosshair size={18}/></span><p><b>Ưu tiên người gần Elo</b>Mở rộng từ 100 lên 200, 300 Elo và không giới hạn sau 2 phút chờ.</p></div><div><span><Clock3 size={18}/></span><p><b>Xác nhận trong 30 giây</b>Trận được tạo khi tất cả cùng sẵn sàng.</p></div><div><span><Trophy size={18}/></span><p><b>Mỗi trận, một bước tiến</b>Elo đơn và đôi được tính riêng biệt.</p></div></div>
+        <div className="elo-match-guide"><h3>Một trận hay bắt đầu từ sự cân bằng</h3><div><span><Crosshair size={18}/></span><p><b>Ưu tiên người gần Elo</b>Tìm đối thủ phù hợp với trình độ của bạn.</p></div><div><span><Clock3 size={18}/></span><p><b>Xác nhận trong 30 giây</b>Trận được tạo khi tất cả cùng sẵn sàng.</p></div><div><span><Trophy size={18}/></span><p><b>Mỗi trận, một bước tiến</b>Elo đơn và đôi được tính riêng biệt.</p></div></div>
       </aside>
     </div>
   </section>;

@@ -13,14 +13,14 @@ async function component(file) {
   return (await import(`data:text/javascript;base64,${Buffer.from(code).toString('base64')}`)).default;
 }
 
-test('waiting UI follows the server range including unrestricted search', async () => {
+test('waiting UI keeps time visible without exposing matchmaking ranges', async () => {
   const Status = await component('./MatchSearchStatus.jsx');
   for (const [searchRange, waitedSeconds, label] of [[100, 0, 'tối đa 100 Elo'], [200, 30, 'tối đa 200 Elo'], [300, 60, 'tối đa 300 Elo'], [null, 120, 'Không giới hạn chênh lệch Elo']]) {
     const html = renderToStaticMarkup(React.createElement(Status, { ticket: { mode: 'SINGLES', searchRange, waitedSeconds } }));
-    assert.ok(html.includes(label));
-    assert.equal(html.includes('Đang mở rộng phạm vi Elo'), searchRange !== 100);
-    assert.ok(html.includes('xác nhận trước khi tạo trận'));
-    assert.equal(html.includes('mở rộng tiếp'), searchRange !== null);
+    assert.ok(!html.includes(label));
+    assert.ok(!html.includes('phạm vi'));
+    assert.ok(html.includes('Đang tìm người chơi phù hợp với bạn.'));
+    assert.ok(html.includes(`Đã chờ ${Math.floor(waitedSeconds / 60)} phút ${waitedSeconds % 60} giây`));
   }
 });
 
@@ -28,7 +28,7 @@ test('doubles waiting state and old API responses remain readable', async () => 
   const Status = await component('./MatchSearchStatus.jsx');
   const html = renderToStaticMarkup(React.createElement(Status, { ticket: { mode: 'DOUBLES' } }));
   assert.ok(html.includes('Cần đủ 4 người'));
-  assert.ok(html.includes('tối đa 100 Elo'));
+  assert.ok(html.includes('Đã chờ 0 phút 0 giây'));
 });
 
 test('proposal shows the actual singles rating gap before accepting', async () => {
