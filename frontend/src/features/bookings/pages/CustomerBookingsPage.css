@@ -1,5 +1,10 @@
 .customer-bookings-page .section-heading h1,.customer-ticket-page .section-heading h1{margin:8px 0 12px;font-size:clamp(30px,4vw,48px)}
 .customer-bookings-page .section-heading p{color:#607685;margin:0}
+@media(max-width:600px){
+  .customer-bookings-page .section-heading{flex-direction:column;align-items:stretch;gap:18px}
+  .customer-bookings-page .section-heading>div{min-width:0;width:100%}
+  .customer-bookings-page .section-heading>.btn{align-self:flex-start}
+}
 .customer-booking-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:28px 0;flex-wrap:wrap}
 .customer-booking-filters{display:flex;gap:8px;flex-wrap:wrap}
 .customer-booking-filters button{border:1px solid #d7e3ee;background:#fff;color:#31586c;padding:11px 16px;border-radius:24px;font:inherit;cursor:pointer}

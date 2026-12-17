@@ -48,7 +48,7 @@ export default function MainLayout({ children, adminArea = false, adminLogout, a
           </div>
         </details> : <>
           {user && <a href="#/cart"><ShoppingBag size={18}/> Giỏ hàng <b>{count}</b></a>}
-          {user === undefined ? null : user ? <details className="player-account-menu" ref={accountMenu}><summary className="player-nav-name" aria-label="Mở menu tài khoản"><UserRound size={18}/> {user.fullName || user.username}</summary><div className="player-account-dropdown"><a href="#/profile">Hồ sơ của tôi</a><a href="#/my-bookings">Lịch đặt sân của tôi</a><a href="#/order-tracking">Theo dõi đơn hàng</a><button type="button" className="player-nav-logout" onClick={() => logout().then(() => { setLogoutError(''); navigate('/'); }).catch(error => setLogoutError(error.message))}><LogOut size={17} aria-hidden="true"/> Đăng xuất</button></div></details> : <a href="#/login"><UserRound size={18}/> Đăng nhập</a>}
+          {user === undefined ? null : user ? <details className="player-account-menu" ref={accountMenu}><summary className="player-nav-name" aria-label="Mở menu tài khoản"><UserRound size={18}/><span className="player-nav-label" title={user.fullName || user.username}>{user.fullName || user.username}</span></summary><div className="player-account-dropdown"><a href="#/profile">Hồ sơ của tôi</a><a href="#/my-bookings">Lịch đặt sân của tôi</a><a href="#/order-tracking">Theo dõi đơn hàng</a><button type="button" className="player-nav-logout" onClick={() => logout().then(() => { setLogoutError(''); navigate('/'); }).catch(error => setLogoutError(error.message))}><LogOut size={17} aria-hidden="true"/> Đăng xuất</button></div></details> : <a href="#/login"><UserRound size={18}/> Đăng nhập</a>}
         </>}
       </div>
     </div></header>
