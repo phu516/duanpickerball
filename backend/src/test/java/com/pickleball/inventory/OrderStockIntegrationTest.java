@@ -37,6 +37,7 @@ class OrderStockIntegrationTest {
     @Autowired com.pickleball.payment.service.PaymentService payments;
     @Autowired com.pickleball.payment.repository.PaymentRepository paymentRecords;
     @Autowired com.pickleball.order.repository.OrderRepository orderRecords;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired com.pickleball.inventory.service.InventoryService inventory;
     @Autowired com.pickleball.order.repository.OrderItemRepository orderItems;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactionManager;
@@ -194,6 +195,27 @@ class OrderStockIntegrationTest {
         assertEquals("CANCELLED", orders.adminDetail(order.id()).status());
         assertEquals(0, variants.findById(variant.getId()).orElseThrow().getStockReserved());
         assertEquals(2, variants.findById(variant.getId()).orElseThrow().getStockOnHand());
+    }
+
+    @Test
+    void legacyRefundPendingOrdersMigrateToCancelledAndKeepReceivedPayments() throws Exception {
+        var order = new com.pickleball.order.entity.StoreOrder("OLD" + UUID.randomUUID(),
+                null, "Khách cũ", "0901234567", null, "HOME_DELIVERY", "Địa chỉ",
+                BigDecimal.valueOf(100000), BigDecimal.ZERO);
+        order.changeStatus("REFUND_PENDING");
+        order = orderRecords.save(order);
+        var payment = new com.pickleball.payment.entity.Payment(null, order, "ORDER", "ONLINE",
+                "SANDBOX", BigDecimal.valueOf(100000));
+        payment.succeed("OLD-QR-RECEIPT");
+        payment = paymentRecords.save(payment);
+        assertEquals("CANCELLED", orders.adminDetail(order.getId()).status());
+        var migration = new org.springframework.core.io.ClassPathResource(
+                "db/migration/V38__close_legacy_refund_pending_orders.sql");
+        jdbc.execute(migration.getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        assertEquals("CANCELLED", orderRecords.findById(order.getId()).orElseThrow().getStatus());
+        var receipt = paymentRecords.findById(payment.getId()).orElseThrow();
+        assertEquals("SUCCEEDED", receipt.getStatus());
+        assertEquals(0, receipt.getAmount().compareTo(BigDecimal.valueOf(100000)));
     }
 
     private boolean place(String cart, CountDownLatch ready, CountDownLatch go) throws Exception {

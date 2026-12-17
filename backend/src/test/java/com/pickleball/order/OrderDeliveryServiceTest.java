@@ -8,10 +8,6 @@ import com.pickleball.order.entity.StoreOrder;
 import com.pickleball.order.repository.OrderItemRepository;
 import com.pickleball.order.repository.OrderRepository;
 import com.pickleball.order.service.OrderDeliveryService;
-import com.pickleball.payment.entity.Payment;
-import com.pickleball.payment.entity.Refund;
-import com.pickleball.payment.repository.PaymentRepository;
-import com.pickleball.payment.repository.RefundRepository;
 import com.pickleball.payment.service.PaymentLinkLifecycleService;
 import java.math.BigDecimal;
 import java.util.List;
@@ -27,13 +23,12 @@ class OrderDeliveryServiceTest {
     OrderRepository orders = mock(OrderRepository.class);
     OrderItemRepository items = mock(OrderItemRepository.class);
     InventoryService inventory = mock(InventoryService.class);
-    PaymentRepository payments = mock(PaymentRepository.class);
-    RefundRepository refunds = mock(RefundRepository.class);
+    com.pickleball.order.service.OrderSettlementService settlement =
+            mock(com.pickleball.order.service.OrderSettlementService.class);
     PaymentLinkLifecycleService links = mock(PaymentLinkLifecycleService.class);
     AuditService audit = mock(AuditService.class);
-    OrderDeliveryService service = new OrderDeliveryService(orders, items, inventory, payments,
-            refunds, links, audit, mock(JdbcTemplate.class),
-            mock(com.pickleball.order.service.OrderSettlementService.class));
+    OrderDeliveryService service = new OrderDeliveryService(orders, items, inventory,
+            links, audit, mock(JdbcTemplate.class), settlement);
     StoreOrder order;
 
     @BeforeEach
@@ -43,7 +38,6 @@ class OrderDeliveryServiceTest {
         order.changeStatus("SHIPPING");
         when(orders.findLockedById(1L)).thenReturn(Optional.of(order));
         when(items.findByOrderId(1L)).thenReturn(List.of());
-        when(payments.findByOrderId(1L)).thenReturn(List.of());
     }
 
     OrderDeliveryService.Request reason() {
@@ -116,21 +110,12 @@ class OrderDeliveryServiceTest {
     }
 
     @Test
-    void receivedMoneyMustBeRefundedBeforeCancelling() {
+    void paidReturnedOrderClosesAndKeepsItsPaymentInformation() {
         order.changeStatus("RETURN_PENDING");
-        Payment payment = mock(Payment.class);
-        when(payment.getStatus()).thenReturn("SUCCEEDED");
-        when(payment.getId()).thenReturn(8L);
-        when(payment.getAmount()).thenReturn(BigDecimal.valueOf(100000));
-        when(payments.findByOrderId(1L)).thenReturn(List.of(payment));
-        when(refunds.findByPaymentId(8L)).thenReturn(List.of());
-        service.act(1L, "receive-return", new OrderDeliveryService.Request(null, null, null));
-        assertEquals("REFUND_PENDING", order.getStatus());
-        Refund refund = new Refund(payment, BigDecimal.valueOf(100000), "Hoàn tiền");
-        refund.complete("BANK-REFUND-1");
-        when(refunds.findByPaymentId(8L)).thenReturn(List.of(refund));
-        service.act(1L, "cancel-returned", reason());
+        when(settlement.paid(1L)).thenReturn(BigDecimal.valueOf(100000));
+        var result = service.act(1L, "receive-return", new OrderDeliveryService.Request(null, null, null));
         assertEquals("CANCELLED", order.getStatus());
+        assertEquals(BigDecimal.valueOf(100000), result.paidAmount());
     }
 
     @Test
@@ -144,10 +129,10 @@ class OrderDeliveryServiceTest {
 
     @Test
     void removedRefundConfirmationCannotChangeOrderOrRefundRecords() {
-        order.changeStatus("REFUND_PENDING");
+        order.changeStatus("CANCELLED");
         assertThrows(BusinessException.class, () -> service.act(1L, "refund-returned",
                 new OrderDeliveryService.Request("Đã chuyển lại tiền", null, "BANK-REFUND-1")));
-        assertEquals("REFUND_PENDING", order.getStatus());
-        verifyNoInteractions(refunds, inventory);
+        assertEquals("CANCELLED", order.getStatus());
+        verifyNoInteractions(inventory);
     }
 }

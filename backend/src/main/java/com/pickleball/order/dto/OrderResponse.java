@@ -18,7 +18,8 @@ public record OrderResponse(Long id, String orderCode, String guestName, String 
         String courtName = order.getBooking() == null ? null : order.getBooking().getCourt().getName();
         return new OrderResponse(order.getId(), order.getOrderCode(), order.getGuestName(),
                 order.getGuestPhone(), order.getFulfillmentMethod(), order.getDeliveryAddress(), bookingId, courtName,
-                order.getStatus(), order.getSubtotal(), order.getDeliveryFee(),
+                "REFUND_PENDING".equals(order.getStatus()) ? "CANCELLED" : order.getStatus(),
+                order.getSubtotal(), order.getDeliveryFee(),
                 order.getTotalAmount(), "VND", items.stream().map(item -> new Line(
                 item.getProductName(), item.getSku(), item.getVariantLabel(),
                 item.getUnitPrice(), item.getQuantity(), item.getVariant() == null ? null

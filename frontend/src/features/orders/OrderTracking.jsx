@@ -12,7 +12,6 @@ const descriptions = {
   DELIVERY_FAILED: 'Cửa hàng sẽ liên hệ bạn để xử lý đơn và nhận hàng trả về.',
   RETURN_PENDING: 'Sản phẩm đang được chuyển về cửa hàng.',
   RETURNED: 'Cửa hàng đã nhận lại sản phẩm.',
-  REFUND_PENDING: 'Cửa hàng đang xử lý khoản tiền cần hoàn cho bạn.',
   CANCELLED: 'Đơn hàng đã được đóng.',
 };
 
@@ -28,7 +27,7 @@ export function orderTrackingStatus(order) {
     READY_FOR_PICKUP: 'Sẵn sàng nhận tại quầy', SHIPPING: 'Đang giao hàng',
     RECEIVED: 'Đã nhận hàng', COMPLETED: 'Giao hàng thành công',
     DELIVERY_FAILED: 'Giao hàng không thành công', RETURN_PENDING: 'Đang hoàn hàng',
-    RETURNED: 'Đã nhận hàng trả về', REFUND_PENDING: 'Chờ hoàn tiền', CANCELLED: 'Đã hủy đơn',
+    RETURNED: 'Đã nhận hàng trả về', CANCELLED: 'Đã hủy đơn',
   }[order.status] || 'Đơn hàng đang được xử lý';
 }
 
@@ -39,7 +38,7 @@ export default function OrderTracking({ order, payment }) {
   const title = review && order.status === 'NEW' ? 'Đang kiểm tra giao dịch' : orderTrackingStatus(order);
   const current = order.status === 'NEW' ? (paid ? 1 : 0)
     : { CONFIRMED: 2, PREPARING: 2, READY_FOR_PICKUP: 3, SHIPPING: 3, RECEIVED: 4, COMPLETED: 5 }[order.status] ?? -1;
-  const issue = ['DELIVERY_FAILED', 'RETURN_PENDING', 'RETURNED', 'REFUND_PENDING', 'CANCELLED'].includes(order.status);
+  const issue = ['DELIVERY_FAILED', 'RETURN_PENDING', 'RETURNED', 'CANCELLED'].includes(order.status);
   const StatusIcon = issue || review ? AlertCircle : order.status === 'COMPLETED' ? CheckCircle2
     : order.status === 'SHIPPING' ? Truck : order.status === 'NEW' && !paid ? QrCode : Package;
   const steps = [

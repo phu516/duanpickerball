@@ -6,11 +6,8 @@ import com.pickleball.inventory.service.InventoryService;
 import com.pickleball.order.dto.OrderResponse;
 import com.pickleball.order.repository.OrderRepository;
 import com.pickleball.order.repository.OrderItemRepository;
-import com.pickleball.payment.repository.PaymentRepository;
-import com.pickleball.payment.repository.RefundRepository;
 import com.pickleball.payment.service.PaymentLinkLifecycleService;
 import jakarta.validation.constraints.Size;
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -23,22 +20,18 @@ public class OrderDeliveryService {
     private final OrderRepository orders;
     private final OrderItemRepository items;
     private final InventoryService inventory;
-    private final PaymentRepository payments;
-    private final RefundRepository refunds;
     private final PaymentLinkLifecycleService paymentLinks;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
     private final OrderSettlementService settlement;
 
     public OrderDeliveryService(OrderRepository orders, OrderItemRepository items,
-            InventoryService inventory, PaymentRepository payments, RefundRepository refunds,
+            InventoryService inventory,
             PaymentLinkLifecycleService paymentLinks, AuditService audit, JdbcTemplate jdbc,
             OrderSettlementService settlement) {
         this.orders = orders;
         this.items = items;
         this.inventory = inventory;
-        this.payments = payments;
-        this.refunds = refunds;
         this.paymentLinks = paymentLinks;
         this.audit = audit;
         this.jdbc = jdbc;
@@ -64,8 +57,7 @@ public class OrderDeliveryService {
             case "delivery-failed" -> current.equals("SHIPPING") ? "DELIVERY_FAILED" : null;
             case "return-requested" -> current.equals("DELIVERY_FAILED") ? "RETURN_PENDING" : null;
             case "receive-return" -> current.equals("RETURN_PENDING") ? "RETURNED" : null;
-            case "cancel-returned" -> List.of("RETURNED", "REFUND_PENDING").contains(current)
-                    ? "CANCELLED" : null;
+            case "cancel-returned" -> current.equals("RETURNED") ? "CANCELLED" : null;
             default -> null;
         };
         if (next == null) throw conflict("Trạng thái đơn đã thay đổi hoặc thao tác không hợp lệ");
@@ -95,15 +87,7 @@ public class OrderDeliveryService {
         }
         if ("cancel-returned".equals(action) || "receive-return".equals(action)) {
             next = "CANCELLED";
-            // Stop accepting new checkouts before checking all recorded receipts/refunds.
             paymentLinks.cancelForOrder(id);
-            for (var payment : payments.findByOrderId(id)) {
-                if (!List.of("SUCCEEDED", "REVIEW_REQUIRED").contains(payment.getStatus())) continue;
-                BigDecimal completedRefunds = refunds.findByPaymentId(payment.getId()).stream()
-                        .filter(refund -> "SUCCEEDED".equals(refund.getStatus()))
-                        .map(refund -> refund.getAmount()).reduce(BigDecimal.ZERO, BigDecimal::add);
-                if (completedRefunds.compareTo(payment.getAmount()) < 0) next = "REFUND_PENDING";
-            }
         }
         order.changeStatus(next);
         audit.record("ORDER_" + action.toUpperCase(java.util.Locale.ROOT).replace('-', '_'),

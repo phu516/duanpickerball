@@ -208,7 +208,6 @@ public class OrderService {
         }
         if (next.equals("CANCELLED")) inventory.release(orderItems.findByOrderId(id));
         if (next.equals("CANCELLED")) paymentLinks.cancelForOrder(id);
-        if (next.equals("CANCELLED") && paymentLinks.hasReceivedOrderPayment(id)) next = "REFUND_PENDING";
         if (next.equals("COMPLETED")) inventory.fulfill(orderItems.findByOrderId(id));
         order.changeStatus(next);
         audit.record("ORDER_" + action.toUpperCase(java.util.Locale.ROOT).replace('-', '_'),

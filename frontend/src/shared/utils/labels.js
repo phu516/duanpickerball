@@ -3,7 +3,7 @@ const orderStatuses = {
   READY_FOR_PICKUP: 'Sẵn sàng nhận hàng', OUT_FOR_COURT_DELIVERY: 'Đang giao đến sân',
   OUT_FOR_DELIVERY: 'Đang giao hàng', SHIPPING: 'Đang giao hàng', DELIVERED: 'Đã giao hàng', COMPLETED: 'Hoàn tất',
   RECEIVED: 'Khách đã nhận hàng', DELIVERY_FAILED: 'Khách không nhận hàng', RETURN_PENDING: 'Chờ hoàn hàng',
-  RETURNED: 'Đã nhận hàng trả về', REFUND_PENDING: 'Chờ hoàn tiền',
+  RETURNED: 'Đã nhận hàng trả về',
   CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn',
 };
 const paymentStatuses = {

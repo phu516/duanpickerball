@@ -129,7 +129,7 @@ export default function OrderDetailPage({ code }) {
   const expired = order?.status === 'NEW' && paidAmount === 0 && remaining > 0 && order.tracking?.paymentDeadline
     && Date.parse(order.tracking.paymentDeadline) <= Date.now();
   const review = payment?.status === 'REVIEW_REQUIRED';
-  const closed = ['CANCELLED', 'RETURN_PENDING', 'RETURNED', 'REFUND_PENDING'].includes(order?.status);
+  const closed = ['CANCELLED', 'RETURN_PENDING', 'RETURNED'].includes(order?.status);
   const canPay = order && ['NEW', 'CONFIRMED', 'PREPARING', 'SHIPPING', 'READY_FOR_PICKUP', 'RECEIVED'].includes(order.status)
     && remaining > 0 && !expired && !review;
   return <section className="container section order-detail-page">
