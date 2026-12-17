@@ -18,6 +18,9 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiError> business(BusinessException exception) {
+        if (exception instanceof RateLimitException limited)
+            return ResponseEntity.status(exception.status()).header("Retry-After",Long.toString(limited.retryAfterSeconds()))
+                    .body(ApiError.of(exception.code(),exception.getMessage()));
         return ResponseEntity.status(exception.status())
                 .body(ApiError.of(exception.code(), exception.getMessage()));
     }

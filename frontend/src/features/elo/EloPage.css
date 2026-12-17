@@ -61,6 +61,13 @@
 .elo-scan .elo-scan-prompt-error { background: #fff3ee; border-color: #f0cbbd; color: #9b3d20; }
 .elo-scan .elo-scan-prompt-error strong, .elo-scan .elo-scan-prompt-error span { color: #9b3d20; }
 .elo-scan-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; flex-shrink: 0; }
+.elo-face-guide { width: min(460px,calc(100vw - 32px)); padding: 26px; border: 1px solid #d5e7f1; border-radius: 18px; color: #254f67; }
+.elo-face-guide::backdrop { background: #102f4b77; }
+.elo-face-guide h2 { font-size: 23px; color: #006194; margin: 0 0 15px; }
+.elo-face-guide p { font-size: 14px; line-height: 1.6; }
+.elo-registration-hint { padding: 12px; background: #edf7fd; border: 1px solid #cee4f0; border-radius: 10px; color: #006194; }
+.elo-scan-finished { display: flex; flex: 1; min-height: 130px; flex-direction: column; gap: 12px; align-items: center; justify-content: center; background: #edf7fd; color: #006194; padding: 20px; border-radius: 12px; text-align: center; }
+.elo-scan-finished span { font-size: 13px; color: #56788e; }
 .elo-search-range { display: grid; gap: 6px; padding: 14px 18px; margin: 16px auto; max-width: 360px; border: 1px solid #cde2ee; border-radius: 12px; background: #f0f8fd; color: #006194; }
 .elo-search-range b { font-size: 15px; }
 .elo-search-range span { font-size: 12px; color: #58768a; }

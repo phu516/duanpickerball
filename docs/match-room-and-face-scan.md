@@ -16,7 +16,7 @@
 
 - Bước đang thực hiện hiển thị nét đứt và nhãn Đang thực hiện. Chỉ tô xanh liền và đánh dấu khi máy chủ xác nhận xong bước đó.
 - Giảm thời gian nghỉ giữa yêu cầu ảnh từ 250 ms xuống 80 ms; các yêu cầu vẫn gửi tuần tự.
-- Ngưỡng lệch tương đối để nhận xoay nhẹ giảm từ 0,20 xuống 0,16. Vẫn cần 2 ảnh liên tiếp đúng hướng, cùng khuôn mặt; không thay đổi ngưỡng so khớp danh tính. Khung hình mất mặt làm đứt chuỗi xác nhận.
+- Nhận xoay nhẹ theo độ lệch tương đối 0,14 so với tư thế nhìn thẳng ban đầu. Cần ít nhất 2 ảnh đúng hướng và thời gian giữ 0,3 giây, cho phép một vài ảnh chập chờn; không hạ ngưỡng so khớp danh tính. Xem chi tiết trong [hướng dẫn đăng ký và quét mặt](registration-and-face-guidance.md).
 - Không tính vector khuôn mặt cho ảnh sai tư thế; mọi ảnh được chấp nhận vẫn phải qua kiểm tra danh tính.
 
 ## Cập nhật môi trường chạy

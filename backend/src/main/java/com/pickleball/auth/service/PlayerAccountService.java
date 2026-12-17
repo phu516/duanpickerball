@@ -45,6 +45,7 @@ public class PlayerAccountService {
     private final RestClient resend;
     private final byte[] otpSecret;
     private final Map<String, long[]> requestCounts = new ConcurrentHashMap<>();
+    private final RegistrationRateLimiter registrationLimits = new RegistrationRateLimiter();
 
     public PlayerAccountService(UserAccountRepository users, JdbcTemplate jdbc, PasswordEncoder passwords,
             ObjectProvider<JavaMailSender> mailProvider, SessionRegistry sessions,
@@ -70,8 +71,6 @@ public class PlayerAccountService {
 
     @Transactional
     public void register(String username, String fullName, String phone, String email, String password, String address) {
-        limit("register:" + address, 5);
-        requireMail();
         username = username == null ? "" : username.trim();
         fullName = fullName == null ? "" : fullName.trim();
         phone = phone == null ? "" : phone.trim();
@@ -83,6 +82,8 @@ public class PlayerAccountService {
         if (email.length() > 254 || !email.matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) throw invalid("Email không hợp lệ.");
         if (users.existsByUsername(username)) throw new BusinessException(HttpStatus.CONFLICT, "USERNAME_EXISTS", "Tên đăng nhập đã được sử dụng.");
         if (users.existsByEmailIgnoreCase(email)) throw new BusinessException(HttpStatus.CONFLICT, "EMAIL_EXISTS", "Email đã được sử dụng.");
+        requireMail();
+        registrationLimits.check(address,email);
         try {
             UserAccount user = users.saveAndFlush(new UserAccount(username, passwords.encode(password), fullName, phone, email));
             issueVerification(user);

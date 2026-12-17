@@ -51,6 +51,17 @@ class EloControllerTest {
         assertTrue(controller.registrants().isEmpty());
     }
 
+    @Test void eligibilityGuidesNewExistingAndDeletedProfilesWithoutReturningFaceData() {
+        assertEquals("NEW_PROFILE",controller.eligibility(playerAuth).state());
+        var registered=controller.register(new EloController.Registration("Test", "0900000001", "NEW", null, null, "test-proof"));
+        assertEquals("READY",controller.eligibility(playerAuth).state());
+        jdbc.update("update elo_players set face_embedding=null where id=?",registered.id());
+        assertEquals("REGISTER_FACE",controller.eligibility(playerAuth).state());
+        jdbc.update("update users set elo_player_id=? where username='player1'",registered.id());
+        jdbc.update("update elo_players set deleted_at=current_timestamp where id=?",registered.id());
+        assertEquals("REVIEW",controller.eligibility(playerAuth).state());
+    }
+
     @Test
     void playerCanCreateOwnEloAndCannotCreateSecondProfile() {
         var registered = controller.selfRegister(new EloController.SelfRegistration("NEW", "test-proof"), playerAuth);

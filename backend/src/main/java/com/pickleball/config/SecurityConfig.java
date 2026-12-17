@@ -87,6 +87,7 @@ public class SecurityConfig {
         cors.setAllowedMethods(java.util.List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         cors.setAllowedHeaders(java.util.List.of("Content-Type", "X-XSRF-TOKEN", "X-Guest-Access-Token", "Idempotency-Key"));
         cors.setAllowCredentials(true);
+        cors.setExposedHeaders(java.util.List.of("Retry-After"));
         UrlBasedCorsConfigurationSource corsSource = new UrlBasedCorsConfigurationSource();
         corsSource.registerCorsConfiguration("/**", cors);
 

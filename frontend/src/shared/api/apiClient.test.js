@@ -16,6 +16,12 @@ async function client(t, respond) {
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status });
 const tokenResponse = url => json({ headerName: 'X-XSRF-TOKEN', token: url.includes('/admin/') ? 'admin-token' : 'player-token' });
 
+test('registration rate limit exposes Retry-After without automatically resending',async t=>{
+  const {api,calls}=await client(t,url=>url.endsWith('/csrf')?tokenResponse(url):new Response(JSON.stringify({code:'RATE_LIMITED',message:'Chờ'}),{status:429,headers:{'Retry-After':'45'}}));
+  await assert.rejects(api('/auth/register',{method:'POST',body:{}}),error=>error.retryAfterSeconds===45);
+  assert.equal(calls.filter(call=>call.url.endsWith('/register')).length,1);
+});
+
 test('expired cart session notifies auth, clears CSRF and never replays the failed addition', async t => {
   let expired = true;
   const { api, onPlayerSessionExpired, calls } = await client(t, url => {

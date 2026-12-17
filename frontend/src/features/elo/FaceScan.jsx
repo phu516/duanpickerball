@@ -18,13 +18,13 @@ export function ScanGuidance({ pose, prompt, error, completed, poses }) {
       {poses.map((item, index) => <div key={index} className={`${index < completed ? 'is-complete' : ''}${index === completed ? ' is-current' : ''}`}><span>{index < completed ? <Check size={12}/> : index + 1}</span><div><b>{poseLabels[item] || `Bước ${index + 1}`}</b><small>{index < completed ? 'Đã hoàn tất' : index === completed ? 'Đang thực hiện' : 'Chưa thực hiện'}</small></div></div>)}
     </div>
     <div className={`elo-scan-prompt${error ? ' elo-scan-prompt-error' : ''}`} role="status" aria-live="polite" aria-atomic="true">
-      <Icon size={25} aria-hidden="true"/><div><strong>{error ? 'Chưa thể hoàn tất quét' : pose === 'left' ? 'XOAY NHẸ SANG TRÁI' : pose === 'right' ? 'XOAY NHẸ SANG PHẢI' : pose === 'front' ? 'NHÌN THẲNG VÀO CAMERA' : prompt}</strong>
-      <span>{error || (pose === 'left' || pose === 'right' ? `Theo bên ${pose === 'left' ? 'trái' : 'phải'} của bạn. ${prompt !== prompts[pose] ? prompt : 'Giữ đầu ổn định để camera nhận diện.'}` : pose === 'front' ? 'Giữ khuôn mặt trong khung hình, nhìn thẳng phía trước.' : 'Vui lòng chờ trong giây lát.')}</span></div>
+      <Icon size={25} aria-hidden="true"/><div><strong>{error ? completed === 3 ? 'Đã quét xong · Chưa xác minh được hồ sơ' : 'Chưa thể hoàn tất quét' : completed === 3 ? 'ĐÃ QUÉT XONG · ĐANG ĐỐI CHIẾU HỒ SƠ' : pose === 'left' ? 'XOAY NHẸ SANG TRÁI' : pose === 'right' ? 'XOAY NHẸ SANG PHẢI' : pose === 'front' ? 'NHÌN THẲNG VÀO CAMERA' : prompt}</strong>
+      <span>{error || (completed===3 ? 'Đang kiểm tra hồ sơ, bạn không cần xoay đầu thêm.' : pose === 'left' || pose === 'right' ? `${prompt !== prompts[pose] ? prompt : 'Chỉ xoay nhẹ một lần rồi giữ ngắn; không cần nghiêng đầu hoặc di chuyển cả người.'}` : pose === 'front' ? (prompt !== prompts.front ? prompt : 'Giữ khuôn mặt trong khung hình, nhìn thẳng phía trước.') : 'Vui lòng chờ trong giây lát.')}</span></div>
     </div>
   </>;
 }
 
-export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
+export default function FaceScan({ purpose, onStart, onVerified, disabled, beforeScan }) {
   const dialog = useRef(null);
   const video = useRef(null);
   const stream = useRef(null);
@@ -46,6 +46,7 @@ export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
   useEffect(() => stop, []);
 
   async function scan() {
+    if (beforeScan && !(await beforeScan())) return;
     stop();
     const session = new AbortController();
     const { signal } = session;
@@ -119,7 +120,8 @@ export default function FaceScan({ purpose, onStart, onVerified, disabled }) {
     <dialog ref={dialog} className="elo-scan" onClose={stop}>
       <div className="elo-camera-dialog">
         <div className="elo-camera-heading"><h2>Quét khuôn mặt</h2><button type="button" className="elo-camera-close" aria-label="Đóng camera" onClick={() => dialog.current.close()}>×</button></div>
-        <video ref={video} playsInline muted autoPlay/>
+        <video ref={video} playsInline muted autoPlay style={completed===3?{display:'none'}:undefined}/>
+        {completed===3 && <div className="elo-scan-finished"><ScanFace size={42}/><strong>Đã nhận đủ động tác quét</strong><span>{error ? 'Vui lòng xem kết quả đối chiếu hồ sơ bên dưới.' : 'Đang đối chiếu hồ sơ Elo…'}</span></div>}
         <ScanGuidance pose={targetPose} prompt={prompt} error={error} completed={completed} poses={scanPoses}/>
         {error && <button type="button" className="btn primary" onClick={scan}>Quét lại</button>}
       </div>

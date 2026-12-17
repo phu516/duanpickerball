@@ -185,6 +185,33 @@ public class EloController {
         return new SelfRegistrationResult(player(playerId), verificationToken(playerId, accountId), matches.isEmpty());
     }
 
+    @GetMapping("/elo/eligibility")
+    public Eligibility eligibility(Authentication authentication) {
+        long id=accountId(authentication);
+        var account=jdbc.queryForMap("select elo_player_id,phone from users where id=?",id);
+        Number linked=(Number)account.get("elo_player_id");
+        List<Map<String,Object>> profiles;
+        if(linked!=null) profiles=jdbc.queryForList("select id,face_embedding,deleted_at from elo_players where id=?",linked.longValue());
+        else {
+            String phone=account.get("phone")==null?"":account.get("phone").toString().trim();
+            String local=phone.startsWith("+84")?"0"+phone.substring(3):phone;
+            String international=local.startsWith("0")?"+84"+local.substring(1):local;
+            profiles=phone.isBlank()?List.of():jdbc.queryForList("select p.id,p.face_embedding,p.deleted_at from elo_players p "
+                    + "where p.phone in (?,?) and p.deleted_at is null",local,international);
+        }
+        if(profiles.isEmpty() && linked==null) return new Eligibility("NEW_PROFILE","Bạn chưa đăng ký khuôn mặt. Hãy tạo hồ sơ Elo trước khi tìm trận.");
+        if(profiles.size()!=1 || profiles.getFirst().get("deleted_at")!=null)
+            return new Eligibility("REVIEW","Hồ sơ Elo cần được admin kiểm tra trước khi tiếp tục.");
+        var candidate=profiles.getFirst();
+        long playerId=((Number)candidate.get("id")).longValue();
+        if(linked==null && jdbc.queryForObject("select count(*) from users where elo_player_id=? and id<>?",Integer.class,playerId,id)>0)
+            return new Eligibility("REVIEW","Hồ sơ Elo đã liên kết với tài khoản khác. Vui lòng nhờ admin hỗ trợ.");
+        if(candidate.get("face_embedding")==null || candidate.get("face_embedding").toString().isBlank())
+            return new Eligibility("REGISTER_FACE","Hồ sơ Elo đã có nhưng chưa đăng ký khuôn mặt. Vui lòng nhờ admin bổ sung mẫu vào hồ sơ hiện có.");
+        return new Eligibility("READY","Bạn có thể quét xác minh để tìm trận.");
+    }
+    public record Eligibility(String state,String message) {}
+
     @PostMapping("/elo/identify")
     @Transactional
     public Verification identify(@RequestBody Face face, Authentication authentication) {
@@ -192,7 +219,8 @@ public class EloController {
         double[] embedding = verifier.consume("identify", face.proof());
         checkEmbedding(embedding);
         List<Long> ids = matchingPlayers(embedding);
-        if (ids.size() != 1) throw new BusinessException(HttpStatus.NOT_FOUND,"FACE_UNKNOWN","Chưa nhận diện được người chơi. Vui lòng quét lại hoặc nhờ admin hỗ trợ.");
+        if (ids.isEmpty()) throw new BusinessException(HttpStatus.NOT_FOUND,"FACE_UNKNOWN","Đã hoàn thành động tác quét nhưng khuôn mặt chưa khớp hồ sơ Elo. Nếu chưa đăng ký, hãy chọn Đăng ký Elo ngay; nếu đã đăng ký, hãy quét lại nơi đủ sáng hoặc nhờ admin cập nhật mẫu.");
+        if (ids.size()>1) throw new BusinessException(HttpStatus.CONFLICT,"FACE_AMBIGUOUS","Có nhiều hồ sơ khớp khuôn mặt. Vui lòng nhờ admin kiểm tra, không tạo thêm hồ sơ.");
         long playerId = ids.getFirst();
         Long linked = jdbc.query("select elo_player_id from users where id=?", rs -> rs.next() ? (Long) rs.getObject(1) : null, accountId);
         if (linked != null && linked != playerId) throw new BusinessException(HttpStatus.FORBIDDEN,"PLAYER_MISMATCH","Tài khoản đã liên kết với hồ sơ Elo khác.");

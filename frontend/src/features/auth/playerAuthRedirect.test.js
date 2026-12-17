@@ -18,6 +18,7 @@ async function renderPage(t, user, mode = 'login') {
   source = source.replace("import './PlayerAuthPage.css';", '')
     .replace("import { usePlayerAuth } from '../PlayerAuthContext';", `const usePlayerAuth = () => ({user: ${user === undefined ? 'undefined' : JSON.stringify(user)}, login: async () => {}});`)
     .replace("import { navigate } from '../../../app/router';", 'const navigate = () => {};')
+    .replace("from '../registrationValidation'", `from '${new URL('./registrationValidation.js', import.meta.url)}'`)
     .replace("from 'react'", `from '${import.meta.resolve('react')}'`)
     .replace("from 'lucide-react'", `from '${import.meta.resolve('lucide-react')}'`)
     .replace("from '../../../shared/api/apiClient'", `from '${new URL('../../shared/api/apiClient.js', import.meta.url)}'`);

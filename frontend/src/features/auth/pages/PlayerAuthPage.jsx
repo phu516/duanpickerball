@@ -4,6 +4,7 @@ import { api } from '../../../shared/api/apiClient';
 import { navigate } from '../../../app/router';
 import { usePlayerAuth } from '../PlayerAuthContext';
 import './PlayerAuthPage.css';
+import { registrationError } from '../registrationValidation';
 
 const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
 
@@ -23,6 +24,19 @@ export default function PlayerAuthPage({ mode }) {
   const [busy, setBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [verificationDone, setVerificationDone] = useState(false);
+  const [blockedUntil, setBlockedUntil] = useState(0);
+  const [clockNow, setClockNow] = useState(Date.now());
+  const cooldown = mode === 'register' ? Math.max(0,Math.ceil((blockedUntil-clockNow)/1000)) : 0;
+  useEffect(() => {
+    setBlockedUntil(mode === 'register' ? Number(sessionStorage.getItem('registerBlockedUntil')) || 0 : 0);
+    setClockNow(Date.now());
+  }, [mode]);
+  useEffect(() => {
+    if (!blockedUntil) return;
+    const update = () => { setClockNow(Date.now()); if(Date.now()>=blockedUntil) { setBlockedUntil(0); sessionStorage.removeItem('registerBlockedUntil'); } };
+    const timer = setInterval(update,1000);
+    return () => clearInterval(timer);
+  }, [blockedUntil]);
 
   useEffect(() => {
     if (mode === 'login' && user) navigate(next, { replace: true });
@@ -47,12 +61,16 @@ export default function PlayerAuthPage({ mode }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || cooldown > 0) return;
     setError(''); setMessage('');
     if ((mode === 'register' || (mode === 'forgot' && recoveryStep === 'password')) && form.password !== form.confirm) {
       setError('Mật khẩu xác nhận không khớp.'); return;
     }
     setBusy(true);
+    if (mode === 'register') {
+      const invalid = registrationError(form);
+      if (invalid) { setError(invalid); setBusy(false); return; }
+    }
     try {
       if (mode === 'login') {
         await login(form.username.trim(), form.password);
@@ -82,7 +100,13 @@ export default function PlayerAuthPage({ mode }) {
           setForm(current => ({ ...current, password: '', confirm: '' }));
         }
       }
-    } catch (err) { setError(err.message); }
+    } catch (err) {
+      if (mode === 'register' && err.status === 429) {
+        const until=Date.now()+(err.retryAfterSeconds || 60)*1000;
+        sessionStorage.setItem('registerBlockedUntil',String(until));
+        setBlockedUntil(until); setClockNow(Date.now()); setError('');
+      } else setError(err.message);
+    }
     finally { setBusy(false); }
   }
 
@@ -146,6 +170,7 @@ export default function PlayerAuthPage({ mode }) {
         {sessionChanged && <p className="inline-message error" role="alert">Phiên đăng nhập đã hết hạn hoặc không còn hợp lệ. Vui lòng đăng nhập lại để tiếp tục.</p>}
         {message && <p className="player-auth-success" role="status"><CheckCircle2 size={19}/>{message}</p>}
         {error && <p className="inline-message error" role="alert">{error}</p>}
+        {cooldown > 0 && <p className="inline-message error" role="status">Bạn đã thao tác nhiều lần. Vui lòng thử lại sau {cooldown} giây. Nút đăng ký sẽ tự mở lại.</p>}
         {!(mode === 'verify' && verificationDone) && !(mode === 'forgot' && recoveryStep === 'done') && <form className="player-auth-form" onSubmit={submit}>
           {['login', 'register'].includes(mode) && <label className="player-auth-field">Tên đăng nhập<span className="player-auth-input"><UserRound size={19} aria-hidden="true"/><input autoComplete="username" required minLength="3" maxLength="40" value={form.username} onChange={event => change('username', event.target.value)} placeholder="Tên đăng nhập của bạn"/></span></label>}
           {mode === 'register' && <><label className="player-auth-field">Họ và tên<span className="player-auth-input"><UserRound size={19} aria-hidden="true"/><input autoComplete="name" required maxLength="120" value={form.fullName} onChange={event => change('fullName', event.target.value)} placeholder="Nhập họ và tên"/></span></label><label className="player-auth-field">Số điện thoại<span className="player-auth-input"><Phone size={19} aria-hidden="true"/><input autoComplete="tel" type="tel" required value={form.phone} onChange={event => change('phone', event.target.value)} placeholder="Số điện thoại của bạn"/></span></label></>}
@@ -155,7 +180,7 @@ export default function PlayerAuthPage({ mode }) {
           {(mode === 'login' || mode === 'register' || (mode === 'forgot' && recoveryStep === 'password')) && passwordField('password', mode === 'forgot' ? 'Mật khẩu mới' : 'Mật khẩu', mode === 'login' ? 'current-password' : 'new-password')}
           {(mode === 'register' || (mode === 'forgot' && recoveryStep === 'password')) && passwordField('confirm', 'Xác nhận mật khẩu', 'new-password')}
           {mode === 'login' && <a className="player-auth-forgot" href={`#${authPath('/forgot-password')}`}>Quên mật khẩu?</a>}
-          <button className="player-auth-submit" disabled={busy}>{busy ? 'Đang xử lý…' : mode === 'forgot' ? ({ email: 'Gửi mã xác minh', otp: 'Xác minh mã', password: 'Đổi mật khẩu' })[recoveryStep] : ({ login: 'Đăng nhập', register: 'Tạo tài khoản', verify: 'Xác minh tài khoản' })[mode]}<ArrowRight size={19}/></button>
+          <button className="player-auth-submit" disabled={busy || cooldown > 0}>{cooldown > 0 ? `Thử lại sau ${cooldown} giây` : busy ? 'Đang xử lý…' : mode === 'forgot' ? ({ email: 'Gửi mã xác minh', otp: 'Xác minh mã', password: 'Đổi mật khẩu' })[recoveryStep] : ({ login: 'Đăng nhập', register: 'Tạo tài khoản', verify: 'Xác minh tài khoản' })[mode]}<ArrowRight size={19}/></button>
         </form>}
         {mode === 'forgot' && recoveryStep === 'otp' && <div className="player-auth-recovery-actions"><button type="button" className="btn outline" disabled={busy || resendSeconds > 0} onClick={resendOtp}>{resendSeconds > 0 ? `Gửi lại mã sau ${resendSeconds}s` : 'Gửi lại mã'}</button><button type="button" className="btn outline" onClick={() => { setRecoveryStep('email'); setMessage(''); setError(''); setResendSeconds(0); }}>Đổi email</button></div>}
         {mode === 'forgot' && recoveryStep === 'password' && error && <div className="player-auth-recovery-actions"><button type="button" className="btn outline" onClick={() => { setRecoveryStep('email'); setResetToken(''); setForm(current => ({ ...current, password: '', confirm: '' })); setError(''); }}>Yêu cầu mã mới</button></div>}

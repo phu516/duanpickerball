@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../../shared/api/apiClient';
 import { usePlayerAuth } from '../auth/PlayerAuthContext';
 import EloRankBadge from './EloRankBadge';
@@ -37,6 +37,9 @@ export default function EloPage() {
   const [showRegistration, setShowRegistration] = useState(false);
   const [registrationMessage, setRegistrationMessage] = useState('');
   const [experience, setExperience] = useState('');
+  const [eligibility, setEligibility] = useState(null);
+  const [checkingFace, setCheckingFace] = useState(false);
+  const guide = useRef(null);
   useEffect(() => {
     let active = true;
     setProfile(null);
@@ -45,7 +48,10 @@ export default function EloPage() {
     setError('');
     setShowRegistration(false);
     setRegistrationMessage('');
+    setEligibility(null);
+    guide.current?.close();
     if (user?.username) {
+      api('/elo/eligibility').then(value => { if(active) setEligibility(value); }).catch(() => {});
       const saved = sessionStorage.getItem(`elo-ticket:${user.username}`);
       if (saved) api(`/elo/queue/${saved}`).then(value => { if (active) setTicket(value); }).catch(() => { if (active) sessionStorage.removeItem(`elo-ticket:${user.username}`); });
     }
@@ -63,6 +69,18 @@ export default function EloPage() {
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [ticket?.status]);
+
+  async function beforeIdentify() {
+    setCheckingFace(true); setError('');
+    try {
+      const value=await api('/elo/eligibility');
+      setEligibility(value);
+      if(value.state==='READY') return true;
+      guide.current.showModal();
+      return false;
+    } catch(err) { setError(err.message); return false; }
+    finally { setCheckingFace(false); }
+  }
 
   async function identify(proof, signal) {
     const found = await api('/elo/identify', { method: 'POST', body: { proof } });
@@ -119,6 +137,12 @@ export default function EloPage() {
   const step = ticket ? 3 : profile ? 2 : 1;
 
   return <section className="container section elo-page">
+    <dialog ref={guide} className="elo-face-guide" aria-labelledby="face-guide-title" onClick={event => { if(event.target===event.currentTarget) guide.current.close(); }}>
+      <h2 id="face-guide-title">{eligibility?.state==='NEW_PROFILE' ? 'Bạn chưa đăng ký khuôn mặt' : 'Hồ sơ cần được bổ sung'}</h2>
+      <p>{eligibility?.message}</p>
+      {eligibility?.state==='NEW_PROFILE' && <p>Bạn chỉ cần tạo hồ sơ và đăng ký khuôn mặt lần đầu trước khi tìm trận.</p>}
+      <div className="elo-entry-actions">{eligibility?.state==='NEW_PROFILE' && <button type="button" className="btn primary" onClick={() => { guide.current.close(); setShowRegistration(true); }}>Đăng ký ngay</button>}<button type="button" className="btn outline" onClick={() => guide.current.close()}>Để sau</button></div>
+    </dialog>
     <header className="elo-page-heading">
       <div><span className="elo-kicker"><Swords size={14}/> PICKLEZONE MATCH</span><h1>Tìm trận <span>đúng trình.</span></h1><p>Đối thủ vừa tầm, đồng đội ăn ý. Trận đấu tiếp theo bắt đầu từ đây.</p></div>
       <span className="elo-heading-badge"><Crosshair size={17}/> Ghép theo Elo</span>
@@ -136,8 +160,9 @@ export default function EloPage() {
         {user === undefined ? <div className="elo-verification-box"><p role="status">Đang kiểm tra tài khoản…</p></div> : !user ? <div className="elo-verification-box"><span className="elo-scan-symbol"><UserRound size={25}/></span><h3>Đăng nhập để vào sân</h3><p>Đăng nhập tài khoản người chơi để xác minh hồ sơ và tìm trận phù hợp.</p><div className="elo-entry-actions"><a className="btn primary" href="#/login?next=/elo">Đăng nhập <ArrowRight size={16}/></a><a className="btn outline" href="#/register">Tạo tài khoản</a></div></div> : <>
           {!ticket && !profile && !showRegistration && <div className="elo-verification-box">
             <span className="elo-scan-symbol"><ScanFace size={28}/></span><h3>Nhận diện bạn, tìm đúng trận</h3><p>Quét khuôn mặt để kết nối hồ sơ Elo của bạn.<br/>Sẵn sàng cho một trận đấu vừa sức?</p>
-            <div className="elo-scan-action"><FaceScan purpose="identify" onStart={() => setError('')} onVerified={identify}/></div>
-            <div className="elo-new-player">Chưa có hồ sơ? <button type="button" onClick={() => { setError(''); setShowRegistration(true); }}>Đăng ký Elo ngay <ArrowRight size={14}/></button></div>
+            {eligibility && eligibility.state!=='READY' && <p className="elo-registration-hint">{eligibility.message}</p>}
+            <div className="elo-scan-action"><FaceScan purpose="identify" disabled={checkingFace} beforeScan={beforeIdentify} onStart={() => setError('')} onVerified={identify}/></div>
+            {(!eligibility || eligibility.state==='NEW_PROFILE') && <div className="elo-new-player">Chưa có hồ sơ? <button type="button" onClick={() => { setError(''); setShowRegistration(true); }}>Đăng ký Elo ngay <ArrowRight size={14}/></button></div>}
           </div>}
           {!ticket && !profile && showRegistration && <div className="elo-verification-box elo-self-form">
             <span className="elo-scan-symbol"><UserRound size={27}/></span><h3>Tạo hồ sơ, sẵn sàng vào sân</h3><p>Chọn kinh nghiệm chơi rồi quét mặt để khởi tạo Elo.</p>

@@ -88,6 +88,10 @@ export async function api(path, { method = 'GET', body, token, form = false, req
     const error = new Error(message);
     error.status = response.status;
     error.code = data?.code;
+    if (response.status === 429) {
+      const seconds = Number(response.headers.get('Retry-After'));
+      error.retryAfterSeconds = Number.isFinite(seconds) && seconds > 0 ? Math.ceil(seconds) : 60;
+    }
     if (realm === 'player' && response.status === 401 && data?.code === 'LOGIN_REQUIRED') {
       resetCsrf();
       for (const listener of sessionExpiredListeners) listener();
