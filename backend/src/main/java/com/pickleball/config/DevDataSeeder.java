@@ -11,10 +11,12 @@ import com.pickleball.court.entity.CourtPriceRule;
 import com.pickleball.court.repository.CourtPriceRuleRepository;
 import com.pickleball.court.repository.CourtRepository;
 import com.pickleball.product.entity.Product;
+import com.pickleball.product.entity.ProductImage;
 import com.pickleball.product.entity.ProductFulfillmentOption;
 import com.pickleball.product.entity.ProductVariant;
 import com.pickleball.product.repository.ProductFulfillmentRepository;
 import com.pickleball.product.repository.ProductRepository;
+import com.pickleball.product.repository.ProductImageRepository;
 import com.pickleball.product.repository.ProductVariantRepository;
 import net.datafaker.Faker;
 import java.math.BigDecimal;
@@ -39,6 +41,7 @@ public class DevDataSeeder implements CommandLineRunner {
     private final BookingRepository bookings;
     private final CategoryRepository categories;
     private final ProductRepository products;
+    private final ProductImageRepository images;
     private final ProductVariantRepository variants;
     private final ProductFulfillmentRepository fulfillment;
     private final CourtRepository courts;
@@ -52,7 +55,7 @@ public class DevDataSeeder implements CommandLineRunner {
 
     public DevDataSeeder(UserAccountRepository users, BookingRepository bookings,
                          CategoryRepository categories,
-                         ProductRepository products, ProductVariantRepository variants,
+                         ProductRepository products, ProductVariantRepository variants, ProductImageRepository images,
                          ProductFulfillmentRepository fulfillment, CourtRepository courts,
                          CourtPriceRuleRepository prices, PasswordEncoder encoder,
                          @Value("${app.seed.enabled:false}") boolean enabled,
@@ -61,7 +64,7 @@ public class DevDataSeeder implements CommandLineRunner {
                          @Value("${app.dev-staff.username:staff}") String staffUsername,
                          @Value("${app.dev-staff.password:}") String staffPassword) {
         this.users=users; this.bookings=bookings; this.categories=categories; this.products=products;
-        this.variants=variants; this.fulfillment=fulfillment; this.courts=courts;
+        this.variants=variants; this.images=images; this.fulfillment=fulfillment; this.courts=courts;
         this.prices=prices; this.encoder=encoder; this.enabled=enabled;
         this.adminUsername=adminUsername; this.adminPassword=adminPassword;
         this.staffUsername=staffUsername; this.staffPassword=staffPassword;
@@ -90,28 +93,34 @@ public class DevDataSeeder implements CommandLineRunner {
     private void seedProductCatalog() {
         List<Category> availableCategories = categories.findByActiveTrueOrderBySortOrderAsc();
         List<SeedProduct> catalog = List.of(
-                new SeedProduct("vot", "Vợt Carbon Pro 16mm", "Mặt carbon nhẹ, cân bằng lực và độ kiểm soát cho những trận đấu thường xuyên.", "PZ-001", "🏓", 1_950_000, 24, "1753901821774-22a88913130f"),
-                new SeedProduct("vot", "Vợt Control Lite", "Thiết kế nhẹ, dễ điều khiển và phù hợp với người chơi ưu tiên độ chính xác.", "PZ-002", "🏓", 1_250_000, 30, "1769911112109-8ce1e4f75e19"),
-                new SeedProduct("vot", "Vợt Starter Set", "Bộ vợt kèm bóng và túi đựng, phù hợp cho người mới bắt đầu chơi pickleball.", "PZ-003", "🏓", 890_000, 18, "1769911112258-47da2e8eee67"),
-                new SeedProduct("trang-phuc", "Áo thi đấu DryFit", "Áo thể thao vải thoáng khí, nhanh khô khi vận động trên sân.", "PZ-004", "👕", 350_000, 40, "1757334489278-f42e7e028872"),
-                new SeedProduct("trang-phuc", "Quần thể thao Flex", "Quần thể thao co giãn linh hoạt, thoải mái khi di chuyển và đổi hướng.", "PZ-005", "👕", 300_000, 36, "1762744826900-ff6cdf807d79"),
-                new SeedProduct("phu-kien", "Bóng ngoài trời hộp 6", "Bóng pickleball ngoài trời có lỗ, độ nảy ổn định và dễ quan sát trên sân.", "PZ-006", "🎾", 180_000, 60, "1686721135016-49949bd23352"),
-                new SeedProduct("phu-kien", "Quấn cán chống trượt", "Lớp quấn cán tăng độ bám, giúp cầm vợt chắc tay khi ra mồ hôi.", "PZ-007", "🎾", 80_000, 48, "1686721135029-3e3367daeab9"),
-                new SeedProduct("nuoc-uong", "Nước suối 500ml", "Nước uống đóng chai tiện mang theo để bổ sung nước trong buổi chơi.", "PZ-008", "🥤", 15_000, 100, "1580955027067-8ef70ef0c1cf"),
-                new SeedProduct("nuoc-uong", "Nước điện giải 500ml", "Thức uống điện giải giúp bù nước sau khi vận động.", "PZ-009", "🥤", 25_000, 80, "1550505095-81378a674395"),
-                new SeedProduct("nuoc-uong", "Trà chanh mật ong", "Trà chanh mát lạnh với hương chanh mật ong, phù hợp dùng sau trận đấu.", "PZ-010", "🥤", 20_000, 60, "1676159435366-ed3c8cdd3567"));
+                new SeedProduct("vot", "Vợt JOOLA Essentials · Đen", "Mặt vợt fiberglass, lõi 12mm. Dành cho những buổi làm quen và luyện tập.", "PZ-001", "🏓", 1_950_000, 24, "/shop/essentials-black.jpg"),
+                new SeedProduct("vot", "Vợt JOOLA Essentials Dash · Xanh ngọc", "Thiết kế Dash với cán và viền xanh ngọc, phù hợp người mới chơi.", "PZ-002", "🏓", 1_250_000, 30, "/shop/dash-teal.jpg"),
+                new SeedProduct("vot", "Bộ vợt JOOLA Essentials", "Bộ gồm 2 vợt, 2 bóng Primo và túi đeo. Sẵn sàng ra sân cùng bạn bè.", "PZ-003", "🏓", 890_000, 18, "/shop/essentials-set.jpg"),
+                new SeedProduct("trang-phuc", "Áo JOOLA Court Short Sleeve · Trắng", "Áo thể thao tay ngắn màu trắng, phom raglan linh hoạt khi vận động.", "PZ-004", "👕", 350_000, 40, "/shop/court-shirt-front.jpg"),
+                new SeedProduct("trang-phuc", "Quần JOOLA Woven 7 inch · Trắng", "Quần thể thao trắng, chất vải nhẹ. Gọn gàng cho buổi tập và ngày thi đấu.", "PZ-005", "👕", 300_000, 36, "/shop/court-shorts.jpg"),
+                new SeedProduct("phu-kien", "Bóng JOOLA Primo · Bộ 4 quả", "Bộ 4 bóng pickleball màu vàng. Dễ quan sát và tiện mang theo ra sân.", "PZ-006", "🎾", 180_000, 60, "/shop/primo-four.jpg"),
+                new SeedProduct("phu-kien", "Quấn cán JOOLA Premium · Bộ 4", "Bộ 4 cuộn quấn cán màu xám, giúp làm mới bề mặt cầm vợt.", "PZ-007", "🎾", 80_000, 48, "/shop/overgrip.jpg"),
+                new SeedProduct("nuoc-uong", "Nước khoáng La Vie 500ml", "Chai nước khoáng 500ml, tiện dùng trong buổi chơi tại sân.", "PZ-008", "🥤", 15_000, 100, "/shop/lavie.png"),
+                new SeedProduct("nuoc-uong", "Pocari Sweat 500ml", "Nước uống bổ sung ion dạng chai 500ml. Phục vụ tại sân.", "PZ-009", "🥤", 25_000, 80, "/shop/pocari.avif"),
+                new SeedProduct("nuoc-uong", "Trà Lipton chanh mật ong 350ml", "Trà xanh vị chanh mật ong, chai 350ml. Một lựa chọn giải khát tại sân.", "PZ-010", "🥤", 20_000, 60, "/shop/lipton.webp"));
         Map<String, Category> categoryBySlug = availableCategories.stream()
                 .collect(java.util.stream.Collectors.toMap(Category::getSlug, category -> category));
         for (long index = products.count(); index < catalog.size(); index++) {
             SeedProduct seed = catalog.get((int) index);
             Category category = categoryBySlug.get(seed.categorySlug());
             if (category == null) continue;
-            Product product = new Product(category, seed.name(), "PickleZone", seed.description(), seed.emoji());
-            product.setImageUrl("https://images.unsplash.com/photo-" + seed.photoId()
-                    + "?auto=format&fit=crop&w=900&q=85");
+            Product product = new Product(category, seed.name(), seed.sku().equals("PZ-008") ? "La Vie" : seed.sku().equals("PZ-009") ? "Pocari Sweat" : seed.sku().equals("PZ-010") ? "Lipton" : "JOOLA", seed.description(), seed.emoji());
+            product.setImageUrl(seed.imagePath());
             product = products.save(product);
             variants.save(new ProductVariant(product, seed.sku(), "Mặc định",
                     BigDecimal.valueOf(seed.price()), seed.stock()));
+            String extraPhoto = switch (seed.sku()) {
+                case "PZ-001" -> "/shop/essentials-back.jpg";
+                case "PZ-004" -> "/shop/court-shirt.jpg";
+                case "PZ-005" -> "/shop/court-shorts-back.jpg";
+                default -> null;
+            };
+            if (extraPhoto != null) images.save(new ProductImage(product, null, extraPhoto));
             if ("nuoc-uong".equals(seed.categorySlug())) {
                 fulfillment.save(new ProductFulfillmentOption(product, "STORE_PICKUP"));
                 fulfillment.save(new ProductFulfillmentOption(product, "COURT_DELIVERY"));
@@ -122,7 +131,7 @@ public class DevDataSeeder implements CommandLineRunner {
     }
 
     private record SeedProduct(String categorySlug, String name, String description, String sku,
-                               String emoji, int price, int stock, String photoId) {}
+                               String emoji, int price, int stock, String imagePath) {}
 
     private void seedCourts() {
         for (int number=1; number<=6; number++) {

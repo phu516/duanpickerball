@@ -3,7 +3,8 @@ import { ArrowLeft, Check, CheckCircle2, CreditCard, Minus, Plus, ShoppingBag, T
 import { productApi, cachedProduct, isOnsiteOnlyProduct, subscribeProductsChanged } from '../api/productApi';
 import { useCart } from '../../../app/providers';
 import { money } from '../../../shared/utils/format';
-import ProductPhoto from '../components/ProductPhoto';
+import ProductGallery from '../components/ProductGallery';
+import { firstVariant, productImages } from '../catalog';
 import OnsitePaymentModal from '../components/OnsitePaymentModal';
 import './ProductDetailPage.css';
 
@@ -65,9 +66,8 @@ export default function ProductDetailPage({ id }) {
   }, [id]);
 
   const variants = useMemo(() => product?.variants?.filter(item => item.active) || [], [product]);
-  const selected = variants.find(item => item.id === Number(variantId)) || product;
+  const selected = product && (variants.find(item => item.id === Number(variantId)) || firstVariant(product));
   const stock = selected?.stock ?? 0;
-  const imageUrl = selected?.imageUrl || product?.imageUrl;
   const onsiteOnly = isOnsiteOnlyProduct(product);
 
   async function addToCart() {
@@ -91,14 +91,14 @@ export default function ProductDetailPage({ id }) {
     <a href="#/products" className="product-detail-back"><ArrowLeft size={16}/> Cửa hàng</a>
     <div className="product-detail-layout">
       <div className="product-detail-gallery">
-        <ProductPhoto src={imageUrl} alt={product.name} className="product-detail-photo"/>
+        <ProductGallery images={productImages(product, selected)} name={product.name} detail/>
         <div className="product-detail-photo-caption"><Check size={16}/> Ảnh sản phẩm từ danh mục PickleZone</div>
       </div>
       <div className="product-detail-info">
         <span className="eyebrow">{product.category}</span>
         <p className="product-detail-brand">{product.brand}</p>
         <h1>{product.name}</h1>
-        <p className="product-detail-description">{product.description || 'Sản phẩm chính hãng tại PickleZone.'}</p>
+        <p className="product-detail-description">{product.description || 'Xem phiên bản và cách nhận hàng bên dưới.'}</p>
         <div className="product-detail-price">{money(selected?.price ?? product.price)}</div>
         <div className={`product-detail-stock${stock < 1 ? ' is-out' : ''}`}>
           <span className="product-stock-dot"/>{!product.active ? 'Ngừng bán' : stock > 0 ? `Còn ${stock} sản phẩm` : 'Tạm hết hàng'}
@@ -106,7 +106,7 @@ export default function ProductDetailPage({ id }) {
         </div>
 
         {variants.length > 1 && <label className="product-detail-variant">Phiên bản
-          <select value={variantId ?? ''} onChange={event => { setVariantId(Number(event.target.value)); setQuantity(1); }}>
+          <select value={selected.id ?? ''} onChange={event => { setVariantId(Number(event.target.value)); setQuantity(1); }}>
             {variants.map(variant => <option key={variant.id} value={variant.id}>{variant.label} · {variant.sku}</option>)}
           </select>
         </label>}

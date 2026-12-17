@@ -1,0 +1,130 @@
+[
+  {
+    "sku": "PZ-001",
+    "oldName": "Vợt Carbon Pro 16mm",
+    "name": "Vợt JOOLA Essentials · Đen",
+    "brand": "JOOLA",
+    "description": "Mặt vợt fiberglass, lõi 12mm. Dành cho những buổi làm quen và luyện tập.",
+    "image": "essentials-black.jpg",
+    "gallery": [
+      "essentials-back.jpg"
+    ],
+    "source": "https://joola.ca/products/essentials-pickleball-paddle"
+  },
+  {
+    "sku": "PZ-002",
+    "oldName": "Vợt Control Lite",
+    "name": "Vợt JOOLA Essentials Dash · Xanh ngọc",
+    "brand": "JOOLA",
+    "description": "Thiết kế Dash với cán và viền xanh ngọc, phù hợp người mới chơi.",
+    "image": "dash-teal.jpg",
+    "gallery": [],
+    "source": "https://joola.com/collections/recreational-pickleball-paddles/products/joola-dash-pickleball-paddle"
+  },
+  {
+    "sku": "PZ-003",
+    "oldName": "Vợt Starter Set",
+    "name": "Bộ vợt JOOLA Essentials",
+    "brand": "JOOLA",
+    "description": "Bộ gồm 2 vợt, 2 bóng Primo và túi đeo. Sẵn sàng ra sân cùng bạn bè.",
+    "image": "essentials-set.jpg",
+    "gallery": [],
+    "source": "https://joola.com/collections/pickleball-paddles/products/essentials-pickleball-paddles-balls-set"
+  },
+  {
+    "sku": "PZ-004",
+    "oldName": "Áo thi đấu DryFit",
+    "name": "Áo JOOLA Court Short Sleeve · Trắng",
+    "brand": "JOOLA",
+    "description": "Áo thể thao tay ngắn màu trắng, phom raglan linh hoạt khi vận động.",
+    "image": "court-shirt-front.jpg",
+    "gallery": [
+      "court-shirt.jpg"
+    ],
+    "source": "https://joola.ca/products/mens-court-short-sleeve"
+  },
+  {
+    "sku": "PZ-005",
+    "oldName": "Quần thể thao Flex",
+    "name": "Quần JOOLA Woven 7 inch · Trắng",
+    "brand": "JOOLA",
+    "description": "Quần thể thao trắng, chất vải nhẹ. Gọn gàng cho buổi tập và ngày thi đấu.",
+    "image": "court-shorts.jpg",
+    "gallery": [
+      "court-shorts-back.jpg"
+    ],
+    "source": "https://joola.ca/products/mens-woven-shorts-7"
+  },
+  {
+    "sku": "PZ-006",
+    "oldName": "Bóng ngoài trời hộp 6",
+    "name": "Bóng JOOLA Primo · Bộ 4 quả",
+    "brand": "JOOLA",
+    "description": "Bộ 4 bóng pickleball màu vàng. Dễ quan sát và tiện mang theo ra sân.",
+    "image": "primo-four.jpg",
+    "gallery": [],
+    "source": "https://joola.com/products/primo-pickleball-balls"
+  },
+  {
+    "sku": "PZ-007",
+    "oldName": "Quấn cán chống trượt",
+    "name": "Quấn cán JOOLA Premium · Bộ 4",
+    "brand": "JOOLA",
+    "description": "Bộ 4 cuộn quấn cán màu xám, giúp làm mới bề mặt cầm vợt.",
+    "image": "overgrip.jpg",
+    "gallery": [],
+    "source": "https://joola.com/products/joola-premium-overgrip"
+  },
+  {
+    "sku": "PZ-008",
+    "oldName": "Nước suối 500ml",
+    "name": "Nước khoáng La Vie 500ml",
+    "brand": "La Vie",
+    "description": "Chai nước khoáng 500ml, tiện dùng trong buổi chơi tại sân.",
+    "image": "lavie.png",
+    "gallery": [],
+    "source": "https://7-eleven.vn/san-pham/nuoc-khoang-la-vie-chai-500ml"
+  },
+  {
+    "sku": "PZ-009",
+    "oldName": "Nước điện giải 500ml",
+    "name": "Pocari Sweat 500ml",
+    "brand": "Pocari Sweat",
+    "description": "Nước uống bổ sung ion dạng chai 500ml. Phục vụ tại sân.",
+    "image": "pocari.avif",
+    "gallery": [],
+    "source": "https://www.pharmacity.vn/nuoc-uong-bo-sung-ion-va-chat-dien-giai-pocari-sweat-500ml.html"
+  },
+  {
+    "sku": "PZ-010",
+    "oldName": "Trà chanh mật ong",
+    "name": "Trà Lipton chanh mật ong 350ml",
+    "brand": "Lipton",
+    "description": "Trà xanh vị chanh mật ong, chai 350ml. Một lựa chọn giải khát tại sân.",
+    "image": "lipton.webp",
+    "gallery": [],
+    "source": "https://lym.vn/san-pham/tra-xanh-vi-chanh-mat-ong-lipton-chai-350ml/"
+  },
+  {
+    "sku": "PZ-011",
+    "oldName": "Rock Start",
+    "oldImage": "https://img.bhxwork.vn/imgt/bhx/f_webp,fit_outside,quality_95,s_1560x1168/https://cdnv2.tgdd.vn/bhx-static/bhx/production/2025/12/image/Products/Images/3226/261687/bhx/loc-6-lon-nuoc-tang-luc-rockstar-lon-250ml_202512231528294626.jpg",
+    "name": "Rockstar · Lốc 6 lon 250ml",
+    "brand": "Rockstar",
+    "description": "Lốc 6 lon nước tăng lực Rockstar 250ml, bao bì vàng.",
+    "image": "rockstar.webp",
+    "gallery": [],
+    "source": "https://img.bhxwork.vn/imgt/bhx/f_webp,fit_outside,quality_95,s_1560x1168/https://cdnv2.tgdd.vn/bhx-static/bhx/production/2025/12/image/Products/Images/3226/261687/bhx/loc-6-lon-nuoc-tang-luc-rockstar-lon-250ml_202512231528294626.jpg"
+  },
+  {
+    "sku": "pz-0001",
+    "oldName": "Coca",
+    "oldImage": "https://www.coca-cola.com/content/dam/onexp/vn/vi/brands/coca-cola/vn-coca-cola.png",
+    "name": "Coca-Cola Original · Lon",
+    "brand": "Coca-Cola",
+    "description": "Nước ngọt Coca-Cola vị nguyên bản, dạng lon.",
+    "image": "coca.png",
+    "gallery": [],
+    "source": "https://www.coca-cola.com/content/dam/onexp/vn/vi/brands/coca-cola/vn-coca-cola.png"
+  }
+]

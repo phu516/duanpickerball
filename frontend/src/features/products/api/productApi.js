@@ -77,6 +77,11 @@ export const productApi = {
     notifyProductsChanged();
     return result;
   },
+  updateGallery: async (id, images, imageUrl) => {
+    const result = await api(`/admin/products/${id}/gallery`, { method: 'PUT', body: { images, imageUrl } });
+    notifyProductsChanged();
+    return result;
+  },
   updateVariantImage: async (id, imageUrl) => {
     const result = await api(`/admin/product-variants/${id}/image`, {
       method: 'PUT', body: { imageUrl },

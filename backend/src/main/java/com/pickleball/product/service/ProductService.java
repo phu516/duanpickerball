@@ -176,6 +176,29 @@ public class ProductService {
         return map(product);
     }
 
+    @Transactional
+    public ProductResponse updateGallery(Long id, List<String> urls) {
+        return updateGallery(id, urls, null);
+    }
+
+    @Transactional
+    public ProductResponse updateGallery(Long id, List<String> urls, String mainImageUrl) {
+        Product product = requireProduct(id);
+        List<String> selected = urls.stream().map(String::trim).filter(url -> !url.isBlank()).distinct().toList();
+        var validated = new java.util.ArrayList<>(selected);
+        if (mainImageUrl != null && !mainImageUrl.isBlank()) validated.add(mainImageUrl.trim());
+        for (String url : validated) {
+            if (!(url.startsWith("https://") || url.startsWith("http://") || url.startsWith("/shop/")))
+                throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_IMAGE_URL", "Ảnh phải dùng URL http/https hoặc đường dẫn /shop/.");
+        }
+        if (mainImageUrl != null) product.setImageUrl(mainImageUrl.isBlank() ? null : mainImageUrl.trim());
+        images.deleteAll(images.findByProductIdOrderByPrimaryImageDescSortOrderAscIdAsc(id).stream()
+                .filter(image -> image.getVariant() == null).toList());
+        images.saveAll(selected.stream().map(url -> new ProductImage(product, null, url)).toList());
+        images.flush();
+        return map(product);
+    }
+
     private ProductResponse map(Product product) {
         return map(product, variants.findByProductIdOrderByIdAsc(product.getId()),
                 images.findByProductIdOrderByPrimaryImageDescSortOrderAscIdAsc(product.getId()),
@@ -197,7 +220,9 @@ public class ProductService {
                         v.getSku(), v.getLabel(), v.getPrice(), v.available(), v.isActive(),
                         productImages.stream().filter(image -> image.getVariant() != null
                                 && image.getVariant().getId().equals(v.getId()))
-                                .map(ProductImage::getUrl).findFirst().orElse(product.getImageUrl()))).toList());
+                                .map(ProductImage::getUrl).findFirst().orElse(product.getImageUrl()))).toList(),
+                productImages.stream().filter(image -> image.getVariant() == null)
+                        .map(ProductImage::getUrl).distinct().toList());
     }
 
     private Product requireProduct(Long id) {

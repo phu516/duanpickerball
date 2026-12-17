@@ -3,6 +3,8 @@ package com.pickleball.product.controller;
 import com.pickleball.product.dto.ProductResponse;
 import com.pickleball.product.service.ProductService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -83,4 +85,12 @@ public class ProductController {
     public ProductResponse image(@PathVariable Long id, @RequestBody VariantImageRequest request) {
         return products.updateImage(id, request.imageUrl());
     }
+
+    @PutMapping("/admin/products/{id}/gallery")
+    public ProductResponse gallery(@PathVariable Long id, @Valid @RequestBody GalleryRequest request) {
+        return products.updateGallery(id, request.images(), request.imageUrl());
+    }
+
+    public record GalleryRequest(@NotNull @Size(max = 8) List<@NotNull @Size(max = 500) String> images,
+                                 @Size(max = 500) String imageUrl) {}
 }
