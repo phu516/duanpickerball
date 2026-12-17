@@ -55,8 +55,7 @@ public class OrderDeliveryService {
         var order = orders.findLockedById(id).orElseThrow(() ->
                 new BusinessException(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND", "Không tìm thấy đơn hàng"));
         if (!"HOME_DELIVERY".equals(order.getFulfillmentMethod())
-                && !(List.of("received", "refund-returned").contains(action)
-                    && "STORE_PICKUP".equals(order.getFulfillmentMethod()))) {
+                && !("received".equals(action) && "STORE_PICKUP".equals(order.getFulfillmentMethod()))) {
             throw conflict("Chỉ áp dụng cho đơn giao tận nhà");
         }
         String current = order.getStatus();
@@ -67,7 +66,6 @@ public class OrderDeliveryService {
             case "receive-return" -> current.equals("RETURN_PENDING") ? "RETURNED" : null;
             case "cancel-returned" -> List.of("RETURNED", "REFUND_PENDING").contains(current)
                     ? "CANCELLED" : null;
-            case "refund-returned" -> current.equals("REFUND_PENDING") ? "CANCELLED" : null;
             default -> null;
         };
         if (next == null) throw conflict("Trạng thái đơn đã thay đổi hoặc thao tác không hợp lệ");
@@ -107,32 +105,6 @@ public class OrderDeliveryService {
                 if (completedRefunds.compareTo(payment.getAmount()) < 0) next = "REFUND_PENDING";
             }
         }
-        if ("refund-returned".equals(action)) {
-            if (request.reference() == null || request.reference().isBlank()
-                    || request.reference().length() > 200) {
-                throw conflict("Cần mã giao dịch hoặc chứng từ của khoản tiền đã hoàn thực tế");
-            }
-            for (var received : payments.findByOrderId(id)) {
-                var payment = payments.findLockedById(received.getId()).orElseThrow();
-                if (!List.of("SUCCEEDED", "REVIEW_REQUIRED").contains(payment.getStatus())) continue;
-                var existing = refunds.findByPaymentId(payment.getId());
-                BigDecimal allocated = existing.stream().filter(r -> !"FAILED".equals(r.getStatus()))
-                        .map(r -> r.getAmount()).reduce(BigDecimal.ZERO, BigDecimal::add);
-                for (var refund : existing) {
-                    if ("PENDING".equals(refund.getStatus())) {
-                        refund.complete(request.reference().trim());
-                        audit.record("REFUND_CONFIRMED", "REFUND", refund.getId(), reason + "; " + request.reference());
-                    }
-                }
-                BigDecimal remaining = payment.getAmount().subtract(allocated);
-                if (remaining.signum() > 0) {
-                    var refund = refunds.save(new com.pickleball.payment.entity.Refund(payment, remaining, reason));
-                    refund.complete(request.reference().trim());
-                    audit.record("REFUND_CONFIRMED", "REFUND", refund.getId(), reason + "; " + request.reference());
-                }
-            }
-            reason += "; Chứng từ hoàn tiền: " + request.reference().trim();
-        }
         order.changeStatus(next);
         audit.record("ORDER_" + action.toUpperCase(java.util.Locale.ROOT).replace('-', '_'),
                 "ORDER", id, reason);
@@ -157,15 +129,6 @@ public class OrderDeliveryService {
                 }, id);
     }
 
-    @Transactional(readOnly = true)
-    public BigDecimal refundDue(Long id) {
-        return payments.findByOrderId(id).stream()
-                .filter(payment -> List.of("SUCCEEDED", "REVIEW_REQUIRED").contains(payment.getStatus()))
-                .map(payment -> payment.getAmount().subtract(refunds.findByPaymentId(payment.getId()).stream()
-                        .filter(refund -> "SUCCEEDED".equals(refund.getStatus()))
-                        .map(refund -> refund.getAmount()).reduce(BigDecimal.ZERO, BigDecimal::add)))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-    }
 
     private BusinessException conflict(String message) {
         return new BusinessException(HttpStatus.CONFLICT, "INVALID_ORDER_DELIVERY_ACTION", message);

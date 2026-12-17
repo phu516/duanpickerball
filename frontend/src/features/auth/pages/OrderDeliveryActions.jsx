@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { api } from '../../../shared/api/apiClient';
-import { money } from '../../../shared/utils/format';
 import './OrderDeliveryActions.css';
 
 const titles = {
@@ -10,16 +8,13 @@ const titles = {
   received: 'Khách đã nhận hàng',
   'return-requested': 'Nhận hàng trả về',
   'receive-return': 'Xác nhận hàng trả về',
-  'refund-returned': 'Xác nhận đã hoàn tiền',
 };
 
 export default function OrderDeliveryActions({ order, busy, onAction }) {
   const [action, setAction] = useState(null);
   const [reason, setReason] = useState('');
-  const [reference, setReference] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [refundDue, setRefundDue] = useState(null);
   const [receiptResult, setReceiptResult] = useState('received');
   const dialog = useRef(null);
   const submitting = useRef(false);
@@ -58,20 +53,12 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
     READY_FOR_PICKUP: ['receipt'],
     DELIVERY_FAILED: ['return-requested'],
     RETURN_PENDING: ['receive-return'],
-    REFUND_PENDING: ['refund-returned'],
   }[order.status] || [];
 
-  async function open(next) {
-    setReason(''); setReference(''); setError('');
+  function open(next) {
+    setReason(''); setError('');
     setReceiptResult('received');
     setAction(next);
-    if (next === 'refund-returned') {
-      setRefundDue(null); setLoading(true);
-      try { setRefundDue((await api(`/admin/orders/${order.id}/refund-due`)).amount); }
-      catch (e) { setError(e.message); }
-      finally { setLoading(false); }
-      return;
-    }
   }
 
   async function submit(event) {
@@ -81,7 +68,7 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
     try {
       await onAction(order.id, action === 'receipt' ? receiptResult : action, {
         reason: reason.trim() || (action === 'receipt' && receiptResult === 'received'
-          ? 'Admin xác nhận khách đã nhận hàng' : ''), reference: reference.trim(),
+          ? 'Admin xác nhận khách đã nhận hàng' : ''),
       });
       setAction(null);
     } catch (e) { setError(e.message); }
@@ -113,17 +100,10 @@ export default function OrderDeliveryActions({ order, busy, onAction }) {
                 <span>Số lượng <strong>{item.quantity}</strong></span>
               </div>)}</div>
           </>}
-          {action === 'refund-returned' && <>
-            {refundDue !== null && <p><strong>Số tiền còn phải hoàn {money(refundDue)}</strong></p>}
-            <p>Chỉ xác nhận sau khi đã hoàn thực tế toàn bộ số tiền còn phải trả cho khách. Thao tác này ghi nhận chứng từ và kết thúc đơn.</p>
-            <label>Mã giao dịch / chứng từ hoàn tiền<input required maxLength={200}
-              value={reference} onChange={event => setReference(event.target.value)}/></label>
-          </>}
           {!isReturnAction && <label>Lý do và ghi chú<textarea required={requiresReason} maxLength={250} value={reason}
             onChange={event => setReason(event.target.value)} placeholder="Ghi rõ lý do và kết quả liên hệ khách"/></label>}
           <div className="button-row"><button className="btn primary" disabled={loading
-            || (requiresReason && !reason.trim())
-            || (action === 'refund-returned' && (!reference.trim() || refundDue === null))}>{loading ? 'Đang lưu…' : 'Xác nhận'}</button>
+            || (requiresReason && !reason.trim())}>{loading ? 'Đang lưu…' : 'Xác nhận'}</button>
             <button className="btn outline" type="button" disabled={loading} onClick={() => setAction(null)}>Đóng</button></div>
         </form>
       </div>

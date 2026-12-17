@@ -16,7 +16,7 @@ public class AdminOrderDeliveryController {
         this.delivery = delivery;
     }
 
-    @PostMapping("/{id}/{action:received|delivery-failed|return-requested|receive-return|cancel-returned|refund-returned}")
+    @PostMapping("/{id}/{action:received|delivery-failed|return-requested|receive-return|cancel-returned}")
     public OrderResponse action(@PathVariable Long id, @PathVariable String action,
                                @Valid @RequestBody OrderDeliveryService.Request request) {
         return delivery.act(id, action, request);
@@ -27,8 +27,4 @@ public class AdminOrderDeliveryController {
         return delivery.history(id);
     }
 
-    @GetMapping("/{id}/refund-due")
-    public Map<String, java.math.BigDecimal> refundDue(@PathVariable Long id) {
-        return Map.of("amount", delivery.refundDue(id));
-    }
 }

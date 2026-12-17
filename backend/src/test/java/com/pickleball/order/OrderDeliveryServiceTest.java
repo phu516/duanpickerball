@@ -143,9 +143,11 @@ class OrderDeliveryServiceTest {
     }
 
     @Test
-    void manualRefundConfirmationRequiresActualTransferReference() {
+    void removedRefundConfirmationCannotChangeOrderOrRefundRecords() {
         order.changeStatus("REFUND_PENDING");
-        assertThrows(BusinessException.class, () -> service.act(1L, "refund-returned", reason()));
+        assertThrows(BusinessException.class, () -> service.act(1L, "refund-returned",
+                new OrderDeliveryService.Request("Đã chuyển lại tiền", null, "BANK-REFUND-1")));
         assertEquals("REFUND_PENDING", order.getStatus());
+        verifyNoInteractions(refunds, inventory);
     }
 }
