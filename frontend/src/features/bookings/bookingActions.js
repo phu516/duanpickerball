@@ -3,7 +3,7 @@ import { localTime } from '../../shared/utils/format.js';
 export function bookingActions(booking, { isAdmin = false, canCancel = false } = {}, now = Date.now()) {
   const actions = [];
   if (['CONFIRMED', 'ARRIVED'].includes(booking.status)) {
-    const earliest = Date.parse(booking.startAt) - 5 * 60_000;
+    const earliest = Date.parse(booking.startAt) - 15 * 60_000;
     actions.push({ key: 'checkIn', label: 'Nhận sân', tone: 'primary', disabled: now < earliest,
       hint: now < earliest ? `Nhận sân từ ${localTime(earliest)}` : '' });
     actions.push({ key: 'reschedule', label: 'Đổi giờ' });

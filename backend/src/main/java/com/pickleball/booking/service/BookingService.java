@@ -346,8 +346,8 @@ public class BookingService {
         }
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
         LocalDateTime actual = recordingTime(request, now);
-        if (actual.isBefore(booking.getStartAt().minusMinutes(5))) {
-            throw conflict("ARRIVAL_TOO_EARLY", "Chỉ có thể nhận sân từ 5 phút trước giờ bắt đầu");
+        if (actual.isBefore(booking.getStartAt().minusMinutes(15))) {
+            throw conflict("ARRIVAL_TOO_EARLY", "Chỉ có thể nhận sân từ 15 phút trước giờ bắt đầu");
         }
         if (actual.isAfter(booking.getEndAt()) || booking.getArrivedAt() != null && actual.isBefore(booking.getArrivedAt())) {
             throw conflict("INVALID_CHECK_IN_TIME", "Giờ nhận sân phải từ lúc khách đến đến giờ kết thúc đã đặt.");

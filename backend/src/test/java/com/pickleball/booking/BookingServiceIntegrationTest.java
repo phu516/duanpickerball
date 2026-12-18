@@ -213,14 +213,14 @@ class BookingServiceIntegrationTest {
     }
 
     @Test
-    void checkInIsAllowedOnlyFromFiveMinutesBeforeStart() {
-        Booking tooEarly = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(6));
+    void checkInIsAllowedOnlyFromFifteenMinutesBeforeStart() {
+        Booking tooEarly = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(16));
         BusinessException error = assertThrows(BusinessException.class,
                 () -> bookings.checkIn(tooEarly.getId()));
         assertEquals("ARRIVAL_TOO_EARLY", error.code());
         assertEquals("CONFIRMED", bookingRecords.findById(tooEarly.getId()).orElseThrow().getStatus());
 
-        Booking earlyArrival = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(5));
+        Booking earlyArrival = confirmedBookingAt(LocalDateTime.now(ZoneOffset.UTC).plusMinutes(15));
         assertEquals("CHECKED_IN", bookings.checkIn(earlyArrival.getId()).status());
     }
 
